@@ -15,7 +15,9 @@ use ultar_desktop::shell::{Effect, Outcome};
 use ultar_desktop::view::{banners, wallpaper, Target};
 use ultar_i18n::Lang;
 use ultar_ui::geom::Size;
+use ultar_ui::icon::IconId;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::widgets::{ButtonVariant, Label, Widget};
 
 fn proposed(h: &mut Harness, id: u64) {
     let name = match h.look.lang {
@@ -44,6 +46,35 @@ fn the_buttons_and_the_cross_tell_the_helper_and_the_card_goes() {
         let told = Effect::Service(Call::AnswerSuggestion(id, yes));
         assert_eq!(h.take(), [told]);
         assert!(!h.shell.d.notes.has(NOTE), "{id}: it is gone");
+    }
+}
+
+/// Board HelperSuggestion: it comes from the assistant, with its sign; "Not now" is a quiet button.
+#[test]
+fn the_assistant_proposes_and_not_now_is_quiet() {
+    let mut h = Harness::new(Lang::De, ThemeKind::Light);
+    proposed(&mut h, 1);
+    h.shell.d.open = Open::Calendar;
+    h.apply(Outcome::surfaces());
+    let ui = &h.popup.as_ref().unwrap().view.ui;
+    let (mut signs, mut texts, mut buttons) = (Vec::new(), Vec::new(), Vec::new());
+    let mut open = vec![ui.root()];
+    while let Some(node) = open.pop() {
+        match ui.widget(node) {
+            Some(Widget::Icon(i)) => signs.push(i.icon),
+            Some(Widget::Text(t)) => texts.push(t.label.clone()),
+            Some(Widget::Button(b)) => buttons.push((b.label.clone(), b.variant)),
+            _ => {}
+        }
+        open.extend(ui.children(node).iter().rev());
+    }
+    assert!(signs.contains(&IconId::Spark) && !signs.contains(&IconId::Mark));
+    assert!(texts.contains(&Label::key("desk.note.app.helper")));
+    for (key, variant) in [
+        ("desk.helper.suggestion.yes", ButtonVariant::Primary),
+        ("desk.helper.suggestion.no", ButtonVariant::Quiet),
+    ] {
+        assert!(buttons.contains(&(Label::key(key), variant)), "{key}");
     }
 }
 

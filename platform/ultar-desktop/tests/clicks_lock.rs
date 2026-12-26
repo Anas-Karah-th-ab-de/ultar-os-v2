@@ -13,7 +13,10 @@ use ultar_desktop::dialog::{Answer, DialogEffect, Dialogs, Question};
 use ultar_desktop::lock::{LockEffect, LockState, Stage};
 use ultar_desktop::view::Target;
 use ultar_i18n::Lang;
+use ultar_ui::event::{Event, PointerButton};
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::{A11yNode, Role, Ui};
+use ultar_ui::widgets::{TextField, Widget};
 
 /// Actions of these boards that belong to the Settings app or the compositor.
 const ELSEWHERE: [&str; 3] = ["win.", "settings.", "display."];
@@ -160,8 +163,12 @@ fn media_card(s: &mut LockState) -> bool {
 }
 
 fn lock_view(s: &LockState) -> ultar_desktop::view::View {
-    let tr = ultar_desktop::i18n::translator(Lang::Ar).unwrap();
-    let look = ultar_desktop::view::Look::new(Lang::Ar, ThemeKind::Dark);
+    lock_view_in(s, Lang::Ar)
+}
+
+fn lock_view_in(s: &LockState, lang: Lang) -> ultar_desktop::view::View {
+    let tr = ultar_desktop::i18n::translator(lang).unwrap();
+    let look = ultar_desktop::view::Look::new(lang, ThemeKind::Dark);
     let mut v = ultar_desktop::lock::view::build(s, (0, None), look, SCREEN, &tr)
         .unwrap()
         .unwrap();
@@ -212,13 +219,7 @@ fn login(a: &str, s: &mut LockState) -> bool {
             );
             sent && back.is_none() && s.wait_ms(0) == 1000
         }
-        "login.show" => {
-            // The toolkit's password field: shown while its eye is held (ultar-ui tests).
-            let f = ultar_ui::widgets::TextField::password(ultar_ui::widgets::Label::key(
-                "lock.password",
-            ));
-            f.is_password() && !f.is_revealed()
-        }
+        "login.show" => [Lang::Ar, Lang::De, Lang::En].map(|l| show_button(s, l)) == [true; 3],
         "login.method" => {
             s.show_sign_in();
             s.switch_method();
@@ -227,6 +228,44 @@ fn login(a: &str, s: &mut LockState) -> bool {
         "shell.kbd" => true,
         _ => false,
     }
+}
+
+/// login.show: a button of its own beside the field's box (boards Login, LockedOthers,
+/// LockedHours); the password is seen while it is held and not a moment longer.
+fn show_button(s: &mut LockState, lang: Lang) -> bool {
+    s.show_sign_in();
+    let mut v = lock_view_in(s, lang);
+    let tree = v.ui.a11y_tree();
+    let is_field = |n: &&A11yNode| n.role == Role::PasswordField && n.part.is_none();
+    let field = tree.iter().find(is_field).unwrap();
+    let is_eye = |n: &&A11yNode| n.id == field.id && n.part == Some(1);
+    let eye = tree.iter().find(is_eye).unwrap().rect;
+    let canvas = ultar_ui::snapshot::render(&mut v.ui).unwrap();
+    let middle = eye.center();
+    // its own box is filled; the gap and the button's ground are what lies behind both
+    let (inside, gap) = match eye.x > field.rect.x + 1.0 {
+        true => (eye.x - 12.0, eye.x - 4.0),
+        false => (eye.right() + 12.0, eye.right() + 4.0),
+    };
+    let at = |x: f32, y: f32| canvas.pixel(x as i32, y as i32);
+    let behind = at(gap, middle.y);
+    let beside = behind != at(inside, middle.y) && behind == at(middle.x, eye.y + 1.0);
+    let is_seen = |ui: &Ui| match ui.widget(field.id) {
+        Some(Widget::TextField(field)) => TextField::is_revealed(field),
+        _ => false,
+    };
+    let button = PointerButton::Primary;
+    let before = is_seen(&v.ui);
+    v.ui.handle(Event::PointerDown {
+        pos: middle,
+        button,
+    });
+    let held = is_seen(&v.ui);
+    v.ui.handle(Event::PointerUp {
+        pos: middle,
+        button,
+    });
+    beside && !before && held && !is_seen(&v.ui)
 }
 
 fn keep(a: &str) -> bool {

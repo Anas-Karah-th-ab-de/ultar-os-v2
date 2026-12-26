@@ -6,21 +6,21 @@
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, ArchivePeek:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantCloudLimits:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, BuilderNameTaken:1, Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1, CameraCodeBar:1, CameraCodeNet:1, CameraCodeWeb:1, CameraDocument:1, CameraMic:1, CameraPhoto:1, CameraTimer:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:2, DesktopWaiting:1, DisksCreate:1, DisksDelete:1, DisksErase:1, DisksFormat:1, DisksFormatProgress:1, DisksFormatSecret:1, DisksLocked:1, DisksPartitions:1, DisksWork:1, DocSpell:1, EditorClosing:1, EditorSaving:1, EditorTabs:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesPickSave:1, FilesText:1, FilesTextMenu:1, HelperFlows:1, HelperGlow:1, HelperMemory:1, HelperMemoryRings:1, HelperModelSheet:1, HelperSuggestion:1, ImagesCut:1, ImagesEmpty:1, ImagesLeaving:1, ImagesMore:1, ImagesOpening:1, ImagesText:1, KitImport:1, KitScan:1, LeaveSession:2, Main:2, ManualReader:1, MediaEmpty:1, MediaMusic:1, MediaPictures:1, MediaVideo:1, MeshClipboard:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshSend:1, PdfBlack:1, PdfBlackAsk:1, PdfHeld:1, PdfSignField:1, PdfStamped:1, PdfText:1, PdfTextReading:1, PhoneContacts:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, PrintDialog:1, RemoteRunning:1, SettingsAppNetworks:1, SettingsAppTest:1, SettingsAppsRest:1, SettingsDeveloper:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1, SettingsNetworkIpv6:1, SettingsNetworkMore:1, SettingsNetworkRules:1, SettingsNetworkShare:1, SettingsNetworkShareWifi:1, SettingsNetworkVpn:1, SettingsNotSaved:1, SettingsNotifyApp:1, SettingsNotifyApps:1, SettingsScreenReader:1, SettingsSignIn:1, SettingsSoundRoutes:1, SettingsTimeStamp:1, SettingsTimeStampPlain:1, SettingsWifiCode:1, SettingsWifiOpen:1, ShareWith:1, SharedFolders:1, SheetBeyond:1, SheetLosses:1, SheetSpell:1, Store:1, StoreVersions:1, TasksPerformance:1, Toasts:2, WindowBeside:1, WindowMenu:3"
+boards = "Account:1, ArchivePeek:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantCloudLimits:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, BuilderNameTaken:1, Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1, CameraCodeBar:1, CameraCodeNet:1, CameraCodeWeb:1, CameraDocument:1, CameraMic:1, CameraPhoto:1, CameraText:1, CameraTimer:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:2, DesktopWaiting:1, DisksCreate:1, DisksDelete:1, DisksErase:1, DisksFormat:1, DisksFormatProgress:1, DisksFormatSecret:1, DisksLocked:1, DisksPartitions:1, DisksWork:1, DocSpell:1, EditorClosing:1, EditorSaving:1, EditorTabs:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesPickSave:1, FilesText:1, FilesTextMenu:1, HelperFlows:1, HelperGlow:1, HelperMemory:1, HelperMemoryRings:1, HelperModelSheet:1, HelperSuggestion:1, ImagesCut:1, ImagesEmpty:1, ImagesLeaving:1, ImagesMore:1, ImagesOpening:1, ImagesText:1, KitImport:1, KitScan:1, LeaveSession:2, Main:2, ManualReader:1, MediaEmpty:1, MediaMusic:1, MediaPictures:1, MediaVideo:1, MeshClipboard:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshSend:1, PdfBlack:1, PdfBlackAsk:1, PdfHeld:1, PdfSignField:1, PdfStamped:1, PdfText:1, PdfTextReading:1, PhoneContacts:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, PrintDialog:1, RemoteRunning:1, SettingsAppNetworks:1, SettingsAppTest:1, SettingsAppsRest:1, SettingsDeveloper:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1, SettingsNetworkIpv6:1, SettingsNetworkMore:1, SettingsNetworkRules:1, SettingsNetworkShare:1, SettingsNetworkShareWifi:1, SettingsNetworkVpn:1, SettingsNotSaved:1, SettingsNotifyApp:1, SettingsNotifyApps:1, SettingsScreenReader:1, SettingsSignIn:1, SettingsSoundRoutes:1, SettingsTimeStamp:1, SettingsTimeStampPlain:1, SettingsWifiCode:1, SettingsWifiOpen:1, ShareWith:1, SharedFolders:1, SheetBeyond:1, SheetLosses:1, SheetSpell:1, Store:1, StoreVersions:1, TasksPerformance:1, Toasts:2, WindowBeside:1, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.max"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, ArchivePeek:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantCloudLimits:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, BuilderNameTaken:1, Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1, CameraCodeBar:1, CameraCodeNet:1, CameraCodeWeb:1, CameraDocument:1, CameraMic:1, CameraPhoto:1, CameraTimer:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:2, DesktopWaiting:1, DisksCreate:1, DisksDelete:1, DisksErase:1, DisksFormat:1, DisksFormatProgress:1, DisksFormatSecret:1, DisksLocked:1, DisksPartitions:1, DisksWork:1, DocSpell:1, EditorClosing:1, EditorSaving:1, EditorTabs:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesPickSave:1, FilesText:1, FilesTextMenu:1, HelperFlows:1, HelperGlow:1, HelperMemory:1, HelperMemoryRings:1, HelperModelSheet:1, HelperSuggestion:1, ImagesCut:1, ImagesEmpty:1, ImagesLeaving:1, ImagesMore:1, ImagesOpening:1, ImagesText:1, KitImport:1, KitScan:1, LeaveSession:2, Main:2, ManualReader:1, MediaEmpty:1, MediaMusic:1, MediaPictures:1, MediaVideo:1, MeshClipboard:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshSend:1, PdfBlack:1, PdfBlackAsk:1, PdfHeld:1, PdfSignField:1, PdfStamped:1, PdfText:1, PdfTextReading:1, PhoneContacts:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, PrintDialog:1, RemoteRunning:1, SettingsAppNetworks:1, SettingsAppTest:1, SettingsAppsRest:1, SettingsDeveloper:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1, SettingsNetworkIpv6:1, SettingsNetworkMore:1, SettingsNetworkRules:1, SettingsNetworkShare:1, SettingsNetworkShareWifi:1, SettingsNetworkVpn:1, SettingsNotSaved:1, SettingsNotifyApp:1, SettingsNotifyApps:1, SettingsScreenReader:1, SettingsSignIn:1, SettingsSoundRoutes:1, SettingsTimeStamp:1, SettingsTimeStampPlain:1, SettingsWifiCode:1, SettingsWifiOpen:1, ShareWith:1, SharedFolders:1, SheetBeyond:1, SheetLosses:1, SheetSpell:1, Store:1, StoreVersions:1, TasksPerformance:1, Toasts:2, WindowBeside:1, WindowMenu:3"
+boards = "Account:1, ArchivePeek:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantCloudLimits:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, BuilderNameTaken:1, Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1, CameraCodeBar:1, CameraCodeNet:1, CameraCodeWeb:1, CameraDocument:1, CameraMic:1, CameraPhoto:1, CameraText:1, CameraTimer:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:2, DesktopWaiting:1, DisksCreate:1, DisksDelete:1, DisksErase:1, DisksFormat:1, DisksFormatProgress:1, DisksFormatSecret:1, DisksLocked:1, DisksPartitions:1, DisksWork:1, DocSpell:1, EditorClosing:1, EditorSaving:1, EditorTabs:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesPickSave:1, FilesText:1, FilesTextMenu:1, HelperFlows:1, HelperGlow:1, HelperMemory:1, HelperMemoryRings:1, HelperModelSheet:1, HelperSuggestion:1, ImagesCut:1, ImagesEmpty:1, ImagesLeaving:1, ImagesMore:1, ImagesOpening:1, ImagesText:1, KitImport:1, KitScan:1, LeaveSession:2, Main:2, ManualReader:1, MediaEmpty:1, MediaMusic:1, MediaPictures:1, MediaVideo:1, MeshClipboard:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshSend:1, PdfBlack:1, PdfBlackAsk:1, PdfHeld:1, PdfSignField:1, PdfStamped:1, PdfText:1, PdfTextReading:1, PhoneContacts:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, PrintDialog:1, RemoteRunning:1, SettingsAppNetworks:1, SettingsAppTest:1, SettingsAppsRest:1, SettingsDeveloper:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1, SettingsNetworkIpv6:1, SettingsNetworkMore:1, SettingsNetworkRules:1, SettingsNetworkShare:1, SettingsNetworkShareWifi:1, SettingsNetworkVpn:1, SettingsNotSaved:1, SettingsNotifyApp:1, SettingsNotifyApps:1, SettingsScreenReader:1, SettingsSignIn:1, SettingsSoundRoutes:1, SettingsTimeStamp:1, SettingsTimeStampPlain:1, SettingsWifiCode:1, SettingsWifiOpen:1, ShareWith:1, SharedFolders:1, SheetBeyond:1, SheetLosses:1, SheetSpell:1, Store:1, StoreVersions:1, TasksPerformance:1, Toasts:2, WindowBeside:1, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.close"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, ArchivePeek:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantCloudLimits:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, BuilderNameTaken:1, Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1, CameraCodeBar:1, CameraCodeNet:1, CameraCodeWeb:1, CameraDocument:1, CameraMic:1, CameraPhoto:1, CameraTimer:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:2, DesktopWaiting:1, DisksCreate:1, DisksDelete:1, DisksErase:1, DisksFormat:1, DisksFormatProgress:1, DisksFormatSecret:1, DisksLocked:1, DisksPartitions:1, DisksWork:1, DocSpell:1, EditorClosing:1, EditorSaving:1, EditorTabs:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesPickSave:1, FilesText:1, FilesTextMenu:1, HelperFlows:1, HelperGlow:1, HelperMemory:1, HelperMemoryRings:1, HelperModelSheet:1, HelperSuggestion:1, ImagesCut:1, ImagesEmpty:1, ImagesLeaving:1, ImagesMore:1, ImagesOpening:1, ImagesText:1, KitImport:1, KitScan:1, LeaveSession:2, Main:2, ManualReader:1, MediaEmpty:1, MediaMusic:1, MediaPictures:1, MediaVideo:1, MeshClipboard:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshSend:1, PdfBlack:1, PdfBlackAsk:1, PdfHeld:1, PdfSignField:1, PdfStamped:1, PdfText:1, PdfTextReading:1, PhoneContacts:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, PrintDialog:1, RemoteRunning:1, SettingsAppNetworks:1, SettingsAppTest:1, SettingsAppsRest:1, SettingsDeveloper:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1, SettingsNetworkIpv6:1, SettingsNetworkMore:1, SettingsNetworkRules:1, SettingsNetworkShare:1, SettingsNetworkShareWifi:1, SettingsNetworkVpn:1, SettingsNotSaved:1, SettingsNotifyApp:1, SettingsNotifyApps:1, SettingsScreenReader:1, SettingsSignIn:1, SettingsSoundRoutes:1, SettingsTimeStamp:1, SettingsTimeStampPlain:1, SettingsWifiCode:1, SettingsWifiOpen:1, ShareWith:1, SharedFolders:1, SheetBeyond:1, SheetLosses:1, SheetSpell:1, Store:1, StoreVersions:1, TasksPerformance:1, Toasts:2, WindowBeside:1, WindowMenu:3"
+boards = "Account:1, ArchivePeek:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantCloudLimits:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, BuilderNameTaken:1, Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1, CameraCodeBar:1, CameraCodeNet:1, CameraCodeWeb:1, CameraDocument:1, CameraMic:1, CameraPhoto:1, CameraText:1, CameraTimer:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:2, DesktopWaiting:1, DisksCreate:1, DisksDelete:1, DisksErase:1, DisksFormat:1, DisksFormatProgress:1, DisksFormatSecret:1, DisksLocked:1, DisksPartitions:1, DisksWork:1, DocSpell:1, EditorClosing:1, EditorSaving:1, EditorTabs:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesPickSave:1, FilesText:1, FilesTextMenu:1, HelperFlows:1, HelperGlow:1, HelperMemory:1, HelperMemoryRings:1, HelperModelSheet:1, HelperSuggestion:1, ImagesCut:1, ImagesEmpty:1, ImagesLeaving:1, ImagesMore:1, ImagesOpening:1, ImagesText:1, KitImport:1, KitScan:1, LeaveSession:2, Main:2, ManualReader:1, MediaEmpty:1, MediaMusic:1, MediaPictures:1, MediaVideo:1, MeshClipboard:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshSend:1, PdfBlack:1, PdfBlackAsk:1, PdfHeld:1, PdfSignField:1, PdfStamped:1, PdfText:1, PdfTextReading:1, PhoneContacts:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, PrintDialog:1, RemoteRunning:1, SettingsAppNetworks:1, SettingsAppTest:1, SettingsAppsRest:1, SettingsDeveloper:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1, SettingsNetworkIpv6:1, SettingsNetworkMore:1, SettingsNetworkRules:1, SettingsNetworkShare:1, SettingsNetworkShareWifi:1, SettingsNetworkVpn:1, SettingsNotSaved:1, SettingsNotifyApp:1, SettingsNotifyApps:1, SettingsScreenReader:1, SettingsSignIn:1, SettingsSoundRoutes:1, SettingsTimeStamp:1, SettingsTimeStampPlain:1, SettingsWifiCode:1, SettingsWifiOpen:1, ShareWith:1, SharedFolders:1, SheetBeyond:1, SheetLosses:1, SheetSpell:1, Store:1, StoreVersions:1, TasksPerformance:1, Toasts:2, WindowBeside:1, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."settings.search"]
@@ -1244,7 +1244,7 @@ note = "the button beside the page dots opens All apps (every app by name, also 
 status = "different"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/app.rs + platform/ultar-compositor/src/state/phone.rs"
 test = "platform/ultar-mobile/tests/clicks.rs + platform/ultar-compositor/tests/phone_mode.rs"
-boards = "BrowserCompact:1, BrowserCompactMenu:1, BrowserCompactTyping:1, BrowserTabs:1, CompactAppTest:1, CompactApps:1, CompactBackup:1, CompactCameraCodeWeb:1, CompactCameraMic:1, CompactCameraPhoto:1, CompactCameraText:1, CompactContacts:1, CompactDisplay:1, CompactDrivePassword:1, CompactDriveUnlock:1, CompactExplorer:1, CompactFiles:1, CompactHelper:2, CompactHelperConsent:1, CompactHelperEmpty:2, CompactHelperFigure:1, CompactHelperMemory:1, CompactHelperMemoryRings:1, CompactHelperModel:1, CompactHelperSuggestion:1, CompactHome:1, CompactHomeLow:1, CompactLeaving:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshIncomingDraft:1, CompactMeshPairQR:1, CompactMeshSend:1, CompactPicker:1, CompactQuick:1, CompactSettings:1, CompactSharedFolders:1, CompactSignOut:1, CompactStore:1, CompactStoreApp:1, CompactUpdateNotice:1, CompactViewWatched:1, CompactWasItYou:1"
+boards = "BrowserCompact:1, BrowserCompactMenu:1, BrowserCompactTyping:1, BrowserTabs:1, CompactAppTest:1, CompactApps:1, CompactBackup:1, CompactCameraCodeWeb:1, CompactCameraDocument:1, CompactCameraMic:1, CompactCameraPhoto:1, CompactCameraText:1, CompactContacts:1, CompactDisplay:1, CompactDrivePassword:1, CompactDriveUnlock:1, CompactExplorer:1, CompactFiles:1, CompactHelper:2, CompactHelperConsent:1, CompactHelperEmpty:2, CompactHelperFigure:1, CompactHelperMemory:1, CompactHelperMemoryRings:1, CompactHelperModel:1, CompactHelperSuggestion:1, CompactHome:1, CompactHomeLow:1, CompactLeaving:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshIncomingDraft:1, CompactMeshPairQR:1, CompactMeshSend:1, CompactPicker:1, CompactQuick:1, CompactSettings:1, CompactSharedFolders:1, CompactSignOut:1, CompactStore:1, CompactStoreApp:1, CompactUpdateNotice:1, CompactViewWatched:1, CompactWasItYou:1"
 note = "ultar-mobile: navigation bar with home, back and recent apps on every screen instead of the gesture bar; the compositor edge gestures of phone mode stay"
 
 [action."mobile.search"]
@@ -1258,7 +1258,7 @@ note = "finds apps as one types; the on-screen keyboard is the input method's"
 status = "ok"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/view/quick.rs + src/app.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
-boards = "BrowserCompact:1, BrowserCompactMenu:1, BrowserCompactTyping:1, BrowserTabs:1, CompactAppTest:1, CompactApps:1, CompactBackup:1, CompactCameraCodeWeb:1, CompactCameraMic:1, CompactCameraPhoto:1, CompactCameraText:1, CompactContacts:1, CompactDisplay:1, CompactDrivePassword:1, CompactDriveUnlock:1, CompactExplorer:1, CompactFiles:1, CompactHelper:1, CompactHelperConsent:1, CompactHelperEmpty:1, CompactHelperFigure:1, CompactHelperMemory:1, CompactHelperMemoryRings:1, CompactHelperModel:1, CompactHelperSuggestion:1, CompactHome:1, CompactHomeLow:1, CompactLeaving:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshIncomingDraft:1, CompactMeshPairQR:1, CompactMeshSend:1, CompactPicker:1, CompactQuick:1, CompactSettings:1, CompactSharedFolders:1, CompactSignOut:1, CompactStore:1, CompactStoreApp:1, CompactUpdateNotice:1, CompactViewWatched:1, CompactWasItYou:1, PhoneWaiting:1"
+boards = "BrowserCompact:1, BrowserCompactMenu:1, BrowserCompactTyping:1, BrowserTabs:1, CompactAppTest:1, CompactApps:1, CompactBackup:1, CompactCameraCodeWeb:1, CompactCameraDocument:1, CompactCameraMic:1, CompactCameraPhoto:1, CompactCameraText:1, CompactContacts:1, CompactDisplay:1, CompactDrivePassword:1, CompactDriveUnlock:1, CompactExplorer:1, CompactFiles:1, CompactHelper:1, CompactHelperConsent:1, CompactHelperEmpty:1, CompactHelperFigure:1, CompactHelperMemory:1, CompactHelperMemoryRings:1, CompactHelperModel:1, CompactHelperSuggestion:1, CompactHome:1, CompactHomeLow:1, CompactLeaving:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshIncomingDraft:1, CompactMeshPairQR:1, CompactMeshSend:1, CompactPicker:1, CompactQuick:1, CompactSettings:1, CompactSharedFolders:1, CompactSignOut:1, CompactStore:1, CompactStoreApp:1, CompactUpdateNotice:1, CompactViewWatched:1, CompactWasItYou:1, PhoneWaiting:1"
 note = "tap or swipe down from the top opens the quick settings; tap again or swipe up closes"
 
 [action."qs.mobile"]
@@ -1644,7 +1644,7 @@ note = ""
 status = "different"
 impl = "apps/ultar-camera/src/app_bar.rs (Tabs camera.mode; beside the picture a Select)"
 test = "apps/ultar-camera/tests/{window,video_sound,lens}.rs"
-boards = "CameraCodeBar:4, CameraCodeNet:4, CameraCodeWeb:4, CameraDocument:4, CameraMic:3, CameraPhoto:4, CameraTimer:4, CompactCameraCodeWeb:4, CompactCameraMic:3, CompactCameraPhoto:4, CompactCameraText:4"
+boards = "CameraCodeBar:4, CameraCodeNet:4, CameraCodeWeb:4, CameraDocument:4, CameraMic:3, CameraPhoto:4, CameraTimer:4, CompactCameraCodeWeb:4, CompactCameraDocument:4, CompactCameraMic:3, CompactCameraPhoto:4"
 note = "click proven; the app has a fourth choice (codes), and its pills have the corners of the toolkit"
 [action."camera.record"]
 status = "ok"
@@ -2755,7 +2755,7 @@ note = "board approved 25.12.2026"
 status = "ok"
 impl = "apps/ultar-camera/src/app_bar.rs (BrickKind::Shutter), app_work.rs (shoot)"
 test = "apps/ultar-camera/tests/window.rs, lens.rs"
-boards = "CameraDocument:1, CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1, CompactCameraText:1"
+boards = "CameraDocument:1, CameraPhoto:1, CameraTimer:1, CompactCameraDocument:1, CompactCameraPhoto:1"
 note = "board approved 25.12.2026; pressed again it stops the self-timer"
 
 [action."camera.timer"]
@@ -2769,7 +2769,7 @@ note = "board approved 25.12.2026; the seconds stand in the picture, 40 % of its
 status = "ok"
 impl = "apps/ultar-camera/src/zoom.rs, app_input.rs (keys, wheel), fingers.rs"
 test = "apps/ultar-camera/tests/lens.rs (the_middle_of_the_picture_is_shown_and_taken)"
-boards = "CameraCodeBar:3, CameraCodeNet:3, CameraCodeWeb:3, CameraDocument:3, CameraPhoto:3, CameraTimer:3, CompactCameraCodeWeb:3, CompactCameraPhoto:3, CompactCameraText:3"
+boards = "CameraCodeBar:3, CameraCodeNet:3, CameraCodeWeb:3, CameraDocument:3, CameraPhoto:3, CameraTimer:3, CompactCameraCodeWeb:3, CompactCameraDocument:3, CompactCameraPhoto:3"
 note = "board approved 25.12.2026; a part of the picture, no lens"
 
 [action."net.code.cancel"]
@@ -2800,7 +2800,7 @@ test = "apps/ultar-settings/tests/wifi_code.rs"
 boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
 note = "board approved 25.12.2026"
 
-# text from pictures and blacking out (5.2b, 5.7; boards approved 25.12.2026)
+# text from pictures and blacking out (5.2b, 5.7; boards approved 25.12.2026; the text on the still picture of the camera, 5.17, is a draft)
 [action."text.scan"]
 status = "ok"
 impl = "apps/ultar-files/src/view/items.rs (menu), src/update.rs (scannable), src/app/text.rs (scan_text)"
@@ -2810,30 +2810,37 @@ note = "board approved 25.12.2026"
 
 [action."text.line"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::Line); in a picture apps/ultar-images/src/app_text.rs"
-test = "apps/ultar-textscan/tests/card.rs, apps/ultar-files/tests/scan_text.rs, apps/ultar-images/tests/text.rs"
-boards = "CompactCameraText:4, FilesText:4, ImagesText:4"
+impl = "apps/ultar-textscan/src/card.rs (Press::Line), src/pick.rs (take_line); apps/ultar-camera/src/app_still.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/{card,pick}.rs, apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CameraText:7, CompactCameraText:4, FilesText:4, ImagesText:4"
 note = "board approved 25.12.2026"
+
+[action."text.mark"]
+status = "ok"
+impl = "apps/ultar-textscan/src/pick.rs; apps/ultar-camera/src/app_still.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/pick.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CompactCameraText:4"
+note = "Entwurf Welle 4 (5.17)"
 
 [action."text.copy"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::All), apps/ultar-pdf/src/app_text.rs, apps/ultar-images/src/app_text.rs"
-test = "apps/ultar-textscan/tests/card.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-images/tests/text.rs"
-boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+impl = "apps/ultar-textscan/src/card.rs (Press::All), src/pick.rs (text); apps/ultar-pdf/src/app_text.rs, apps/ultar-camera/src/app_still.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/{card,pick}.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CameraText:1, CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
 note = "board approved 25.12.2026"
 
 [action."text.table"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::Table), system/core/ultar-bus/src/messages/ocr.rs (table)"
-test = "apps/ultar-textscan/tests/card.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/text.rs"
-boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+impl = "apps/ultar-textscan/src/card.rs (Press::Table), src/pick.rs (table); system/core/ultar-bus/src/messages/ocr.rs (table)"
+test = "apps/ultar-textscan/tests/{card,pick}.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CameraText:1, CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
 note = "board approved 25.12.2026"
 
 [action."text.close"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::Close), apps/ultar-pdf/src/app_text.rs"
-test = "apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/text.rs, apps/ultar-pdf/tests/text_bar.rs"
-boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+impl = "apps/ultar-textscan/src/card.rs (Press::Close), apps/ultar-camera/src/app_still.rs (close_still), apps/ultar-images/src/app_text.rs (close_text), apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs, apps/ultar-pdf/tests/text_bar.rs"
+boards = "CameraText:1, CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
 note = "board approved 25.12.2026"
 
 [action."text.stop"]
@@ -2924,14 +2931,14 @@ note = "board approved 25.12.2026"
 status = "ok"
 impl = "apps/ultar-camera/src/app_bar.rs (build_look), app_input.rs (chosen), scan/enhance.rs"
 test = "apps/ultar-camera/tests/window.rs"
-boards = "CameraDocument:1, CompactCameraText:1"
+boards = "CameraDocument:1, CompactCameraDocument:1"
 note = "board approved 25.12.2026"
 
 [action."camera.text"]
 status = "ok"
-impl = "apps/ultar-camera/src/app_text.rs (read_sheet)"
-test = "apps/ultar-camera/tests/text.rs"
-boards = "CameraDocument:1, CompactCameraText:1"
+impl = "apps/ultar-camera/src/app_still.rs (read_sheet)"
+test = "apps/ultar-camera/tests/still.rs"
+boards = "CameraDocument:1, CompactCameraDocument:1"
 note = "board approved 25.12.2026"
 
 [action."camera.discard"]
@@ -2945,7 +2952,7 @@ note = "board approved 25.12.2026"
 status = "ok"
 impl = "apps/ultar-camera/src/app_text.rs (finish), pdf.rs"
 test = "apps/ultar-camera/tests/{text,window}.rs"
-boards = "CompactCameraText:1"
+boards = "CompactCameraDocument:1"
 note = "Entwurf Welle 4"
 
 [action."camera.finish.now"]
@@ -4458,10 +4465,10 @@ boards = "PhoneWaiting:1"
 note = "board approved 25.12.2026"
 
 [action."installer.repair.confirm"]
-status = "missing"
-impl = "platform/ultar-installer-ui/src/engine/repair.rs (the engine only)"
+status = "ok"
+impl = "platform/ultar-installer-ui/src/{repair,view/repair}.rs"
+test = "platform/ultar-installer-ui/tests/{repair_ui,design_conformance}.rs"
 boards = "InstallerRepair:1"
-note = "board approved 25.12.2026; the assistant does not offer the repair yet"
 
 # drafts (design/entwuerfe)
 [action."files.locked"]

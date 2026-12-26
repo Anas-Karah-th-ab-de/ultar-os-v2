@@ -85,4 +85,9 @@ fn bars_errors_tile_lines_and_vpn() {
     assert_eq!(vpn_reason(&vpn), None);
     assert!(vpn_on(&vpn));
     assert_eq!(vpn_key(&vpn), "desk.vpn.connecting");
+    // one that could not start is still switched on: its lock holds until the person switches it off
+    vpn.status = VpnStatus::Failed;
+    vpn.active = Some("office".into());
+    assert!(vpn_on(&vpn));
+    assert_eq!(vpn_key(&vpn), "desk.vpn.failed");
 }

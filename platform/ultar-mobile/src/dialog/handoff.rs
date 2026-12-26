@@ -65,7 +65,7 @@ pub(crate) fn asker(raw: &str, tr: &ultar_i18n::Translator) -> String {
 }
 
 /// "App · size · at the same place", as far as each part is known.
-pub fn detail(p: &AskHandoff, tr: &ultar_i18n::Translator) -> String {
+pub fn detail(p: &AskHandoff, tr: &ultar_i18n::Translator) -> Label {
     let mut parts: Vec<String> = Vec::new();
     if !p.app.is_empty() {
         parts.push(app_name(&p.app, tr));
@@ -74,7 +74,7 @@ pub fn detail(p: &AskHandoff, tr: &ultar_i18n::Translator) -> String {
     if p.stage == Stage::State {
         parts.push(tr.t("mobile.dialog.handoff.same_place").into_owned());
     }
-    parts.join(" · ")
+    Label::line(&parts)
 }
 
 /// The card that names what is offered.
@@ -95,8 +95,7 @@ fn offered(b: &mut Sheet<'_>, body: NodeId, p: &AskHandoff) -> Result<(), UiErro
         Text::new(Label::name(&what)).spec(strong),
         Sizing::AUTO,
     )?;
-    let line = detail(p, b.ui.translator());
-    let line = Text::new(Label::data(&line)).spec(SMALL);
+    let line = Text::new(detail(p, b.ui.translator())).spec(SMALL);
     b.add(column, line.color(ColorRole::TextMuted), Sizing::AUTO)?;
     if p.draft {
         let who: String = plain_name(&p.from_name).chars().take(MAX_NAME).collect();

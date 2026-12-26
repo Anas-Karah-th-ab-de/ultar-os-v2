@@ -148,7 +148,7 @@ impl Card {
     ) -> Result<NodeId, UiError> {
         let again = matches!(
             self.scan.state(),
-            State::Failed(TextError::Busy | TextError::Failed)
+            State::Failed(TextError::Busy | TextError::Failed | TextError::Resting)
         );
         let mut buttons = vec![(Press::Close, "textscan.close", ButtonVariant::Plain)];
         if again {

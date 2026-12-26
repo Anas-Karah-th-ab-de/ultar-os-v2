@@ -400,7 +400,7 @@ jobs:
         run: bash tools/release/test-sign-dienst.sh
 
       - name: Components end to end (write, pack, publish, read with ultar-catalog and ultar-pkg)
-        run: bash tools/release/component-e2e.sh
+        run: bash tools/release/test-ausgepackt.sh && bash tools/release/component-e2e.sh
 
   test:
     name: Clippy, tests, i18n

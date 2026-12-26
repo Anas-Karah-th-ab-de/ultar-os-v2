@@ -103,6 +103,9 @@ pub fn lines(cx: &Cx<'_>) -> Vec<(&'static str, Step, Label)> {
 
 /// Builds the page.
 pub fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    if cx.model.wizard.repairs() {
+        return super::repair::summary(cx, content);
+    }
     let card = cx.ui.add(content, Card::new())?;
     let rows = lines(cx);
     let n = rows.len();
@@ -128,7 +131,7 @@ pub fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 }
 
 /// What will be installed (BRAND.md §4): product, version of the medium, company.
-fn product(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+pub(super) fn product(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let version = cx.model.version.clone().unwrap_or_else(|| "—".to_owned());
     let line = Label::key_with(
         "installer.summary.product",
@@ -155,14 +158,8 @@ fn names(cx: &Cx<'_>, list: &[crate::engine::Existing]) -> String {
 /// The lines of the "what will be erased" card for the chosen way of using the disk.
 fn erase_lines(cx: &Cx<'_>) -> Vec<Label> {
     let w = &cx.model.wizard;
-    let chosen = w.disk.unwrap_or(usize::MAX);
-    let disk = w.disks.get(chosen);
-    let called = super::disk::disk_names(&w.disks, cx.tr);
-    let name = disk.zip(called.get(chosen)).map(|(d, called)| {
-        let size = super::disk::size_text(d.bytes);
-        format!("{called} · {size}")
-    });
-    let name = name.unwrap_or_default();
+    let disk = w.disk.and_then(|i| w.disks.get(i));
+    let name = super::repair::disk_line(w, cx.tr);
     let plan = match &w.plan {
         Some(Ok(p)) => Some(p),
         _ => None,

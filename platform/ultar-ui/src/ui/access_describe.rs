@@ -16,11 +16,12 @@ fn percent(share: f32) -> Label {
     Label::data(&format!("{:.0}%", (share * 100.0).clamp(0.0, 100.0)))
 }
 
-/// A shell brick: a rule is not announced, pictures are images, quick tiles switches.
+/// A shell brick: a rule and a sheet's mark are not announced, pictures are images, quick tiles
+/// switches.
 fn describe_brick(w: &crate::widgets::Brick) -> Option<(Role, Option<Label>, Option<Label>)> {
     let name = Some(w.accessible_name().clone());
     Some(match w.kind {
-        crate::widgets::BrickKind::Rule => return None,
+        crate::widgets::BrickKind::Rule | crate::widgets::BrickKind::Grip => return None,
         _ if w.is_static() => (Role::Image, name, None),
         _ if w.is_toggle() => (Role::Switch, name, None),
         _ => (Role::Button, name, None),
@@ -35,6 +36,7 @@ pub(super) fn describe_widget(widget: &Widget) -> Option<(Role, Option<Label>, O
         Widget::Icon(w) => (Role::Image, Some(w.name.clone()?), None),
         Widget::Card(c) if c.tone == CardTone::Danger => (Role::Alert, None, None),
         Widget::Card(_) => (Role::Group, None, None),
+        Widget::Text(w) if w.live => (Role::Status, named(&w.label), None),
         Widget::Text(w) => (Role::Text, named(&w.label), None),
         Widget::Row(w) => (Role::Row, named(&w.label), w.sublabel.clone()),
         Widget::Button(w) if matches!(w.variant, ButtonVariant::Tab(_)) => {

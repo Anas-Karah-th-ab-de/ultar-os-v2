@@ -13,6 +13,8 @@ calendar.read = فتح ملف تقويم…
 calendar.write = حفظ كل المواعيد في ملف…
 calendar.today_is = اليوم، {date}
 calendar.tomorrow_is = غداً، {date}
+calendar.near = {weekday}، {day} {month}
+calendar.spoken = {when}، {title}
 calendar.count = {count ->
     [zero] لا مواعيد
     [one] موعد واحد
@@ -36,6 +38,9 @@ calendar.span.at = {day}، {from}
 calendar.span.day = {day}، {from}–{to}
 calendar.span.over = من {day}، {from} إلى {last}، {to}
 calendar.zone = الأوقات بتوقيت {zone}
+calendar.event.reminder = التذكير: {when}
+calendar.event.place = المكان: {text}
+calendar.event.note = ملاحظة: {text}
 
 calendar.close = إغلاق
 calendar.cancel = إلغاء
@@ -77,6 +82,8 @@ calendar.field.to = النهاية
 calendar.field.to_time = وقت النهاية
 calendar.field.repeat = التكرار
 calendar.field.ends = ينتهي التكرار
+calendar.field.until = آخر يوم
+calendar.field.month = الاختيار من الشهر
 calendar.field.reminder = تذكير
 calendar.field.place = المكان
 calendar.field.note = ملاحظة
@@ -133,7 +140,8 @@ calendar.remind.weeks = {count ->
 calendar.fault.title = اكتب عنواناً.
 calendar.fault.time = وقت البداية غير صحيح. اكتبه مثل 9:30.
 calendar.fault.end = النهاية ليست وقتاً صحيحاً أو تسبق البداية.
-calendar.fault.here = تحقق من الوقت
+calendar.fault.end_day = النهاية قبل البداية أو بعدها بأكثر من سنة.
+calendar.fault.day = هذا ليس تاريخًا. اكتبه مثل {day}.
 calendar.fault.until = ينتهي التكرار قبل أن يبدأ.
 calendar.fault.other = لا يمكن حفظ الموعد هكذا. اختصر النصوص.
 

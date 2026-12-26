@@ -68,6 +68,7 @@ pub(super) fn measure_kind(cx: &mut MeasureCx<'_>, brick: &Brick) -> Size {
             Size::new(edge, edge)
         }
         BrickKind::Rule => Size::new(0.0, size::BORDER),
+        BrickKind::Grip => super::brick_phone::GRIP,
         BrickKind::Avatar => Size::new(Space::S48.points(), Space::S48.points()),
         BrickKind::Figure(_) => super::brick_figure::measure(),
         BrickKind::UserCard { .. } => {

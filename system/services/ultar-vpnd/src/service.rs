@@ -143,7 +143,8 @@ impl VpnService {
                     full_tunnel: c.full_tunnel(),
                 })
                 .collect(),
-            active: self.tunnel.as_ref().and(self.active.clone()),
+            // (also one that could not start: its lock holds, and only switching it off opens that)
+            active: self.active.clone().filter(|_| self.wish.on),
             status,
             handshake_age_secs: stats.handshake_age.map(|a| a.as_secs()),
             rx_bytes: stats.rx,
@@ -371,6 +372,33 @@ mod tests {
         assert_eq!(s.set(true, None), VpnOutcome::Unavailable);
         assert_eq!(s.remove("x"), VpnOutcome::NotFound);
         assert_eq!(s.state().status, VpnStatus::Off);
+    }
+
+    #[test]
+    fn a_tunnel_that_cannot_start_stays_switched_on() {
+        let dir = std::env::temp_dir().join(format!("vpnd-start-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("root");
+        // a device that opens and is no tunnel: the start fails after the lock
+        std::fs::create_dir_all(root.join("sys/kernel/ultar")).unwrap();
+        std::fs::write(ultar::control(&root), "aus").unwrap();
+        let tun = tun::control_path(&root);
+        std::fs::create_dir_all(tun.parent().unwrap()).unwrap();
+        std::fs::write(&tun, "").unwrap();
+        let mut s = VpnService::new(root.clone(), dir.join("state"));
+        let text = "[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.9.0.2/32\n\
+                    [Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\n\
+                    Endpoint = 192.0.2.7:51820\nAllowedIPs = 0.0.0.0/0\n";
+        assert_eq!(s.import("office", text), ImportOutcome::Done);
+        assert_ne!(s.set(true, None), VpnOutcome::Done);
+        let lock = || std::fs::read_to_string(ultar::control(&root)).unwrap();
+        assert_ne!(lock(), "aus", "nothing goes around it");
+        let state = s.state();
+        assert_eq!(state.status, VpnStatus::Failed);
+        assert_eq!(state.active.as_deref(), Some("office"), "the person can switch it off");
+        assert_eq!(s.set(false, None), VpnOutcome::Done);
+        assert_eq!((s.state().active, lock().as_str()), (None, "aus"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

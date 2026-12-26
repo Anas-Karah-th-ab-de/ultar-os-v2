@@ -26,7 +26,7 @@ use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{
     audio, bluetooth, calendar, launcher, lock, mesh, modem, net, notify, power, settings,
 };
-use ultar_bus::{BusError, Client, ClientOptions, ErrorCode, Kept, TypedSubscription};
+use ultar_bus::{Client, ClientOptions, Kept, TypedSubscription};
 use ultar_i18n::Translator;
 use ultar_surface::proto::ShellWindow;
 
@@ -183,7 +183,7 @@ impl Link {
                 m.status.next = next_of(&r.events, now.minute_of_day(), tr);
                 false
             }
-            Err(e) => matches!(e, BusError::Remote(ErrorCode::UnknownService)),
+            Err(e) => load::nobody_there(&e),
         }
     }
 

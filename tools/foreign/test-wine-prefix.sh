@@ -75,6 +75,24 @@ echo mine >"$T/a/.wine/drive_c/mine.txt"
 app "$T/a"
 ok "the next start keeps the prefix" grep -qx mine "$T/a/.wine/drive_c/mine.txt"
 
+# the title bar: the colours of one not in use are those of one in use, in the person's part of the registry only
+cat >>"$T/a/.wine/user.reg" <<'W'
+
+[Control Panel\\Colors] 1798259224
+"ActiveTitle"="50 150 250"
+"GradientActiveTitle"="50 150 251"
+"GradientInactiveTitle"="128 128 128"
+"InactiveTitle"="128 128 128"
+"InactiveTitleText"="200 200 200"
+"TitleText"="0 0 0"
+
+[Software\\Other\\Control Panel\\Colors] 1798259224
+"InactiveTitle"="1 2 3"
+W
+app "$T/a"
+ok "a title bar Wine leaves as not in use looks like one in use" [ "$(grep -c '^"InactiveTitle"="50 150 250"$\|^"GradientInactiveTitle"="50 150 251"$\|^"InactiveTitleText"="0 0 0"$' "$T/a/.wine/user.reg")" = 3 ]
+ok "no other colours change" grep -qx '"InactiveTitle"="1 2 3"' "$T/a/.wine/user.reg"
+
 # the file dialog: Ultar's library in the place of Wine's, Wine's own under another name
 K="$T/pick"
 mkdir -p "$K/x86_64" "$K/i386"

@@ -5,10 +5,13 @@
 
 use super::{k, section, Cx};
 use crate::action::Act;
+use crate::i18n::label;
 use std::time::{SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::agent::{Entry, StepOutcome, ACT_KEY};
 use ultar_bus::messages::agent_words;
-use ultar_bus::messages::settings::SettingValue;
+use ultar_bus::messages::settings::{PanelInfo, SettingValue};
+use ultar_bus::Text;
+use ultar_dialog_core::named::told;
 use ultar_ui::layout::Sizing;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Badge, Button, ButtonVariant, Label, Row, Tone};
@@ -37,9 +40,18 @@ pub fn ago(at: u64, now: u64) -> (&'static str, u64) {
     }
 }
 
-/// What was touched: the area in the person's language, then the detail as data.
+/// What was touched: a setting or a switch in the words the system asks for it, else the area in
+/// the person's language and the detail as data.
 fn touched(cx: &Cx<'_>, entry: &Entry) -> String {
+    let say = |text: &Text| label(text, cx.tr).resolve(cx.tr).into_owned();
+    let panel = |key: &str| {
+        let holds = |p: &&PanelInfo| p.items.iter().any(|i| i.key == key);
+        cx.state.panels.iter().find(holds).map(|p| p.id.clone())
+    };
     let parts = entry.steps.iter().map(|s| {
+        if let Some(words) = told(s, &panel, &say) {
+            return words;
+        }
         let key = format!("app.settings.helper.area.{}", s.area.id());
         let area = cx.tr.t(&key).into_owned();
         if s.detail.is_empty() {
@@ -55,9 +67,15 @@ fn touched(cx: &Cx<'_>, entry: &Entry) -> String {
 fn entry(cx: &mut Cx<'_>, card: NodeId, e: &Entry, now: u64, last: bool) -> Result<(), UiError> {
     let asked: String = e.request.chars().take(80).collect();
     let (key, n) = ago(e.at, now);
+    let ago = Label::key_count(key, "n", i64::try_from(n).unwrap_or(i64::MAX));
     let what = touched(cx, e);
-    let n = n.to_string();
-    let sub = Label::key_with(key, &[("n", &n), ("what", &what)]);
+    // (a request that was only answered touched nothing)
+    let sub = if what.is_empty() {
+        ago
+    } else {
+        let args = [("ago", &*ago.resolve(cx.tr)), ("what", &*what)];
+        Label::key_with("app.settings.helper.line", &args)
+    };
     let mut row = Row::new(Label::data(&asked)).sublabel(sub);
     if last {
         row = row.last();

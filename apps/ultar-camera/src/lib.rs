@@ -23,6 +23,7 @@ mod app_bar;
 mod app_code;
 mod app_gallery;
 mod app_input;
+mod app_still;
 mod app_text;
 mod app_work;
 pub mod code;

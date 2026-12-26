@@ -1,4 +1,4 @@
-# Kamera (4.1c, 4.19, 6.13, 7.10a, 9.11): als USB-Kamera dient das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet), kein Gerät von der
+# Kamera (4.1c, 4.19, 5.17, 6.13, 7.10a, 9.11): als USB-Kamera dient das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet), kein Gerät von der
 # Stange. Es steckt am Gerät (in der Probe-VM durchgereicht: probe-vm.sh vm5 sitzung 6 usb) und hört über seine serielle Leitung auf `esp`.
 # Sein Testbild zeigt „ULTAR PRUEFGERAET“ und unten eine laufende Nummer. `kameratest` (cargo build -p ultar-call --example kameratest, statisch)
 # liegt in /data/geraet oder /data/ultar/entwickler-heim/geraet. Das Recht für die Kamera gibt 7.10a: einzelne Abschnitte brauchen es vorher.
@@ -25,9 +25,10 @@ warte PRUEFGERAET :: 20
 fehlt Einmal erlauben
 neu
 app settings settings://apps
-warte Kamera verwenden :: 20
+warte Installierte Apps :: 20
+blaettere Kamera verwenden
 foto recht
-klick Kamera verwenden @690,-10
+klick Kamera verwenden @678,0
 weg Kamera verwenden :: 10
 foto zurueck
 root? ^weg$ :: grep -q "^camera$" /data/ultar/camerad/people/*/apps || echo weg
@@ -142,6 +143,35 @@ foto eingefuegt
 taste strg+a
 taste entf
 esp J 0
+== 5.17 Text auf dem Standbild auswählen: Das Bild bleibt stehen, auch wenn vor der Linse etwas anderes liegt
+esp J ../proben/Ultar-Textprobe.png
+app camera
+warte Leertaste oder Eingabe :: 20
+klick =Dokument
+pause 3
+klick Text erkennen
+warte Antippen kopiert :: 40
+esp J 0
+pause 3
+da Vielen Dank
+foto standbild
+klick Vielen Dank
+warte Kopiert: Vielen Dank :: 5
+ziehe Rechnung Nr => Datum :: 900
+warte Wörter markiert :: 5
+foto markiert
+goldklick Wörter markiert
+pause 1
+neu
+app editor
+warte Texteditor :: 25
+taste strg+a
+taste strg+v
+warte 4711 :: 10
+fehlt Vielen Dank
+foto eingefuegt
+taste strg+a
+taste entf
 == 6.13 Der QR-Code eines zweiten Geräts: „Koppeln“ führt zur Frage in den Einstellungen, auch wenn sie schon offen sind
 # Das zweite Gerät ist das Programm „Pruefhandy“ auf demselben Rechner (docs/technik/verbund.md); seinen Code zeigt das Bild vor der Linse.
 root sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus

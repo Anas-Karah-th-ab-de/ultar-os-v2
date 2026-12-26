@@ -156,6 +156,12 @@ fn search_engine_and_tor_are_kept() {
     let Overlay::Settings(d) = b.overlay().clone() else {
         panic!("no settings");
     };
+    // the buttons stand at the end, below the rows in their card (board BrowserNoFilterSetting)
+    b.ui_mut().layout();
+    let rect = |id| b.ui().rect(id).expect("shown");
+    let (all, clear, close) = (rect(d.dialog), rect(d.clear), rect(d.close));
+    assert!(close.x > clear.right() && (all.right() - close.right() - 24.0).abs() < 1.5);
+    assert!(close.right() > rect(d.tor).right(), "the rows are set in");
     let last = SearchEngine::ALL.len() - 1;
     let chosen = Action {
         node: d.search,

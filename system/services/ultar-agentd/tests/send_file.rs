@@ -178,6 +178,7 @@ fn run(helper: &Client, stop: Arc<AtomicBool>, call: &Call) -> (StepOutcome, Str
         client: helper,
         reach: String::new(),
         lately: String::new(),
+        now: None,
         id: 7,
         shown: "send the photo to my phone".into(),
         limits: Limits::default(),

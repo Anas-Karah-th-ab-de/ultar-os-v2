@@ -121,7 +121,8 @@ fn entry(
         "desk.clips.pin"
     };
     let pin = Label::key_with(key, &[("name", &name)]);
-    let pin = view.ui.add(row, IconButton::new(IconId::Pin, pin))?;
+    let pin = IconButton::new(IconId::Pin, pin).on(clip.pinned);
+    let pin = view.ui.add(row, pin)?;
     view.mark(pin, Target::ClipPin(clip.id));
     let forget = Label::key_with("desk.clips.forget", &[("name", &name)]);
     let forget = view.ui.add(row, IconButton::new(IconId::Trash, forget))?;

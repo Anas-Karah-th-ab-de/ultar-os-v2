@@ -33,6 +33,12 @@ pub trait CatalogSource: Send + Sync {
     /// Loads and parses the catalogue.
     fn load(&self) -> Result<LoadedCatalog, SourceError>;
 
+    /// Whether the last [`CatalogSource::load`] is what the source offers now; `false`: its
+    /// server did not answer, and the catalogue is an earlier copy or the image's own.
+    fn reached(&self) -> bool {
+        true
+    }
+
     /// Makes sure the package file at `path` (built from [`LoadedCatalog::dir`] and the entry's
     /// `package`) is present before it goes to the launcher. Local sources have every file
     /// already; the online source downloads it and checks it against the signed catalogue.

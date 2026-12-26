@@ -137,12 +137,7 @@ impl Select {
         Rect::new(rect.x, rect.y, rect.w, mode.min_target().min(rect.h))
     }
 
-    pub(crate) fn measure(
-        &self,
-        cx: &mut MeasureCx<'_>,
-        avail: f32,
-        error: Option<&Label>,
-    ) -> Size {
+    pub(crate) fn measure(&self, cx: &mut MeasureCx<'_>, avail: f32, wrong: bool) -> Size {
         let mut widest = 0.0f32;
         for (i, option) in self.options.iter().enumerate() {
             if !self.fit || i == self.selected {
@@ -150,11 +145,10 @@ impl Select {
             }
         }
         // Boards: padding 12 inside the border (CSS border-box); an error edge is 2 wide.
-        let edge = if error.is_some() { 2.0 } else { 1.0 } * size::BORDER;
+        let edge = if wrong { 2.0 } else { 1.0 } * size::BORDER;
         let natural = widest + 2.0 * (PAD.points() + edge) + CHEVRON_GAP.points() + CHEVRON;
         let width = natural.min(avail).max(cx.mode.min_target());
-        let height = cx.mode.min_target() + style::error_height(cx, error, width);
-        Size::new(width, height)
+        Size::new(width, cx.mode.min_target())
     }
 
     pub(crate) fn paint(

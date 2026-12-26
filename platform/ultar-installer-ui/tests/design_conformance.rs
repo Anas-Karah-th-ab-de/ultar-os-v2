@@ -25,11 +25,12 @@ use ultar_ui::Size;
 
 const SIZE_TOL: f32 = 2.0;
 const COLOUR_TOL: i32 = 6;
-const SETTINGS_BOARDS: [&str; 7] = [
+const SETTINGS_BOARDS: [&str; 8] = [
     "Installer",
     "InstallerDisk",
     "InstallerDrivers",
     "InstallerSummary",
+    "InstallerRepair",
     "SurfaceStates",
     "InstallerModelTier",
     "InstallerModelSource",
@@ -150,10 +151,12 @@ impl Drop for Media {
 fn build(board: &str, theme: ThemeKind, lang: Lang, _signed_in: bool) -> Built {
     let dir = scratch(&format!("conf-{board}-{lang:?}-{theme:?}"));
     let _media = Media(dir.clone());
-    let src = medium(&dir);
-    let tgt = target(&dir, 300 * MIB);
+    let (src, tgt) = match board {
+        "InstallerRepair" => installed(&dir),
+        _ => (medium(&dir), target(&dir, 300 * MIB)),
+    };
     let step = match board {
-        "InstallerDisk" => Step::Disk,
+        "InstallerDisk" | "InstallerRepair" => Step::Disk,
         "InstallerDrivers" => Step::Drivers,
         "InstallerSummary" => Step::Summary,
         _ => Step::Components,
@@ -174,10 +177,20 @@ fn build(board: &str, theme: ThemeKind, lang: Lang, _signed_in: bool) -> Built {
         ];
         w.replan();
     }
+    if board == "InstallerRepair" {
+        put_kernel(&tgt, part(&tgt, "ultar-kernel-a").first * 512, 9009);
+        w.offer_disk(0);
+    }
     let world = world();
     let mut app = app_with(&world, w, lang, theme, Size::new(1280.0, 800.0));
     if step == Step::Drivers {
         app.load_devices();
+        app.rebuild().expect("rebuild");
+    }
+    if board == "InstallerRepair" {
+        // (the board has the name of the disk typed already)
+        let ask = &mut app.model.wizard.layout.repair;
+        ask.typed = ask.shown.clone();
         app.rebuild().expect("rebuild");
     }
     let canvas = ultar_ui::snapshot::render(&mut app.ui).expect("render");
