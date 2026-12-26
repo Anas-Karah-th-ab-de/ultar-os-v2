@@ -50,11 +50,11 @@ impl Ui {
             return false;
         };
         let target = scroll.clamp(offset, height);
-        scroll.note_end(target, height);
         if target == scroll.offset {
             return false;
         }
         scroll.offset = target;
+        scroll.note_end(height);
         self.touch(id);
         self.hide_tooltip();
         self.close_popup(out);

@@ -93,17 +93,18 @@ impl Scroll {
         }
     }
 
-    /// The offset after a layout that gives it a viewport of that height.
-    pub(crate) fn settled(&self, viewport: f32) -> f32 {
-        match self.at_end {
+    /// Takes the offset it has after a layout that gives it a viewport of that height.
+    pub(crate) fn settle(&mut self, viewport: f32) {
+        self.offset = match self.at_end {
             Some(true) => self.max_offset(viewport),
             _ => self.clamp(self.offset, viewport),
-        }
+        };
+        self.note_end(viewport);
     }
 
-    /// Somebody scrolled to `offset`: whether that is the end.
-    pub(crate) fn note_end(&mut self, offset: f32, viewport: f32) {
-        let there = offset + 1.0 >= self.max_offset(viewport);
+    /// Notes whether the end is shown where it stands now.
+    pub(crate) fn note_end(&mut self, viewport: f32) {
+        let there = self.offset + 1.0 >= self.max_offset(viewport);
         self.at_end = self.at_end.map(|_| there);
     }
 
@@ -199,19 +200,28 @@ mod tests {
 
     #[test]
     fn a_conversation_stays_at_its_end_until_somebody_scrolls_away() {
+        let settled = |s: &mut Scroll, viewport| {
+            s.settle(viewport);
+            (s.offset, s.at_end())
+        };
         let mut s = tall(1000.0).from_end();
-        assert_eq!(s.settled(400.0), 600.0);
+        assert_eq!(settled(&mut s, 400.0), (600.0, Some(true)));
         // it grew, then the keyboard on the screen took room
         s.content = 1200.0;
-        assert_eq!((s.settled(400.0), s.settled(250.0)), (800.0, 950.0));
+        assert_eq!(settled(&mut s, 400.0), (800.0, Some(true)));
+        assert_eq!(settled(&mut s, 250.0), (950.0, Some(true)));
         s.offset = 300.0;
-        s.note_end(300.0, 400.0);
-        assert_eq!((s.at_end(), s.settled(400.0)), (Some(false), 300.0));
-        s.note_end(800.0, 400.0);
-        assert_eq!((s.at_end(), s.settled(250.0)), (Some(true), 950.0));
+        s.note_end(250.0);
+        s.content = 1300.0;
+        assert_eq!(settled(&mut s, 250.0), (300.0, Some(false)));
+        // so much room that its end is in sight again: it stays there from now on
+        assert_eq!(settled(&mut s, 1100.0), (200.0, Some(true)));
+        assert_eq!(settled(&mut s, 250.0), (1050.0, Some(true)));
         let mut list = tall(1000.0);
-        list.note_end(600.0, 400.0);
-        assert_eq!((list.at_end(), list.settled(400.0)), (None, 0.0));
+        list.offset = 600.0;
+        assert_eq!(settled(&mut list, 400.0), (600.0, None));
+        list.content = 1200.0;
+        assert_eq!(settled(&mut list, 400.0), (600.0, None));
     }
 
     #[test]

@@ -547,7 +547,7 @@ fn a_conversation_shows_its_end_until_somebody_scrolls_away() {
     assert!(shows(&ui, last), "less room");
     // reading further up: what comes now does not pull it down, back at the end it does
     let pos = ui.rect(talk).unwrap().center();
-    wheel(&mut ui, pos, -4.0);
+    wheel(&mut ui, pos, -10.0);
     let at = offset(&ui, talk);
     say(&mut ui, 41);
     ui.set_size(size).unwrap();

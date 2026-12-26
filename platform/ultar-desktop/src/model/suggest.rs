@@ -1,6 +1,6 @@
 //! What the helper proposes by itself (`agent.suggestion`, OFFEN-PLAN 5.3b; board
-//! HelperSuggestion): one card of the assistant among the notices, with "Do it" and "Not now". There
-//! is never more than one; the helper takes it back when its time is over or the screen is
+//! HelperSuggestion): one card of the assistant among the notices, with "Do it" and "Not now".
+//! There is never more than one; the helper takes it back when its time is over or the screen is
 //! locked. It is nothing important: the banner goes after a few seconds as every other, the list
 //! keeps it with its buttons, and while do not disturb is on it only waits there.
 

@@ -233,7 +233,7 @@ fn arrange(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, frame: Logica
         let mut content = frame;
         if let Widget::Scroll(scroll) = &mut nodes[id.index()].widget {
             // The children keep their natural height; the viewport shows a part of it.
-            scroll.offset = scroll.settled(frame.height);
+            scroll.settle(frame.height);
             content.height = scroll.content.max(frame.height);
         }
         let e = border_box(&nodes[id.index()].widget);

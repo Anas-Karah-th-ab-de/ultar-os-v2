@@ -354,16 +354,19 @@ root? MODELLPROBE aus: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/gera
 # (eine Frage, die das Modell beantwortet; nach der Uhrzeit fragt sie nicht, die sagt die Uhr)
 frage Nenne mir drei Obstsorten.
 helfer? ^antwort agent\.says
-== 11.21 Eine kleine App: programmieren, Tests in der Zelle, bauen, einbauen, starten, entfernen (Internet; Code-Werkstatt aus dem Store, falls sie fehlt)
+== 11.21 Eine kleine App: programmieren, Tests in der Zelle, bauen, einbauen, starten, entfernen
+# Die Code-Werkstatt bringt das Abbild mit (WERKSTATT_STAGING, docs/technik/helfer.md, „Code-Werkstatt am Gerät“); fehlt sie, endet der Abschnitt hier.
+# Den App-Builder, der verpackt und einbaut, holt er aus dem Store, wenn er noch fehlt (Internet).
+root! ulaunch list | awk '$1 == "codewerk" {f = 1} END {exit !f}' || { echo "die Code-Werkstatt fehlt: Abbild mit WERKSTATT_STAGING bauen"; exit 1; }
 root! usettings set assistant.enabled true && usettings set assistant.act true
-merke cw (da|fehlt) :: ulaunch list | grep -q '^km-code-craft.codewerk' && echo da || echo fehlt
-app store store://app/km-code-craft.codewerk
-warte KM Code Craft :: 40
-gilt {cw} = fehlt :: klick =Installieren
-gilt {cw} = fehlt :: warte Verwalter-Berechtigung :: 900
-gilt {cw} = fehlt :: kennwort
-gilt {cw} = fehlt :: warte =Entfernen :: 900
-root? ^2$ :: ulaunch list | grep -cE '^km-code-craft\.(codewerk|appbuilder)'
+merke ab (da|fehlt) :: ulaunch list | grep -q '^km-code-craft.appbuilder' && echo da || echo fehlt
+gilt {ab} = fehlt :: app store store://app/km-code-craft.appbuilder
+gilt {ab} = fehlt :: warte =Installieren :: 40
+gilt {ab} = fehlt :: klick =Installieren
+gilt {ab} = fehlt :: warte Verwalter-Berechtigung :: 120
+gilt {ab} = fehlt :: kennwort
+gilt {ab} = fehlt :: warte =Entfernen :: 600
+root! ulaunch list | grep '^km-code-craft.appbuilder'
 neu
 frage Programmiere mir eine kleine App namens Zweizahlen: zwei ganze Zahlen eingeben, ein Knopf zeigt ihre Summe. Die Rechnung mit zwei Tests; dann Tests laufen lassen, bauen und installieren. :: 2400
 zusagen 2400
@@ -372,13 +375,14 @@ helfer? tool=code_test .*outcome=done
 helfer? tool=code_build .*outcome=done
 helfer? tool=install_package .*outcome=done
 merke eigen ^(local\.[a-z0-9-]+) :: ulaunch list | grep '^local\.'
+zuletzt ulaunch stop {eigen}; ulaunch uninstall {eigen}; rm -rf "/data/ultar/areas/documents/Apps/$(echo {eigen} | cut -c7-)"
 app {eigen}
 pause 5
 foto app
 root? running :: ulaunch list | grep '^{eigen}'
 root! ulaunch stop {eigen}; ulaunch uninstall {eigen}; rm -rf "/data/ultar/areas/documents/Apps/$(echo {eigen} | cut -c7-)"
 root? ^weg$ :: ulaunch list | grep -q '^{eigen}' || echo weg
-gilt {cw} = fehlt :: root ulaunch uninstall km-code-craft.codewerk
+gilt {ab} = fehlt :: root ulaunch uninstall km-code-craft.appbuilder
 == 5.1g Womit und wie schnell er rechnet (am G1 über 120 Token/s, in der VM ohne Grafikeinheit „UNGEPRUEFT“)
 root? GERAET-MODELL: 0 Fehler :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modell.sh
 root? Empfohlen: :: ultar-llm recommend </dev/null

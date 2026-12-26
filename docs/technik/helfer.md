@@ -55,7 +55,7 @@ flowchart LR
 | Vorschläge | aus, bis die Person sie einschaltet; zählt auf dem Gerät vier harmlose Werkzeuge nach Uhrzeit, schlägt nach drei Tagen höchstens einmal je Stunde eines vor; „Nicht jetzt“ ruht eine Woche, einen Monat, dann für immer; die Karte bleibt vier Sekunden (länger, solange der Zeiger auf ihr ist) und wartet dann in der Liste hinter der Uhr; Ausschalten löscht die Zähler und die Pause | `habits.rs`, `service_suggest.rs` |
 | Gedächtnis | nur, was die Person ihm aufträgt, je Person; die Seite „Was der Assistent weiß“ zeigt es auf vier Ringen: offene Aufgaben, in 30 Tagen gebraucht, in 30 Tagen gemerkt, der Rest | `memory.rs`, `ultar-settings` `view/memory_rings.rs` |
 | Rand und Figur | der Bildschirmrand leuchtet, solange er zuhört oder arbeitet, nie bei Sperre oder Systemdialog; die Figur bleibt auch bei ausgeblendeter Leiste | Compositor `state/helper_sign.rs` |
-| Handy | Seite mit dem Gespräch, Figur, Vorschlag über der Navigationsleiste | `ultar-mobile` `view/helper.rs` |
+| Handy | Seite mit dem Gespräch von oben nach unten und dem Feld darunter; sie zeigt das Ende, bis die Person zurückblättert, und die Bildschirmtastatur verdeckt das Feld nicht. Figur, Vorschlag über der Navigationsleiste | `ultar-mobile` `view/helper.rs`, Compositor `state/sheets.rs` |
 | Prüfmodus | nur Ziele, die eine verwaltende Person als eigene bestätigt; liest nur, mit Grenzen, Abbruch und Protokoll; der Prüfer läuft in einer Zelle ohne Kernrecht und Netz | `ultar-apptestd` |
 
 Die Tafeln dieser Teile sind Entwürfe (`design/entwuerfe/ayo.py`, 25.12.2026); die Freigabe des Inhabers steht aus.
@@ -282,6 +282,22 @@ auf Deutsch). Beide bestehen aus zwei Dateien, die nebeneinander in `/data/ultar
 
 Ein signiertes Paket gibt es dafür noch nicht, gemessen ist keines am Gerät. Der Helfer wartet auf die Beschreibung so lange wie auf
 jede andere Antwort, das Laden eingerechnet; ohne Bild-Modell sagt er nur, was als Text im Fenster steht. Probe: Abschnitt 5.2a-c.
+
+### Code-Werkstatt am Gerät
+
+Das Paket `codewerk` bringt eine eigene Rust-Werkzeugkette mit und kommt aus dem Store. Es ist eine System-App (ein Bau braucht bis 3 GB
+Arbeitsspeicher, eine Store-App bekommt höchstens 1 GB) und trägt darum keinen Herausgeber in der Kennung; dass jede App der
+Lieferung zu ihrem Schlüssel passt, prüft `app_manifests.rs`. Solange der Store sie nicht hat, nimmt ein Laborabbild sie mit. Dort
+unterschreibt sie der Schlüssel dieses Abbilds, wie die übrigen System-Apps:
+
+```sh
+bash tools/werkstatt/make-rust-toolchain.sh ~/werkstatt-rust /app/rust   # ULTAR_DL_CACHE=<Ordner> behält die gepinnten Dateien
+ULTAR_RUST_TOOLCHAIN=~/werkstatt-rust bash tools/release/build-apps.sh out/werkstatt codewerk
+WERKSTATT_STAGING=$PWD/out/werkstatt bash tools/vm/make-vmware.sh        # dazu die übrigen Angaben des Laborabbilds
+```
+
+Den App-Builder, der verpackt und einbaut, holt die Person aus dem Store. Probe: Abschnitt 11.21 in `ayo.txt`; ohne Werkstatt endet er
+sofort.
 
 ### Einrichten ohne den Schlüssel des Stores
 
