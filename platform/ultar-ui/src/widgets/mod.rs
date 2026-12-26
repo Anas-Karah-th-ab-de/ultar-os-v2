@@ -296,6 +296,7 @@ impl Widget {
                 | Widget::ListItem(_)
                 | Widget::Slider(_)
                 | Widget::TextField(_)
+                | Widget::EmptyState(_)
         )
     }
 

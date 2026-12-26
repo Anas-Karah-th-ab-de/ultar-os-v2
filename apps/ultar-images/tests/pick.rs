@@ -142,6 +142,9 @@ fn the_empty_window_opens_a_picture_with_its_folder() {
     for lang in [Lang::De, Lang::En, Lang::Ar] {
         let mut app = launcher.window(None, lang);
         assert_eq!(app.shown(), &Shown::Nothing);
+        // only the way to a picture, no bar (board ImagesEmpty); its keys still do
+        assert!(app.button(Command::More).is_none() && app.button(Command::Open).is_some());
+        assert!(app.enabled(Command::Open));
         shot(&mut app, &format!("images-leer-{}", lang.code()));
         assert_eq!(shortened(&mut app), [""; 0]);
     }

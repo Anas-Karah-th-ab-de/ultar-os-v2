@@ -85,8 +85,8 @@ fn a_large_blend_equals_the_fill_of_the_same_rectangle() {
     a.blend_rect(PixelRect::new(-50, h as i32 + 10, -1, h as i32 + 20), dim);
 }
 
-/// The line that says what is wrong is as high as it is at the width the field gets: measured at the
-/// width a field would like to have it took two lines and stood below its sign, with a gap under it.
+/// The line that says what is wrong is as high as it is at the width the field gets: measured at
+/// the width a field would like to have, it stood below its sign, with a gap under it.
 #[test]
 fn the_line_of_an_error_is_measured_for_the_width_the_field_gets() {
     let high = |words: &str, wide: Option<f32>| {
