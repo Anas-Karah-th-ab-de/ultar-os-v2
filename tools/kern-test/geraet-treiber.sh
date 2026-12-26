@@ -65,8 +65,8 @@ kopie() {
   laeuft xeblit 4.5a || return
   "$P/xeblit" /dev/fb0 60 > "$L.xeblit" 2>&1; cat "$L.xeblit" | tee -a "$L"; sync
   grep -q "^XEBLIT: OK" "$L.xeblit"; r=$?
-  # (where the kernel found the screen for the GPU, and what went wrong on the way)
-  sage "$(dmesg 2> /dev/null | grep -E '\[intel-gt\] (screen|.*(hang|reset|fault|lost))|\[iommu\] (fault|DMA)' | tail -6)"
+  # (where the kernel found the screen for the GPU, and what went wrong on the way; it has no dmesg)
+  sage "$(grep -aE '\[intel-gt\] (screen|.*(hang|reset|fault|lost))|\[iommu\] (fault|DMA)' /proc/ultar/protokoll | tail -6)"
   pruefe $r "4.5a Bildkopie durch die Grafikeinheit"
 }
 sage "== $(date -u +%FT%TZ) $(uname -r) nach $(cut -d. -f1 /proc/uptime) s"

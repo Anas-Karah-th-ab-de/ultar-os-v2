@@ -17,17 +17,18 @@ warte() { # <seconds> <command...>: until it succeeds
   while [ "$n" -gt 0 ]; do "$@" 2> /dev/null && return 0; sleep 1; n=$((n - 1)); done
   return 1
 }
+# the way there in the kernel's words: the picture that takes sound along, the codec's plugs, the one the monitor is at
+worte() { grep -aE "\[hda\] (codec|no codec)|\[intel-display\].*sound" /proc/ultar/protokoll | tail -4 | sed 's/^/      /'; }
 vorher=$(cat "$S"); b0=$(bilder); f0=$(sed -n 's/^dma-fehler: \([0-9]*\) .*/\1/p' /proc/ultar/iommu)
 echo "-- vorher: $vorher"
 echo +ton > "$S" || { echo "GERAET-TON-BILD: FEHLER der Schalter nimmt das Wort nicht"; exit 1; }
 if ! warte 8 grep -q "^ton-bild=" $A; then
-  echo -ton > "$S"; dmesg 2> /dev/null | grep -E "intel-display.*(sound|eld)|hda.*bild" | tail -5
+  echo -ton > "$S"; worte
   echo "GERAET-TON-BILD: KEINER"; exit 0
 fi
 grep "^ton-bild=" $A
 warte 5 test -c $N; pruefe $? "Tonknoten $N"
-# the way there in the kernel's words: the picture that takes sound along, the codec's plugs, the one the monitor is at
-dmesg 2> /dev/null | grep -E "\[hda\] (codec|no codec)|\[intel-display\].*sound" | tail -4 | sed 's/^/      /'
+worte
 echo "-- jetzt 2 s Ton (440 Hz) am Bildschirm"
 "$P" $N --output-only; pruefe $? "Ton im Takt des Bildschirms"
 [ "$(bilder)" = "$b0" ]; pruefe $? "das Bild blieb"
