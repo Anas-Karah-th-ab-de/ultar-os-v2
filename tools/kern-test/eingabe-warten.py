@@ -21,6 +21,7 @@ KEYS = 20 if STANDS else 60
 RUHE_MAX = 40       # wake-ups a second in all, this program's own naps and the services of the test start included
 MEDIAN_MAX = 25.0   # ms
 WORST_MAX = 250.0   # ms; far below the second after which every wait is looked at again
+WAY = 5             # threads of the machine a key goes through: QEMU, the core that reads it, that of the program, and back
 # A question for a file waits for two pieces of the one that is stored: 2 x 87 ms on a drive with 750 kB/s, 700 ms with pieces of
 # 256 KiB, 2.8 s with 1 MiB. A program that its host does not run at the right moment waits for the next ones as well
 QUESTION_MAX = 400  # ms on average
@@ -75,10 +76,8 @@ def check(ok, what):
         fails.append(what)
 
 
-def late(t0, before):
-    """ms since `t0`, and how much of it is the machine's own"""
-    ms = (time.monotonic() - t0) * 1000
-    return ms, max(ms - computer.held(before), 0)
+def late(t0):
+    return (time.monotonic() - t0) * 1000
 
 
 try:
@@ -117,11 +116,13 @@ try:
     mon.sendall(os.environ.get("NEBENBEI", "").encode() + b"\n")
     rnd = random.Random(1)
     times = {"READ": [], "POLL": []} | ({"NETZ": []} if STANDS else {})
-    lost = 0
+    lost, typed = 0, computer.times()
+    if not STANDS:
+        computer.watch()
     for _ in range(KEYS):
         time.sleep(0.15 + rnd.random() * 0.1)
         buf = b""
-        t0, before = time.monotonic(), computer.times()
+        t0 = time.monotonic()
         mon.sendall(b"sendkey a 20\n")
         left = {b"READ", b"POLL"}
         while left:
@@ -131,26 +132,27 @@ try:
                 if lost <= 2:  # what came instead
                     print("      guest:", buf[-600:])
                 break
-            times[m[1].decode()].append(late(t0, before))
+            times[m[1].decode()].append(late(t0))
             left.discard(m[1])
         if STANDS:
             time.sleep(rnd.random() * 0.02)
-            t0, before = time.monotonic(), computer.times()
+            t0 = time.monotonic()
             guest.sendall(b"x")
             try:
                 assert guest.recv(1) == b"x"
             except (OSError, AssertionError):
                 lost += 1
-            times["NETZ"].append(late(t0, before))
+            times["NETZ"].append(late(t0))
+    mid_max, worst_max = MEDIAN_MAX + WAY * computer.wait(typed), WORST_MAX + WAY * computer.longest
     if STANDS:
         check(b"GEWARTET" not in open(log.name, "rb").read(), "all of it while the file was being stored")
     check(lost == 0, f"{KEYS} keys reached both threads ({lost} lost)")
     for who, ms in times.items():
         if ms:
-            (mid, worst), (own_mid, own_worst) = ((statistics.median(x), max(x)) for x in zip(*ms))
+            mid, worst = statistics.median(ms), max(ms)
             what = "a byte to the program and back" if who == "NETZ" else "key to program"
-            check(own_mid <= MEDIAN_MAX and own_worst <= WORST_MAX,
-                  f"{who}: {what} {mid:.1f} ms (median), {worst:.1f} ms (longest); without the host's share {own_mid:.1f} and {own_worst:.1f}")
+            check(mid <= mid_max and worst <= worst_max,
+                  f"{who}: {what} {mid:.1f} ms (median, allowed: {mid_max:.0f}), {worst:.1f} ms (longest, allowed: {worst_max:.0f})")
     if STANDS and "PAUSE" in os.environ:
         m = until(rb"GROSSDATEI: PAUSE (\d+\.\d) ms", 120)
         most = float(os.environ["PAUSE"]) + computer.longest
