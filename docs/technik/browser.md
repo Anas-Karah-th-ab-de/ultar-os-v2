@@ -34,8 +34,9 @@ Ohne Verschlüsselung (`http`) fragt die Engine wie bei einem Proxy (`GET http:/
 und führt je Verbindung genau eine (`gate_once.rs`): Die Antwort sagt der Engine, dass die Verbindung endet, und was dahinter kommt, geht
 nicht hinaus. Denn manches Gerät behält eine Verbindung, obwohl es sie schließen soll. Dann ginge die nächste Anfrage ungelesen hinterher:
 in der falschen Form, und an das erste Ziel, auch wenn sie samt Keks für ein anderes gemeint ist.
-Beleg: gefunden am Referenzgerät mit einem kleinen Server im Heimnetz, 25.12.2026; behoben unter Linux, 25.12.2026 (Prüfungen in
-`gate_home_tests.rs`: vier Anfragen nacheinander, auch `POST` und ein anderer Port, rot gegen den Stand davor); am Gerät offen.
+Beleg: gefunden am Referenzgerät mit einem kleinen Server im Heimnetz, 25.12.2026; behoben unter Linux, 26.12.2026 (`gate_home_tests.rs`: vier
+Anfragen nacheinander, auch `POST` und ein anderer Port; mit dem echten WebKit `web-check.sh`: Der Router der Prüfung behält jede Verbindung, und
+alle Anfragen kamen in der Form für Server an; beides rot gegen den Stand davor); am Gerät offen.
 
 ## Zertifikate
 
@@ -126,9 +127,12 @@ jedes 44 Punkte hoch. Vorwärts, Neu laden, Downloads und der Schutz der Seite s
 | Nicht alle Tabs haben Platz | Der gezeigte Tab und „+“ bleiben im Fenster, in jeder Breite; ein Knopf daneben öffnet die Liste aller Tabs (Tafel `BrowserTabs`) |
 | Das Fenster bekommt eine andere Breite | Nur die zwei Leisten entstehen neu; Getipptes, offene Blätter und die Frage einer Seite bleiben |
 | Ein anderer Tab kommt nach vorn, während eine Seite fragt | Die Seite bekommt „nein“; sie wartete sonst für immer, und keine andere könnte fragen |
+| 64 Tabs sind offen, mehr hält die Engine nicht | Das Fenster sagt es und öffnet keinen weiteren, auch nicht für eine Seite oder eine andere App; die gezeigte Seite bleibt |
+| Für einen eben geschlossenen Tab kommt noch ein Bild | wird verworfen. Schickt die Engine etwas, das kein Protokoll erlaubt, gilt sie als ausgefallen: Das Fenster bleibt und sagt es |
 
-Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/compact.rs`, `narrow_sheets.rs`, `page_ui.rs`: 320, 360, 480 und 720 Punkte, auch von rechts
-nach links); am Gerät offen (OFFEN-PLAN 2.10b). Die Tafeln sind Entwürfe (`design/entwuerfe/ober_schmal.py`); die Freigabe des Inhabers steht aus.
+Beleg: Linux, 25. und 26.12.2026 (`apps/ultar-web/tests/compact.rs`, `narrow_sheets.rs`, `page_ui.rs`, `many_tabs.rs`, `remote_engine.rs`: 320, 360,
+480 und 720 Punkte, auch von rechts nach links); am Gerät offen (OFFEN-PLAN 2.10b).
+Die Tafeln sind Entwürfe (`design/entwuerfe/ober_schmal.py`); die Freigabe des Inhabers steht aus.
 
 ## Bekannte Lücken
 
