@@ -105,8 +105,9 @@ pub fn fchdir(fd: u64) -> i64 {
 /// who writes them does not find it full half way. Large files get their blocks without writing them (`ofile/large.rs`).
 /// Only mode 0, which is what `posix_fallocate` asks for; with `EOPNOTSUPP` for the others libc and programs do
 /// without. Before 26.12.2026 only memory objects had it, and files answered `ENOSYS`, which libc hands on as an error.
-/// Holes inside the file stay holes; and once the file was stored (`fsync`, `close`), the next change gives back what
-/// was still not written (`ultar_ext4::sparse`).
+/// Holes inside the file stay holes; once the file was stored (`fsync`, `close`), the next change gives back what was
+/// still not written (`ultar_ext4::sparse`); and a file held in memory gets its place when it is stored, here only the
+/// free room is looked at.
 pub fn fallocate(fd: u64, mode: u64, offset: u64, len: u64) -> i64 {
     if let Some(done) = crate::memfd::fallocate(fd, mode, offset, len) {
         return done;

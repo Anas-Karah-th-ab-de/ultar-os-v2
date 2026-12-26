@@ -71,8 +71,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher.
 - **Platz im Voraus** (`fallocate`, `fdcalls.rs`; auf ext4 seit 26.12.2026): Eine große Datei bekommt ihre Blöcke, ohne dass sie geschrieben
   werden; sie lesen sich als Nullen, und was hineingeschrieben wird, liegt darin. Der Platz ist sicher, solange die Datei offen ist. Nach
-  `fsync` oder `close` gibt die nächste Änderung zurück, was noch leer ist. Eine Datei unter der Speichergrenze und jede auf ext3 oder FAT
-  bekommt Nullen geschrieben. Prüfung: `platztest` in `ext4-gross.sh`.
+  `fsync` oder `close` gibt die nächste Änderung zurück, was noch leer ist. Auf ext3 und FAT werden Nullen geschrieben. Eine Datei, die ganz im
+  Speicher liegt (unter 64 bis 256 MiB, je nach Gerät), bekommt ihren Platz erst beim Speichern; vorher wird nur geprüft, ob er da ist.
+  Prüfung: `platztest` in `ext4-gross.sh`.
 - **Feste Adressen ab 4 GiB** (`vmplace.rs`, `own_view_first`; `paging/sicht.rs`, seit 25.12.2026): Unter 16 TiB liegt in der Sicht, die alle
   Programme teilen, der Speicher der Maschine. Besteht ein Programm dort auf einer Adresse (`MAP_FIXED`, `MAP_FIXED_NOREPLACE`, oder es ist
   selbst dorthin gebunden), bekommt es in dem Augenblick eine eigene Benutzer-Sicht, wie sie KPTI jedem gibt, mit allem, was es schon

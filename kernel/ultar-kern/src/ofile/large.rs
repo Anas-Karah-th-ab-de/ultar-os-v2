@@ -184,7 +184,9 @@ impl Content {
             self.dirty |= placed > 0;
             left -= placed;
         }
-        self.write_zeros(left)
+        self.write_zeros(left)?;
+        // zeros that had to be written: their blocks are taken now, not when more of them come
+        if self.spool_out(false) { Ok(()) } else { Err(-ENOSPC) }
     }
 
     /// Cuts a spooled file to `len` bytes, fewer than it has: what was written becomes the file, that
