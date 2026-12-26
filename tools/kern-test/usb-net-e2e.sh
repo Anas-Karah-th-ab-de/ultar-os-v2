@@ -98,7 +98,7 @@ if grep -aq "^LAST-ENDE" "$LOG" && ! grep -aqiE "kernel panic|PANIK|LAST-FEHLER|
   echo "ok    RNDIS: unplugged and replugged three times under load"
 else
   echo "FAIL  RNDIS: unplugged and replugged under load"; fail=1
-  grep -aiE "LAST-FEHLER|cannot allocate memory" "$LOG" | sort | uniq -c | head -5; tail -c 1500 "$LOG"
+  { grep -aiE "LAST-FEHLER|cannot allocate memory" "$LOG" || true; } | sort | uniq -c | head -5; tail -c 1500 "$LOG"
 fi
 
 # --- CDC-ECM: an QEMUs usb-net nicht vollständig prüfbar (siehe Kopf) → ehrlicher Skip
