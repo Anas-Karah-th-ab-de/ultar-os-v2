@@ -86,7 +86,14 @@ fn an_offer_a_choice_and_what_is_missing_stay_questions() {
             "أضف تحية إلى brief.docx",
             "هل تريد أن أضيف التحية إلى brief.docx الأول أم الثاني؟",
         ),
-        // who asks how it is done has not asked for it
+    ] {
+        assert!(!asked_for(request, answer), "{request} → {answer}");
+    }
+}
+
+#[test]
+fn who_asks_how_it_is_done_has_not_asked_for_it() {
+    for (request, answer) in [
         (
             "Wie schalte ich das WLAN aus?",
             "In den Einstellungen. Soll ich das WLAN ausschalten?",
