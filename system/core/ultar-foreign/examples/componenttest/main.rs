@@ -192,7 +192,7 @@ fn replaced(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
         "the old area is not aside",
     );
     service::tidy(ctx, &service::leftovers(&ctx.layout));
-    std::fs::create_dir_all(dir).or_fail("inbox");
+    job_folder(dir);
     check(
         !ctx.layout.root.join("linux.old").exists(),
         "the old area stayed",
@@ -202,6 +202,13 @@ fn replaced(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
         "the copy stayed in the inbox",
     );
     println!("COMPONENT: replaced ok");
+}
+
+/// The folder of a job in the inbox as the service makes it: open to the cell's root whatever the
+/// umask.
+fn job_folder(dir: &Path) {
+    std::fs::create_dir_all(dir).or_fail("inbox");
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).or_fail("inbox");
 }
 
 /// The parts for a device: a power cut, no room, the time ([`device`]).
@@ -261,8 +268,7 @@ fn main() {
     };
     ctx.layout.ensure().or_fail("layout");
     let dir = ctx.layout.inbox().join("componenttest");
-    std::fs::create_dir_all(&dir).or_fail("inbox");
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).or_fail("inbox");
+    job_folder(&dir);
     if what.is_empty() {
         install(&ctx, &dir, &work, &secret);
     } else {

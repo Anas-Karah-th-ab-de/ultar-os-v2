@@ -2,7 +2,7 @@
 //! (`tools/kern-test/auspacken.sh`).
 
 use crate::area::{component, sign, whole, Says};
-use crate::{check, fail, newest, quiet, OrFail};
+use crate::{check, fail, job_folder, newest, quiet, OrFail};
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::Path;
@@ -58,7 +58,7 @@ impl Device<'_> {
     /// What the start of the service removes.
     pub fn tidy(&self) {
         service::tidy(self.ctx, &service::leftovers(&self.ctx.layout));
-        std::fs::create_dir_all(self.dir).or_fail("inbox");
+        job_folder(self.dir);
     }
 
     /// The area under its name is the one of `version`, whole, and nothing is beside it.
