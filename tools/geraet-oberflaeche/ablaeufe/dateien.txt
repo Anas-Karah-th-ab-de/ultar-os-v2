@@ -452,7 +452,8 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 
 ==! stick-teile Prüfstick: Partition löschen, anlegen, mit Dateien vergrößern, umbenennen, verschlüsselt anlegen (9.13); LÖSCHT eine Partition
 # Vorher wie bei „stick“. Die Seite zeigt alle Platten: Was geändert wird, steht im Titel der Frage (die Partition PROBE oder der Stick) und wird
-# dort geprüft, bevor das Prüfkonto im Systemdialog bestätigt.
+# dort geprüft, bevor das Prüfkonto im Systemdialog bestätigt. Der Knopf steht mit „=“ (ganze Zeile): Den roten las tesseract einmal als
+# „Léschen“ und nahm dafür das „löschen?“ des Titels.
 root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
 merke gross (\d+) :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick gross
 merke modell (.+) :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick modell
@@ -471,7 +472,7 @@ klick =Löschen…
 warte =„PROBE“ löschen? :: 30
 foto loeschen
 ort knopf =Abbrechen
-klick Löschen ~knopf
+klick =Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 foto verwalter
 kennwort
@@ -487,7 +488,7 @@ text 0,5
 klick =ext4
 foto anlegen
 ort knopf =Abbrechen
-klick Anlegen ~knopf
+klick =Anlegen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' 512 Files Ext4 eingehaengt'
@@ -499,7 +500,7 @@ klick =Vergrößern…
 warte „PROBE“ vergr :: 30
 foto vergroessern
 ort knopf =Abbrechen
-klick Vergrößern ~knopf
+klick =Vergrößern ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Ext4 eingehaengt'
@@ -512,7 +513,7 @@ klick =Name @0,30
 taste strg+a
 text PROBE-ZWEI
 ort knopf =Abbrechen
-klick Umbenennen ~knopf
+klick =Umbenennen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'PROBE-ZWEI'
@@ -523,7 +524,7 @@ klick =PROBE-ZWEI @0,13 >0.9745
 klick =Löschen…
 warte =„PROBE-ZWEI“ löschen? :: 30
 ort knopf =Abbrechen
-klick Löschen ~knopf
+klick =Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
@@ -536,7 +537,7 @@ klick =ext4
 klick Mit Kennwort verschlüsseln
 foto anlegen-verschluesselt
 ort knopf =Abbrechen
-klick Anlegen ~knopf
+klick =Anlegen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 warte Kennwort für „PROBE“ festlegen :: 30
@@ -552,7 +553,7 @@ klick =PROBE @0,13 >0.9745
 klick =Löschen…
 warte =„PROBE“ löschen? :: 30
 ort knopf =Abbrechen
-klick Löschen ~knopf
+klick =Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
@@ -563,7 +564,7 @@ taste strg+a
 text PROBE
 klick =FAT32
 ort knopf =Abbrechen
-klick Anlegen ~knopf
+klick =Anlegen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Fat eingehaengt'
