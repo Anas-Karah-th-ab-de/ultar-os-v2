@@ -11232,6 +11232,7 @@ dependencies = [
  "ultar-apart",
  "ultar-brand",
  "ultar-bus",
+ "ultar-dialog-core",
  "ultar-i18n",
  "ultar-look",
  "ultar-netui",

@@ -17,9 +17,10 @@ use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;
 
 fn packs(installed: bool) -> ModelState {
-    let pack = |id: &str, size: u64, fit, installed| Pack {
+    let pack = |id: &str, tier: &str, size: u64, fit, installed| Pack {
         id: id.to_owned(),
-        name: id.to_owned(),
+        names: [("en".to_owned(), format!("Pack {id}"))].into(),
+        tier: tier.to_owned(),
         size,
         fit,
         installed,
@@ -27,8 +28,14 @@ fn packs(installed: bool) -> ModelState {
     };
     ModelState {
         packs: vec![
-            pack("small", 2_100_000_000, Fit::Best, false),
-            pack("standard", 5_800_000_000, Fit::Memory, installed),
+            pack("small", "klein", 2_100_000_000, Fit::Best, false),
+            pack(
+                "standard",
+                "standard",
+                5_800_000_000,
+                Fit::Memory,
+                installed,
+            ),
         ],
         ram_mb: 8192,
         free: 41_000_000_000,
@@ -46,7 +53,11 @@ fn voice_search_opens_the_model_card_while_the_helper_has_no_model() {
     assert_eq!(m.screen, Screen::Helper);
 
     let mut a = app(Lang::Ar, ThemeKind::Dark, m);
-    assert!(a.built().tiers.is_some());
+    let tiers = a.built().tiers.expect("the sizes");
+    let words = format!("{:?}", a.ui().widget(tiers));
+    // (by their words, as the board has them, not by the names of the packs)
+    assert!(words.contains("mobile.model.tier.klein"), "{words}");
+    assert!(!words.contains("Pack small"), "{words}");
     // the best size is preselected; the one that does not fit cannot be chosen
     let mut effects = Vec::new();
     a.click(Click::ModelTier(1), &mut effects);

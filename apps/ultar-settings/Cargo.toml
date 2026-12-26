@@ -24,6 +24,8 @@ ultar-surface = { path = "../../platform/ultar-surface" }
 # The Wi-Fi model shared with the desktop's quick settings (network list, clicks, joining).
 ultar-netui = { path = "../../platform/ultar-netui" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
+# what a step of a routine does, in the words of the system dialog
+ultar-dialog-core = { path = "../../platform/ultar-dialog-core" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-brand = { path = "../../system/core/ultar-brand" }
 serde = { version = "1", default-features = false, features = ["derive", "alloc", "std"] }

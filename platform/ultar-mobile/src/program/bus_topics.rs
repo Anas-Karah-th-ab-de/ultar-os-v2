@@ -185,8 +185,11 @@ pub fn store_uri(app: &str, remove: bool) -> String {
 }
 
 /// Asks the model-pack service to install `id`; the service asks the administrator in the system
-/// dialog itself.
-pub fn install_model(client: &Client, id: &str) -> Result<(), ultar_bus::BusError> {
-    let install = ultar_bus::messages::model::Install { id: id.to_owned() };
+/// dialog itself, with the name the pack has in `lang`.
+pub fn install_model(client: &Client, id: &str, lang: &str) -> Result<(), ultar_bus::BusError> {
+    let install = ultar_bus::messages::model::Install {
+        id: id.to_owned(),
+        lang: lang.to_owned(),
+    };
     client.call(&install, super::bus::CALL).map(|_| ())
 }
