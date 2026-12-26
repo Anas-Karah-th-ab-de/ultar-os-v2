@@ -36,6 +36,7 @@ pub mod op {
     pub const POS_ANCHOR_RECT: u16 = 2;
     pub const POS_ANCHOR: u16 = 3;
     pub const POS_GRAVITY: u16 = 4;
+    pub const POS_CONSTRAINT: u16 = 5;
     pub const POPUP_GRAB: u16 = 1;
     pub const GET_POINTER: u16 = 0;
     pub const GET_KEYBOARD: u16 = 1;

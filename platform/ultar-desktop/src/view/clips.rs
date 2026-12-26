@@ -1,4 +1,4 @@
-//! The clipboard's history (Super+V, draft board *ClipboardHistory*, OFFEN-PLAN 11.14): above the
+//! The clipboard's history (Super+V, board *ClipboardHistory*, OFFEN-PLAN 11.14): above the
 //! bar at the end side what was copied last, pinned entries first. A click or Enter pastes an
 //! entry where the person was typing; beside each one its pin and "Forget". The list scrolls.
 
@@ -121,7 +121,8 @@ fn entry(
         "desk.clips.pin"
     };
     let pin = Label::key_with(key, &[("name", &name)]);
-    let pin = view.ui.add(row, IconButton::new(IconId::Pin, pin))?;
+    let pin = IconButton::new(IconId::Pin, pin).on(clip.pinned);
+    let pin = view.ui.add(row, pin)?;
     view.mark(pin, Target::ClipPin(clip.id));
     let forget = Label::key_with("desk.clips.forget", &[("name", &name)]);
     let forget = view.ui.add(row, IconButton::new(IconId::Trash, forget))?;

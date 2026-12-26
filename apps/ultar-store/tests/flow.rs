@@ -39,7 +39,7 @@ fn boot_to_discover_over_a_working_launcher() {
                 id: (*id).to_string(),
                 version: "1.0.0".into(),
                 size: None,
-                last_used_ms: None,
+                about: None,
             })
             .collect(),
     );
@@ -107,7 +107,7 @@ fn full_install_flow_updates_the_page_with_no_faked_success() {
                 id: (*id).to_string(),
                 version: "1.0.0".into(),
                 size: None,
-                last_used_ms: None,
+                about: None,
             })
             .collect(),
     );

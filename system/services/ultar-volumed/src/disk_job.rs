@@ -56,6 +56,9 @@ pub(crate) struct Doing {
     ledger: Arc<Ledger>,
 }
 
+/// The place of a new encrypted partition that was opened at once, and its label.
+type Opened = Option<(String, String)>;
+
 /// One change on its way.
 struct Job {
     drives: Drives,
@@ -141,15 +144,15 @@ impl Job {
         })
     }
 
-    /// From the question to the end; `tell` gets every step in between.
+    /// From the question to the end; `tell` gets every step in between, and what is open at last.
     fn run(
         mut self,
         client: &Client,
         (caller, ledger): (&str, &Ledger),
         tell: &mut dyn FnMut(WorkState),
-    ) -> WorkState {
+    ) -> Result<Opened, WorkState> {
         if !confirmed(client, ledger, caller, &self.subject) {
-            return WorkState::Refused;
+            return Err(WorkState::Refused);
         }
         if let DiskChange::Create {
             encrypt: true,
@@ -166,17 +169,14 @@ impl Job {
             };
             self.password = crate::unlock::ask(client, &question);
             if self.password.is_none() {
-                return WorkState::Refused;
+                return Err(WorkState::Refused);
             }
         }
         tell(WorkState::Running(0));
-        match self.change(&mut |percent| tell(WorkState::Running(percent))) {
-            Ok(()) => WorkState::Done,
-            Err(state) => state,
-        }
+        self.change(&mut |percent| tell(WorkState::Running(percent)))
     }
 
-    fn change(&self, progress: &mut dyn FnMut(u8)) -> Result<(), WorkState> {
+    fn change(&self, progress: &mut dyn FnMut(u8)) -> Result<Opened, WorkState> {
         let all = self.drives.kernel_disks();
         let name = &self.look.disk.name;
         let now = all.disk(name).map(|d| Look::at(&self.drives, d));
@@ -188,11 +188,12 @@ impl Job {
         let done = ready.and_then(|()| self.write(progress));
         // what is there now is mounted, whether something was changed or not
         read_again(&self.drives, name);
-        if let (Ok(Some(key)), DiskChange::Create { start, .. }) = (&done, &self.what) {
-            let place = format!("{name}-{}", start / self.look.sector());
-            let _ = crypt::open_new(&self.drives, &place, key);
-        }
-        done.map(|_| ())
+        let (Some(key), DiskChange::Create { start, .. }) = (done?, &self.what) else {
+            return Ok(None);
+        };
+        let place = format!("{name}-{}", start / self.look.sector());
+        let label = crypt::open_new(&self.drives, &place, &key).ok();
+        Ok(label.map(|label| (place, label)))
     }
 
     fn write(&self, progress: &mut dyn FnMut(u8)) -> Result<Option<Key>, WorkState> {
@@ -330,10 +331,8 @@ pub fn change_now(
 ) -> Result<WorkState, ChangeOutcome> {
     let mut job = Job::of(drives, wish)?;
     job.password = password;
-    Ok(match job.change(progress) {
-        Ok(()) => WorkState::Done,
-        Err(state) => state,
-    })
+    let done = job.change(progress);
+    Ok(done.map_or_else(|state| state, |_| WorkState::Done))
 }
 
 /// Unmounts everything that lies on the disk `name`.
@@ -410,11 +409,15 @@ impl VolumeService {
         let erases = matches!(wish.what, DiskChange::Erase { .. });
         let started = bus.later(move |client| {
             let who = (caller.as_str(), &*ledger);
-            let end = job.run(client, who, &mut |state| tell(&poster, state));
+            let done = job.run(client, who, &mut |state| tell(&poster, state));
+            let end = done.as_ref().map_or_else(|state| *state, |_| WorkState::Done);
             if let Some(post) = jobs::disk_post(end, erases) {
                 let _ = client.call(&post, CALL_TIME);
             }
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
+                if let Ok(Some((place, label))) = done {
+                    service.opened(place, label);
+                }
                 service.changed(end, bus);
             })
         });

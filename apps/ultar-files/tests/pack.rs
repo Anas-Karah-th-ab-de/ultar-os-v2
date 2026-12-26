@@ -482,6 +482,14 @@ fn fits(app: &ultar_files::App, what: &str) {
         "{what}: {sheet:?} {ok:?}"
     );
     let part = rect(Target::Pack(Field::Part));
+    // the choice of the parts stands in the line of its name (board FilesPack), on a phone where
+    // both have no room below it
+    let row = app.ui.parent(node(app, &Target::Pack(Field::Part)));
+    let name = app.ui.rect(app.ui.children(row.unwrap())[0]).unwrap();
+    let beside = name.y < part.y + part.h && part.y < name.y + name.h;
+    let apart = name.x + name.w <= part.x || part.x + part.w <= name.x;
+    let placed = if beside { apart } else { size.w < 500.0 };
+    assert!(placed, "{what}: {name:?} {part:?}");
     let whole = part.y + part.h <= sheet.y + sheet.h;
     assert_eq!(whole, size.h > 500.0, "{what}: {part:?} in {sheet:?}");
 }

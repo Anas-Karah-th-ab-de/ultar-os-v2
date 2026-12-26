@@ -1,14 +1,17 @@
 //! The driver behind the kernel's display layer (`grafik.rs`): lists the active output's EDID
 //! modes (with refresh rate) and switches the mode with a DP mode set (stage B, display 14), guarded
 //! by the start guard (`guard.rs`). The kernel console then draws through the aperture (uncached
-//! CPU path into the buffer the display reads), so no cache flush is needed for it.
+//! CPU path into the buffer the display reads), so no cache flush is needed for it. Where the
+//! aperture does not reach that buffer (`buffer::bar2_shows_ggtt`): only refresh rates.
 
+use super::device::Device;
 use super::{guard, second, DEVICE};
 use crate::efi::Framebuffer;
 use crate::grafik::Anzeige;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use ultar_intel_display::mode::Timing;
 use ultar_intel_display::modelist;
 
 /// The Intel display as `Anzeige`.
@@ -33,7 +36,7 @@ impl Anzeige for IntelAnzeige {
     fn modi_hz(&self) -> Vec<(u32, u32, u32)> {
         let modes = DEVICE
             .try_lock()
-            .and_then(|g| g.as_ref().map(|d| d.sink.modes.clone()))
+            .and_then(|g| g.as_ref().map(offered))
             .unwrap_or_default();
         modelist::entries(&modes)
             .iter()
@@ -77,6 +80,16 @@ impl Anzeige for IntelAnzeige {
     fn edid(&self) -> Option<Vec<u8>> {
         DEVICE.try_lock()?.as_ref()?.sink.edid.clone()
     }
+}
+
+/// The modes to choose from. Another size needs a new picture; where the processor cannot draw into one
+/// (`BootFacts::bar2_shows_ggtt`), only those of the size that runs now.
+fn offered(d: &Device) -> Vec<Timing> {
+    let size = |t: &Timing| (t.hdisplay, t.vdisplay);
+    let now = super::sleep::first_pipe(d).map(|p| size(&d.pipes[p as usize].timing));
+    let mut modes = d.sink.modes.clone();
+    modes.retain(|t| d.boot.bar2_shows_ggtt || Some(size(t)) == now);
+    modes
 }
 
 fn switch(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {

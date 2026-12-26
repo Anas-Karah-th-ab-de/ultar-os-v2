@@ -158,10 +158,14 @@ mod tests {
         };
         let (own, other) = (drive("usb0-2048", "FOTOS"), drive("usb1-2048", "MUSIK"));
         let subject = |name: &str, value: &str| ActionSubject::new("t", &[(name, value)]);
+        // a flow that is kept names the drives of its steps
+        let steps = serde_json::to_string(&[subject("drive", "kern:usb0-2048")]).unwrap();
+        let flow = ActionSubject::new("flow_save", &[("steps", &steps)]);
         for subject in [
             subject("place", "files://removable/usb0-2048/a.docx"),
             subject("file", "files://removable/usb0-2048/setup.exe"),
             subject("drive", "kern:usb0-2048"),
+            flow,
         ] {
             let mut d = Dialogs::default();
             let ask = Authenticate {

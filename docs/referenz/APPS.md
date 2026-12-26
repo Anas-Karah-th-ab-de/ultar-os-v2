@@ -12,7 +12,7 @@ Erzeugt von `tools/doku-generieren.py` aus `apps/*/ultar-app.toml` und `tools/vm
 | `backup` | `ultar-backup` | ja | none | `app:data:rw`, `home`, `documents:rw`, `desktop`, `downloads`, `media:pictures`, `media:music`, `media:videos`, `removable:rw` | 4 |
 | `calendar` | `ultar-calendar` | ja | none | `downloads`, `documents`, `desktop`, `home`, `removable` | 16 |
 | `camera` | `ultar-camera` | ja | none | `media:pictures:rw`, `media:videos:rw`, `documents:rw` | 5 |
-| `km-code-craft.codewerk` | `ultar-codewerk` | nein | none | `documents:rw`, `app:data:rw` | 1 |
+| `codewerk` | `ultar-codewerk` | nein | none | `documents:rw`, `app:data:rw` | 1 |
 | `disks` | `ultar-disks` | ja | none | – | 8 |
 | `doc` | `ultar-doc` | nein | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 16 |
 | `editor` | `ultar-editor` | ja | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 15 |
@@ -25,7 +25,7 @@ Erzeugt von `tools/doku-generieren.py` aus `apps/*/ultar-app.toml` und `tools/vm
 | `remote` | `ultar-remote` | ja | none | – | 6 |
 | `settings` | `ultar-settings` | ja | none | `documents`, `home`, `downloads`, `media:pictures`, `desktop` | 180 |
 | `sheet` | `ultar-sheet` | nein | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 16 |
-| `store` | `ultar-store` | ja | allowed | `app:data:rw`, `downloads:rw`, `removable` | 22 |
+| `store` | `ultar-store` | ja | allowed | `app:data:rw`, `downloads:rw`, `removable` | 23 |
 | `tasks` | `ultar-tasks` | ja | none | – | 5 |
 | `terminal` | `ultar-terminal` | ja | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 2 |
 | `browser` | `ultar-web` | ja | allowed | `downloads:rw` | 11 |

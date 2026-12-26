@@ -37,6 +37,7 @@ an() { # <höchstens-sekunden>
   warte "$1" fertig; t1=$(cut -d. -f1 /proc/uptime)
   neu | grep -E 'ultar-tor: (boot|why)|ultar-web: ' | tail -12 | sed 's/^/tor-geraet: | /'
   neu | grep -q 'ultar-web: route tor' || sag "Hinweis: „route tor“ steht nicht im Protokoll"
+  grund=$(neu | sed -n 's/.*ultar-tor: bootstrap failed: //p' | tail -1)
   neu | grep -q 'ultar-tor: bootstrapped'
 }
 
@@ -47,7 +48,8 @@ aus() {
 
 # woran es liegt, wenn die Verbindung nicht kommt
 warum() {
-  if busybox wget -q -T 10 -O /dev/null http://example.com/; then echo "das Internet ist ohne Tor da: Tor kommt in diesem Netz nicht hinaus"
+  if [ -n "$grund" ]; then echo "Tor startet nicht: $grund"
+  elif busybox wget -q -T 10 -O /dev/null http://example.com/; then echo "das Internet ist ohne Tor da: Tor kommt in diesem Netz nicht hinaus"
   else echo "auch ohne Tor ist kein Internet da"; fi
 }
 

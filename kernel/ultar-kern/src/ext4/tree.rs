@@ -16,6 +16,7 @@ impl Ext4 {
         put16(node, 4, max as u64);
         put16(node, 6, 0);
         for (k, &(logical, start, len)) in runs.iter().enumerate() {
+            let (start, len) = sparse::entry(start, len);
             let o = 12 + k * 12;
             put32(node, o, logical);
             put16(node, o + 4, len);

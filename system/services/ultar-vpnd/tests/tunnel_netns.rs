@@ -117,9 +117,19 @@ fn has(routes: &[ultar_hal_netlink::rtnl::Route], dst: &str, p: u8) -> bool {
 }
 
 /// Side A: full tunnel, datagrams to B's echo; (echoed, stats, server route left). `moves`: where the
-/// server is after the tunnel has waited in vain at the address of the file.
-fn client(ns: String, c: TunnelConf, moves: Option<&str>) -> (bool, Stats, bool) {
+/// server is after the tunnel has waited in vain at the address of the file. `far` starts B's side, which
+/// speaks first: only after that wait, or the tunnel would hear from it.
+fn client(
+    ns: String,
+    c: TunnelConf,
+    moves: Option<&str>,
+    far: impl FnOnce(),
+) -> (bool, Stats, bool) {
     enter(&ns);
+    let mut far = Some(far);
+    if moves.is_none() {
+        far.take().unwrap()();
+    }
     let mut t = Tunnel::start(std::path::Path::new("/"), &c, 1).unwrap();
     let mut rtnl = Rtnl::open().unwrap();
     if let Some(to) = moves {
@@ -127,6 +137,7 @@ fn client(ns: String, c: TunnelConf, moves: Option<&str>) -> (bool, Stats, bool)
         let s = t.stats();
         let waits = s.handshake_age.is_none() && s.silent > Some(Duration::from_secs(1));
         assert!(waits, "{s:?}");
+        far.take().unwrap()();
         t.move_to(to.parse().unwrap());
         let gone = has(&rtnl.routes(false).unwrap(), &c.endpoint.host, 32);
         assert!(!gone, "no way of its own to the old address any more");
@@ -204,13 +215,17 @@ fn talk(number: u32, at: &str, moves: Option<&'static str>) {
     );
     let (stop_b, stopped_b) = channel::<()>();
     let (ready_b, b_ready) = channel::<()>();
-    let side_b = std::thread::spawn(move || server(b, cb, ready_b, stopped_b));
-    b_ready.recv().unwrap();
-    let (echoed, stats, host_left) = std::thread::spawn(move || client(a, ca, moves))
+    let (side, side_b) = channel();
+    let far = move || {
+        side.send(std::thread::spawn(move || server(b, cb, ready_b, stopped_b)))
+            .unwrap();
+        b_ready.recv().unwrap();
+    };
+    let (echoed, stats, host_left) = std::thread::spawn(move || client(a, ca, moves, far))
         .join()
         .unwrap();
     stop_b.send(()).unwrap();
-    side_b.join().unwrap();
+    side_b.recv().unwrap().join().unwrap();
     assert!(echoed, "datagram crossed the tunnel and came back");
     assert!(
         stats.handshake_age.is_some() && stats.rx > 0 && stats.tx > 0,

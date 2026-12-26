@@ -87,7 +87,7 @@ Muss ein deutscher Text eines dieser Wörter benutzen (Zitat, Name, fremdes Prog
 | `fuzz` | Clippy des Fuzz-Projekts, Zufallseingaben gegen Parser, 19 Ziele (`tools/fuzz`); nachts länger, gefundene Eingaben laufen danach immer mit |
 
 Weitere Workflows: `stabilitaet.yml` (nachts fünf Wiederholungen), `gegenprobe.yml` (sonntags: jedes Tor des Kerns muss auf einen
-eingebauten Fehler rot werden), `android-kern.yml` (von Hand: Android-App auf dem Kern in QEMU), `ui-budgets.yml` (Bildzeiten),
+eingebauten Fehler rot werden), `android-kern.yml` (von Hand: Android-App auf dem Kern in QEMU), `ui-budgets.yml` (Zeiten je Bild: Baukasten, Tabelle),
 `vergleich.yml` (gleicher Angriff auf Ultar und Ubuntu), `deliver.yml` und `release.yml` ([LIEFERUNG.md](LIEFERUNG.md)).
 
 Wird die CI rot: zuerst das Protokoll des Jobs lesen, dann den Test lokal mit demselben Skript wiederholen. Scheitert schon „checkout“,

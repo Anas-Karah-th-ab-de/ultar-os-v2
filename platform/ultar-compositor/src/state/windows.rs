@@ -58,7 +58,7 @@ impl State {
 
     /// An output without the panels that are shown (a panel hidden in place reserves nothing,
     /// `panel_hide.rs`), whether or not the keyboard on the screen is there.
-    fn free_area(&self, output: OutputId) -> Rect {
+    pub(super) fn free_area(&self, output: OutputId) -> Rect {
         let Some(o) = self.layout.get(output) else {
             return Rect::new(0, 0, 1, 1);
         };

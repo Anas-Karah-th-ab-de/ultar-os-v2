@@ -40,31 +40,40 @@ mod tests {
     use super::*;
     use ultar_i18n::check;
 
-    /// Every English key exists in Arabic with the same placeholders (and back).
-    fn keys(text: &str) -> Vec<String> {
-        text.lines()
-            .filter_map(|l| l.split_once('=').map(|(k, _)| k.trim().to_string()))
-            .filter(|k| !k.starts_with('#'))
-            .collect()
+    /// Every message with its whole text: that of a message with forms for one and for many goes
+    /// on in the lines below its key.
+    fn messages(text: &str) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for line in text.lines().filter(|l| !l.starts_with('#')) {
+            let goes_on = line.starts_with([' ', '}']);
+            if let Some((_, value)) = out.last_mut().filter(|_| goes_on) {
+                *value = format!("{value}\n{line}");
+            } else if let Some((key, value)) = line.split_once('=') {
+                out.push((key.trim().to_string(), value.trim().to_string()));
+            }
+        }
+        out
     }
 
+    /// Every English key exists in Arabic with the same placeholders (and back).
+    fn keys(text: &str) -> Vec<String> {
+        messages(text).into_iter().map(|(key, _)| key).collect()
+    }
+
+    /// The names in braces; how many forms name the number is a matter of the language.
     fn placeholders(text: &str, key: &str) -> Vec<String> {
-        let mut out = Vec::new();
-        let prefix = format!("{key} =");
-        let value = text
-            .lines()
-            .find(|l| l.starts_with(&prefix))
-            .unwrap_or_default();
-        let mut from = 0;
-        while let Some(rel) = value[from..].find('{') {
-            let start = from + rel;
-            let Some(rel_end) = value[start..].find('}') else {
-                break;
-            };
-            out.push(value[start + 1..start + rel_end].to_string());
-            from = start + rel_end + 1;
-        }
+        let value = messages(text).into_iter().find(|(k, _)| k == key);
+        let value = value.map(|(_, v)| v).unwrap_or_default();
+        let name = |after: &str| {
+            let after = after.trim_start_matches([' ', '$']);
+            let end = after.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
+            after[..end.unwrap_or(after.len())].to_string()
+        };
+        let mut out: Vec<String> = value.split('{').skip(1).map(name).collect();
         out.sort();
+        if value.contains("->") {
+            out.dedup();
+        }
         out
     }
 
@@ -85,25 +94,21 @@ mod tests {
 
     #[test]
     fn placeholders_agree_between_languages() {
-        for line in EN.lines() {
-            let Some((key, _)) = line.split_once('=') else {
-                continue;
-            };
-            let key = key.trim();
-            if key.is_empty() || key.starts_with('#') {
-                continue;
+        for key in keys(EN) {
+            let named = placeholders(EN, &key);
+            for other in [AR, DE] {
+                assert_eq!(
+                    named,
+                    placeholders(other, &key),
+                    "placeholders differ for {key}"
+                );
             }
-            assert_eq!(
-                placeholders(EN, key),
-                placeholders(AR, key),
-                "placeholders differ for {key}"
-            );
-            assert_eq!(
-                placeholders(EN, key),
-                placeholders(DE, key),
-                "placeholders differ for {key}"
-            );
         }
+        // (the check itself sees a name that is not there, also below the key)
+        let forms = "a = {count ->\n    [one] {name}\n   *[other] {count} {name}\n}\nb = {x}\n";
+        assert_eq!(placeholders(forms, "a"), ["count", "name"]);
+        assert_eq!(placeholders(forms, "b"), ["x"]);
+        assert_eq!(keys(forms), ["a", "b"]);
     }
 
     #[test]
@@ -118,13 +123,8 @@ mod tests {
         .into_iter()
         .collect();
         let tr = translator(Lang::Ar).expect("arabic parses");
-        for line in AR.lines() {
-            let Some((key, value)) = line.split_once('=') else {
-                continue;
-            };
-            let key = key.trim();
-            let value = value.trim();
-            if key.is_empty() || key.starts_with('#') || value.is_empty() {
+        for (key, value) in messages(AR) {
+            if value.is_empty() {
                 continue;
             }
             let body = value.replace("{server}", "").replace("{ext}", "");
@@ -140,7 +140,7 @@ mod tests {
                 has_arabic || latin_words.is_empty(),
                 "{key} is not Arabic: {value}"
             );
-            assert!(tr.t(key) != key, "{key} does not resolve");
+            assert!(tr.t(&key) != key, "{key} does not resolve");
         }
     }
 

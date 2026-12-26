@@ -76,7 +76,11 @@ pub struct VaultPanel {
 
 /// Opens the vault panel at `anchor`.
 pub fn open_vault(ui: &mut Ui, anchor: NodeId, view: &VaultView) -> Result<VaultPanel, UiError> {
-    let dialog = panel(ui, Label::key("web.vault.title"))?;
+    let title = match view {
+        VaultView::New(_) => "web.vault.new.title",
+        _ => "web.vault.title",
+    };
+    let dialog = panel(ui, Label::key(title))?;
     let mut p = VaultPanel {
         dialog,
         files: Vec::new(),
@@ -120,7 +124,7 @@ pub fn open_vault(ui: &mut Ui, anchor: NodeId, view: &VaultView) -> Result<Vault
     let first = p.login.as_ref().map(|f| f.first);
     let first = first.or(p.new.as_ref().map(|f| f.master)).or(p.password);
     if let Some(field) = first {
-        ui.focus(field)?;
+        let _ = ui.focus(field);
     }
     Ok(p)
 }

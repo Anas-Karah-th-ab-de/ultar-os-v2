@@ -229,6 +229,65 @@ fn on_the_phone_the_app_and_the_systems_question_end_above_it() {
     assert_eq!(follow(&mut app, &mut comp, s), (0, 800));
 }
 
+/// A sheet of the shell as well: the page of the phone between its bars gets lower – the field of
+/// the helper's page stands at its lower edge – and its own height back; one that fits goes up.
+#[test]
+fn a_sheet_of_the_shell_ends_above_it() {
+    let mut comp = compositor(config_with(Rights::ALL), &[(400, 800)]);
+    let (mut shell, mut osk) = (Peer::hello(&mut comp), Peer::hello(&mut comp));
+    for (id, edge, size) in [(1, Edge::Top, 32), (2, Edge::Bottom, 48)] {
+        let bar = (id, Role::Panel { edge, size });
+        surface(&mut shell, &mut comp, bar, (400, size));
+    }
+    let parent = SurfaceId(1);
+    let popup = |x, y| Role::Popup { parent, x, y };
+    surface(&mut shell, &mut comp, (3, popup(0, 32)), (400, 720));
+    surface(&mut shell, &mut comp, (4, popup(20, 500)), (200, 200));
+    let (page, menu) = (SurfaceId(3), SurfaceId(4));
+    let told = |p: &mut Peer, comp: &mut Compositor, s| {
+        p.pump(comp);
+        let c = p.last_configure(s).unwrap();
+        (c.serial, (c.width, c.height))
+    };
+    let at = |comp: &Compositor, s| {
+        let shown = comp.state.scene();
+        let rect = shown.iter().find(|p| p.key.surface == s).unwrap().content;
+        (rect.y, rect.max_y())
+    };
+    assert_eq!((at(&comp, page), at(&comp, menu)), ((32, 752), (500, 700)));
+    let own = told(&mut shell, &mut comp, menu);
+    assert_eq!(own.1, (0, 0), "a popup has its own size");
+
+    let keys = (9, Role::InputPanel);
+    surface(&mut osk, &mut comp, keys, (400, 320));
+    let (serial, size) = told(&mut shell, &mut comp, page);
+    assert_eq!(size, (400, 448));
+    shell.fill(&mut comp, page, serial, size, 0x333333);
+    assert_eq!((at(&comp, page), at(&comp, menu)), ((32, 480), (280, 480)));
+    assert_eq!(told(&mut shell, &mut comp, page).0, serial, "told once");
+    assert_eq!(told(&mut shell, &mut comp, menu), own, "it only went up");
+    // a page opened meanwhile is told as well
+    surface(&mut shell, &mut comp, (5, popup(0, 32)), (400, 720));
+    let late = SurfaceId(5);
+    assert_eq!(told(&mut shell, &mut comp, late).1, (400, 448));
+    // a lower keyboard: the page takes its own size and hears what is left of it now
+    let surface = SurfaceId(9);
+    osk.fill(&mut comp, surface, 0, (400, 160), 0x333333);
+    let (serial, size) = told(&mut shell, &mut comp, page);
+    assert_eq!(size, (0, 0));
+    shell.fill(&mut comp, page, serial, (400, 720), 0x333333);
+    let (serial, size) = told(&mut shell, &mut comp, page);
+    assert_eq!(size, (400, 608));
+    shell.fill(&mut comp, page, serial, size, 0x333333);
+    assert_eq!(at(&comp, page), (32, 640));
+    osk.send(&Request::DestroySurface { surface });
+    osk.pump(&mut comp);
+    let (serial, size) = told(&mut shell, &mut comp, page);
+    assert_eq!(size, (0, 0), "its own again");
+    shell.fill(&mut comp, page, serial, (400, 720), 0x333333);
+    assert_eq!((at(&comp, page), at(&comp, menu)), ((32, 752), (500, 700)));
+}
+
 /// On a desktop with a touch screen: a window over the whole screen ends above the keyboard, a
 /// question of the system goes up until nothing of it is covered; other windows stay.
 #[test]

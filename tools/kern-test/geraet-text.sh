@@ -5,9 +5,10 @@
 #   sh geraet-text.sh <folder with the program lesen and the pages *.png>      MODELS=<dir> (default /usr/lib/ultar/ocr)
 # The program: cargo build --release -p ultar-ocr --example lesen --target x86_64-unknown-linux-gnu (static, as every program of
 # the image); the pages: cargo test --release -p ocr-e2e with ULTAR_OCR_PAGES=<folder>.
-# Expected: every line begins with "OK", the last one is "GERAET-TEXT: ALLES OK".
+# Expected: every line begins with "OK", the last one is "GERAET-TEXT: ALLES OK"; "OK, Speicher nicht gemessen": the kernel names
+# no highest value of a process (VmHWM), so nothing is said about the memory (G1, 26.12.2026: "0 MB" passed as good until then).
 D=${1:-.}; M=${MODELS:-/usr/lib/ultar/ocr}
-rot=0
+rot=0 ende="ALLES OK"
 ok() { echo "OK      $*"; }
 nein() { echo "FEHLER  $*"; rot=1; }
 [ -x "$D/lesen" ] || { echo "$D/lesen fehlt"; exit 1; }
@@ -23,6 +24,7 @@ for w in "Rechnung Nr. 4711 vom 02.12.2026" "Ultar OS 2.0 runs on your own hardw
 done
 s=$(awk '/^LESEN:/ {for (i = 1; i < NF; i++) if ($i == "Bild") print $(i + 1)}' "$A"); m=$(sed -n 's/^LESEN:.* Speicher bis \([0-9]*\) MB.*/\1/p' "$A")
 awk -v s="${s:-99}" 'BEGIN {exit !(s <= 10)}' && ok "5.7 je Seite $s s" || nein "5.7 je Seite ${s:-?} s (hoechstens 10)"
-[ "${m:-9999}" -le 512 ] && ok "5.7 Speicher bis $m MB" || nein "5.7 Speicher ${m:-?} MB (hoechstens 512)"
-[ $rot = 0 ] && echo "GERAET-TEXT: ALLES OK" || { sed 's/^/        /' "$A" | head -60; echo "GERAET-TEXT: FEHLER"; }
+if [ "${m:-9999}" = 0 ]; then echo "--      5.7 Speicher nicht gemessen: der Kern nennt keinen Hoechstwert (VmHWM)"; ende="OK, Speicher nicht gemessen"
+elif [ "${m:-9999}" -le 512 ]; then ok "5.7 Speicher bis $m MB"; else nein "5.7 Speicher ${m:-?} MB (hoechstens 512)"; fi
+[ $rot = 0 ] && echo "GERAET-TEXT: $ende" || { sed 's/^/        /' "$A" | head -60; echo "GERAET-TEXT: FEHLER"; }
 rm -f "$A"; exit $rot

@@ -59,9 +59,9 @@ for entry in "${app_list[@]}"; do
   cp "$APPS_BIN/$prog" "$WORK/bin/"
 done
 cp "$WORK/apptest/apps.txt" "$WORK/apptest/probe/"
-# (ultar-unrar: Files starts it beside itself, in its own cell)
+# (SYSTEM_APP_HELPERS: what an app starts beside itself, in its own cell; only what the image has too)
 # (huelldoppel: the stand-in for the shell, it hands out the sign for the windows the driver opens)
-for b in $SERVICES ultar-unrar examples/appstest examples/appsprobe examples/modemdoppel examples/huelldoppel; do
+for b in $SERVICES $SYSTEM_APP_HELPERS examples/appstest examples/appsprobe examples/modemdoppel examples/huelldoppel; do
   cp "$APPS_BIN/$b" "$WORK/bin/"
 done
 strip "$WORK"/bin/* 2>/dev/null || true
@@ -69,6 +69,7 @@ strip "$WORK"/bin/* 2>/dev/null || true
 if [ "$PARTS" != fremd ]; then
   bash tools/kern-test/laden-sticks.sh "$APPS_BIN" "$WORK/bin/ultar-manual" "$WORK/sticks"
   mkdir -p "$WORK/apptest/laden" "$WORK/etc/ultar/trusted-keys"
+  cp tools/kern-test/geraet-store.sh "$WORK/apptest/"
   cp "$WORK/sticks/probe.ed25519" "$WORK/apptest/laden/"
   cp "$WORK/sticks/probe.ed25519" "$WORK/etc/ultar/trusted-keys/"
 fi
@@ -82,11 +83,28 @@ python3 tools/kern-test/rar_gross.py "$WORK/apptest/daten/downloads/gross.rar" 2
 python3 tools/kern-test/rar_gross.py "$WORK/apptest/daten/downloads/mega.rar" 512 8 >/dev/null
 if part fremd; then
   AREA="${AREA:-out/foreign-linux}"
-  if [ -z "${AREA_TAR:-}" ] && { [ ! -f "$AREA/linux/etc/ultar-runtime" ] || [ ! -f "$AREA/mousepad.deb" ]; }; then
+  if [ -z "${AREA_TAR:-}" ] && { [ ! -f "$AREA/linux/etc/ultar-runtime" ] || [ ! -f "$AREA/mousepad.deb" ]; } \
+    && [ "${WINDOWS:-0}" = 0 ]; then
     root=(); [ "$(id -u)" = 0 ] || root=(sudo -n)
     "${root[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
   fi
-  cp "${AREA_TAR:-$AREA}/mousepad.deb" "$WORK/apptest/daten/downloads/"
+  [ ! -f "${AREA_TAR:-$AREA}/mousepad.deb" ] || cp "${AREA_TAR:-$AREA}/mousepad.deb" "$WORK/apptest/daten/downloads/"
+  # WINDOWS=1 (step "dialog-windows"): Wine's own editor out of an area with the component "windows", so that nothing is
+  # loaded; FREMD_MEHR=<files>: packages for other steps APPS_ONLY names (dialog-android)
+  if [ "${WINDOWS:-0}" = 1 ]; then
+    exe=usr/lib/x86_64-linux-gnu/wine/x86_64-windows/notepad.exe
+    if [ -n "${AREA_TAR:-}" ]; then tar -xOf "$AREA_TAR/linux.tar" "linux/$exe"; else cat "$AREA/linux/$exe"; fi \
+      >"$WORK/apptest/daten/downloads/notepad.exe" || { echo "FAIL  the area has no Wine (COMPONENTS=windows)"; exit 1; }
+  fi
+  for f in ${FREMD_MEHR:-}; do cp "$f" "$WORK/apptest/daten/downloads/"; done
+  # a program that asks for a file with the toolkit's own dialog (step "dialog"): GTK 4 is in every area
+  P="$WORK/dateidialog"; mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/applications"
+  gcc -O2 -Wall -Wextra -s -o "$P/usr/bin/dateidialog" tools/kern-test/dateidialog.c
+  printf 'Package: dateidialog\nVersion: 1\nArchitecture: amd64\nMaintainer: Test <test@example.org>\nDescription: test\n' \
+    >"$P/DEBIAN/control"
+  printf '[Desktop Entry]\nType=Application\nName=File dialog\nExec=/usr/bin/dateidialog\n' \
+    >"$P/usr/share/applications/dateidialog.desktop"
+  dpkg-deb --root-owner-group --build "$P" "$WORK/apptest/daten/downloads/dateidialog.deb" >/dev/null; rm -rf "$P"
   cp tools/foreign/geraet-fremd.sh tools/foreign/geraet-einbau.sh "$APPS_BIN/examples/foreigninstall" "$WORK/apptest/"
   cp "$APPS_BIN/ulaunch" "$APPS_BIN/ulog" "$WORK/bin/"
   export FREMD_DISK="$WORK/fremd.img"

@@ -2,7 +2,8 @@
 //! moment while the broker asks the service manager (`init.wake`) to start whoever is woken
 //! by that call. When the service registers, the kept calls go to it; when the service
 //! manager knows nobody for the name, or the service does not come in time, callers are told
-//! "unknown service" as before.
+//! "unknown service" as before. When it cannot start the service now (it rests after crashes),
+//! they are told that at once ([`ErrorCode::ServiceDown`]).
 //!
 //! "A topic wakes the service": after a permitted publication the service manager is asked
 //! the same way whether a service is woken by that topic (`topic:<name>` in the place of the
@@ -67,6 +68,8 @@ pub(crate) struct Waking {
     questions: HashMap<u64, String>,
     /// Names nobody is woken by, and since when that is known.
     nobody: HashMap<String, Instant>,
+    /// Names whose service cannot be started now, and since when that is known.
+    down: HashMap<String, Instant>,
     /// Topics the service manager was asked about, and when.
     topics: HashMap<String, Instant>,
 }
@@ -111,10 +114,10 @@ impl Waking {
     }
 }
 
-/// Tells the callers of `held` that their service is unknown.
-fn fail(state: &mut State, held: Vec<Held>) {
+/// Tells the callers of `held` why their call reached nobody.
+fn fail(state: &mut State, held: Vec<Held>, code: ErrorCode) {
     for h in held {
-        state.reply_error(h.caller, h.envelope.id, ErrorCode::UnknownService);
+        state.reply_error(h.caller, h.envelope.id, code);
     }
 }
 
@@ -170,14 +173,20 @@ pub(super) fn hold(
 ) -> Result<(), ErrorCode> {
     let now = Instant::now();
     let expired = state.wake.take(None, now);
-    fail(state, expired);
+    fail(state, expired, ErrorCode::UnknownService);
     // questions the service manager never answered are forgotten with their request
     let open = &state.pending;
     state.wake.questions.retain(|id, _| open.contains_key(id));
     let service = envelope.target.clone();
     let config = rules.config;
-    let known_absent = (state.wake.nobody.get(&service))
-        .is_some_and(|since| now.duration_since(*since) < NOBODY_FOR);
+    let told = |when: &HashMap<String, Instant>, good_for: Duration| {
+        when.get(&service)
+            .is_some_and(|since| now.duration_since(*since) < good_for)
+    };
+    let known_absent = told(&state.wake.nobody, NOBODY_FOR);
+    if told(&state.wake.down, ASK_PAUSE) {
+        return Err(ErrorCode::ServiceDown);
+    }
     let room = state.wake.held.len() < config.max_held.calls
         && state.wake.bytes.saturating_add(envelope.payload.len()) <= config.max_held.bytes
         && state.wake.held.iter().map(|h| h.fds.len()).sum::<usize>() + fds.len() <= MAX_HELD_FDS;
@@ -245,17 +254,29 @@ pub(super) fn answered(state: &mut State, envelope: Envelope) {
     if outcome == Some(WakeOutcome::Coming) {
         return;
     }
-    if outcome == Some(WakeOutcome::Nobody) {
-        state.wake.nobody.insert(service.clone(), Instant::now());
-    }
-    let waiting = state.wake.take(Some(&service), Instant::now());
-    fail(state, waiting);
+    let now = Instant::now();
+    let waiting = state.wake.take(Some(&service), now);
+    let code = match outcome {
+        Some(WakeOutcome::Unable) => {
+            // the next caller asks again: it may be over by then
+            state.wake.asked.remove(&service);
+            state.wake.down.insert(service, now);
+            ErrorCode::ServiceDown
+        }
+        Some(WakeOutcome::Nobody) => {
+            state.wake.nobody.insert(service, now);
+            ErrorCode::UnknownService
+        }
+        _ => ErrorCode::UnknownService,
+    };
+    fail(state, waiting, code);
 }
 
 /// `service` was registered: the calls that waited for it go to it.
 pub(super) fn arrived(state: &mut State, rules: &Rules<'_>, service: &str) {
     state.wake.asked.remove(service);
     state.wake.nobody.remove(service);
+    state.wake.down.remove(service);
     let Some(owner) = state.services.get(service).copied() else {
         return;
     };

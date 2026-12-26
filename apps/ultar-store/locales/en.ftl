@@ -25,10 +25,18 @@ store.section.categories.desc = Everything in the store, by subject.
 store.badge.installed = Installed
 store.badge.not-installed = Not installed
 store.badge.update = Update available
-store.badge.chosen = Chosen at installation
+store.badge.chosen = Chosen
+store.badge.no-package = No package yet
 store.badge.running = Installing…
-store.chosen.title = { $count } components chosen at installation are not installed yet
-store.chosen.message = They are marked below. Open a component to install it with its rights.
+store.card.install = Install…
+store.chosen.title = {count ->
+    [one] One component chosen at installation is not installed yet
+   *[other] {count} components chosen at installation are not installed yet
+}
+store.chosen.message = Marked “Chosen” below: open the page of a component to install it with its rights.
+store.chosen.message-absent = Marked “Chosen” below: open the page of a component to install it with its rights. No package in this source yet: {names}.
+store.chosen.absent.title = There is no package here yet for what was chosen at installation
+store.chosen.absent.message = {names}: cannot be installed from this source yet. Once there is a package, the button for it is here.
 store.open = Open
 store.aria.open = Open {name}
 store.aria.details = {name}: details
@@ -37,16 +45,21 @@ store.publisher.unverified = {publisher} · not verified
 store.publisher.verified_from = {publisher} · {source} · verified
 store.publisher.unverified_from = {publisher} · {source} · not verified
 store.note.sizes = — = size computed at run time; the specification defines no value.
-store.note.discover = — = size comes from the catalogue at run time; the specification defines no value. Install and Remove are on the app page.
+store.note.discover = — = size not known. Install and Remove are on the app page.
 store.size.unknown = —
 
 store.app.install = Install
 store.app.unavailable = Not available from this source yet.
+store.unknown.title = “{name}” was not found
+store.unknown.not-listed = This app is not in the catalogue of this source and is not installed on this device. It may have a new name or have been taken out of the Store. Look under “Discover” or use an offline source.
+store.unknown.unreached = The store server does not answer right now, and this app is not in the last copy of the catalogue. Check the connection and try again, or use an offline source.
 store.app.update = Update
 store.app.remove = Remove
 store.app.cancel = Cancel
 store.app.busy = Possible once the running installation, update or removal has finished.
 store.app.size = Size
+store.app.size.system = Part of the system
+store.app.size.data = your data: {size}
 store.app.version = Version
 store.app.source = Source
 store.app.permissions = Permissions in plain words
@@ -58,7 +71,7 @@ store.app.installed-version = Installed version: {version}
 store.app.description = Description
 store.app.changes = Changes
 store.app.changes.empty = This catalogue carries no change log.
-store.note.app-page = — = size and version come from the catalogue at run time; the specification defines no value.
+store.note.app-page = — = not known.
 store.app.free-space = Free space required at run time
 store.progress.preparing = Preparing…
 store.progress.percent = {percent}%
@@ -74,6 +87,7 @@ store.installed.on-device = Installed on this device
 store.installed.size = Size: {size}
 store.installed.size.measured = Size: {size} (measured, with your data)
 store.installed.size.catalog = Size: {size} (catalogue figure, without your data)
+store.installed.size.system = Part of the system · your data: {size}
 store.installed.last-used = Last used: {when}
 store.installed.last-used.never = Never opened
 store.installed.empty = Nothing is installed from the store yet.
@@ -87,7 +101,10 @@ store.updates.apps = App updates
 store.updates.system = System updates
 store.updates.system-desc = The system switches between two slots; restarting happens when you choose. System updates are managed by the Updater.
 store.updates.none = Everything is up to date.
-store.updates.available = {count} updates available
+store.updates.available = {count ->
+    [one] One update available
+   *[other] {count} updates available
+}
 store.updates.keep-data = Updates keep what you saved in the apps.
 store.updates.news = What is new
 store.updates.update-all = Update all

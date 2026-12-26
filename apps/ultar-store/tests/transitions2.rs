@@ -145,7 +145,7 @@ fn auto_update_installs_only_when_allowed_and_idle() {
         id: "a".into(),
         version: "1.0".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     }];
     // Off: only offer updates, nothing starts.
     assert!(s.auto_update(false).is_empty());
@@ -179,13 +179,13 @@ fn update_all_chains_the_updates() {
             id: "a".into(),
             version: "1.0".into(),
             size: None,
-            last_used_ms: None,
+            about: None,
         },
         InstalledApp {
             id: "b".into(),
             version: "1.0".into(),
             size: None,
-            last_used_ms: None,
+            about: None,
         },
     ];
     let cmds = s.act(StoreAction::UpdateAll);
@@ -216,7 +216,7 @@ fn a_second_operation_never_takes_the_place_of_the_running_one() {
         id: "c".into(),
         version: "1.0".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     }];
     let cmds = s.act(StoreAction::Install("a".into()));
     assert!(matches!(&cmds[..], [Command::Install { app, .. }] if app == "a"));

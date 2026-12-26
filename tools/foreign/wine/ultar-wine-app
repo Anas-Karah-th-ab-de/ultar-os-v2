@@ -98,6 +98,17 @@ prefix() {
   fi
 }
 
+# Wine draws the title bar as not in use, for good, when a program gives one of its fields the keyboard before its window
+# is shown (Notepad++, 7-Zip): the window hears that it is active while another one is still in front, and nothing more
+# once it is in front itself. A cell has one program: a title bar not in use gets the colours of one in use.
+titles() {
+  reg="$WINEPREFIX/user.reg" part='/^\[Control Panel\\\\Colors\]/,/^$/'
+  for pair in ActiveTitle:InactiveTitle GradientActiveTitle:GradientInactiveTitle TitleText:InactiveTitleText; do
+    colour=$(sed -n "$part s/^\"${pair%%:*}\"=\"\([0-9 ]*\)\"\$/\1/p" "$reg" | head -n 1)
+    [ -z "$colour" ] || sed -i "$part s/^\"${pair##*:}\"=.*/\"${pair##*:}\"=\"$colour\"/" "$reg"
+  done
+}
+
 # The file dialog of Windows programs is the Files window of Ultar (pick/comdlg32.c): that library in
 # the place of Wine's, Wine's own beside it for everything else, and C:\ultar, where the bridge
 # puts the chosen files. Links into the read-only area, renewed at every start: a new Wine puts its
@@ -183,6 +194,7 @@ run() {
 }
 
 prefix || exit 1
+titles
 chooser
 if [ ! -s "$state/program" ]; then
   setup || { say "the installer did not finish"; exit 1; }

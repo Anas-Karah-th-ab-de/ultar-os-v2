@@ -37,7 +37,9 @@ if grep -aq "LAUNCHER: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$L
   echo "ok    LAUNCHER: ALLES OK"
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^LAUNCHER" "$LOG"; fi
 else
-  echo "FAIL  LAUNCHER"; grep -aE "LAUNCHER|ultar-init|refused|exit " "$LOG" | tail -40; exit 1
+  echo "FAIL  LAUNCHER"; grep -aE "LAUNCHER|ultar-init|refused|exit " "$LOG" | tail -40
+  # (a message of several lines: its rest)
+  grep -aA40 "[A-Z]: FEHLER" "$LOG" | tail -n +2; exit 1
 fi
 rm -f "$WORK/data.ext4"; mke2fs -q -t ext4 "$WORK/data.ext4" 900M
 python3 tools/kern-test/gptimg.py "$WORK/data.img" "ultar-data:linux:$WORK/data.ext4" >/dev/null
@@ -47,5 +49,6 @@ QARGS="-drive file=$WORK/data.img,if=none,id=c,format=raw -device virtio-blk-pci
 if grep -aq "LAUNCHER: ALLES OK" "$LOG.gross" && ! grep -aqiE "kernel panic|PANIK" "$LOG.gross"; then
   echo "ok    LAUNCHER, packages larger than its memory group"; grep -ao "package of .*" "$LOG.gross" | tr -d '\r' | sed 's/^/      /'
 else
-  echo "FAIL  LAUNCHER, large package"; grep -aE "LAUNCHER|ultar-init|refused|exit " "$LOG.gross" | tail -40; exit 1
+  echo "FAIL  LAUNCHER, large package"; grep -aE "LAUNCHER|ultar-init|refused|exit " "$LOG.gross" | tail -40
+  grep -aA40 "[A-Z]: FEHLER" "$LOG.gross" | tail -n +2; exit 1
 fi

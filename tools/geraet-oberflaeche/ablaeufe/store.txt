@@ -53,15 +53,17 @@ warte Apps aktualisiert
 foto danach
 taste esc
 == 2.6a Kein Platz: vor dem Laden gefragt, freigegeben, eingebaut (dazu 2.6b)
-# In QEMU nur mit einer kleinen Platte: „voll“ schreibt sie wirklich voll, also auch die des Rechners darunter.
-# Am Gerät vorher „sh geraet-store.sh voll 20000“ laufen lassen, etwa neben dem Ablauf wlan (809 GiB: rund 25 Minuten); hier fehlt dann nur der Rest.
-root! f=$(df -m /data | awk 'END {print $(NF-2)}'); echo "frei $f MiB"; ! grep -q QEMU /proc/ultar/geraet || [ "$f" -lt 16000 ]
+# „voll“ belegt die Platte, ohne sie zu schreiben (Kern ab 26.12.2026). Wo der Kern das nicht kann, nur auf einer kleinen Platte.
+root! f=$(df -m /data | awk 'END {print $(NF-2)}'); echo "frei $f MiB"; [ "$f" -lt 16000 ] || { fallocate -l 4096 /data/platzprobe; r=$?; rm -f /data/platzprobe; [ $r = 0 ]; }
 root ulaunch uninstall sheet; true
 root? voll, .* OK :: sh /data/ultar/entwickler-heim/store/geraet-store.sh voll
 app store store://app/sheet
 warte KM Code Craft :: 40
 klick =Installieren
+# Gefragt wird vor dem Laden und vor dem Kennwort (26.12.2026 am G1 noch danach). Nennt der Katalog nur die Größe des Pakets
+# (Lieferungen vor dem 26.12.2026), steht „mindestens“ vor der Zahl.
 warte Nicht genug Platz :: 60
+fehlt Verwalter-Berechtigung
 da Temporäre Dateien
 da Nötig
 foto kein-platz
@@ -75,6 +77,32 @@ root? sheet 0 :: sh /data/ultar/entwickler-heim/store/geraet-store.sh apps | gre
 == leer Füllung immer wegnehmen, auch nach einem Abbruch
 root? leer OK :: sh /data/ultar/entwickler-heim/store/geraet-store.sh leer
 root ulaunch uninstall sheet; ulaunch uninstall km-code-craft.appbuilder; true
+== befunde Was der Store über Apps sagt, die zum System gehören, und über solche ohne Paket (am G1 am 26.12.2026 gefunden)
+app store store://app/km-code-craft.codewerk
+warte wurde nicht gefunden :: 40
+da steht nicht im Katalog dieser Quelle
+fehlt antwortet gerade nicht
+foto unbekannt
+klick =Installiert
+warte Teil des Systems :: 20
+fehlt 42 B
+foto installiert
+blaettere Datensicherung
+blaettere Handbuch
+fehlt 42 B
+foto handbuch
+app store store://app/manual
+warte Handbuch :: 20
+da Teil des Systems
+foto system-app
+# bei der Installation Gewähltes trägt einen Knopf, oder es steht dabei, dass es hier noch kein Paket gibt
+klick =Entdecken
+pause 2
+foto hinweis
+blaettere App-Builder
+da Installieren | Noch kein Paket
+fehlt Bei der Installation gewählt
+foto entdecken
 == 9.11 WLAN-Code in den Einstellungen: fragt, das Kennwort steht verdeckt; „Abbrechen“ speichert nichts; Kamera ohne Kamera
 root ulaunch --lang de start settings 'settings://wifi/join?ssid=Pruefnetz&security=wpa2&password=pruefwort1&hidden=0'
 warte Der Code nennt das Netz :: 25

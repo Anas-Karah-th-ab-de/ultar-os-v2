@@ -210,7 +210,15 @@ impl EmptyState {
         )
     }
 
-    pub(crate) fn paint(&self, p: &mut Painter<'_>, cx: &PaintCx<'_>, rect: Rect, control: Size) {
+    /// `busy`: what is awaited is on its way; the ring turns where the icon would stand.
+    pub(crate) fn paint(
+        &self,
+        p: &mut Painter<'_>,
+        cx: &PaintCx<'_>,
+        rect: Rect,
+        control: Size,
+        busy: bool,
+    ) {
         let pad = EMPTY_PAD.points();
         let inner = Rect::new(
             rect.x + pad,
@@ -232,7 +240,12 @@ impl EmptyState {
         let top = inner.y + EmptyState::spare(inner.h - needs);
         let icon = Rect::new(inner.x, top, inner.w, EMPTY_ICON);
         let muted = p.color(ColorRole::TextMuted);
-        p.icon(self.icon, icon, EMPTY_ICON, QuarterTurns::None, muted);
+        if busy {
+            let ring = style::centered(icon, Size::new(EMPTY_ICON, EMPTY_ICON));
+            p.spinner(ring, cx.spin, muted);
+        } else {
+            p.icon(self.icon, icon, EMPTY_ICON, QuarterTurns::None, muted);
+        }
         let below = Rect {
             y: icon.bottom() + EMPTY_GAP.points(),
             ..inner

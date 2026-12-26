@@ -112,6 +112,25 @@ rot = 'FAIL  RECHTETEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a program cannot make a timer of its own: today's `timeout` ends at once and starts nothing"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = '222 => Res::Val(crate::ptimer::sys_create(a[0], a[1], a[2])),'
+neu = '222 => Res::Val(-38),'
+rot = 'FAIL  WECKERTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "the timers of a program live on in the one that takes its place: a signal it never asked for ends it"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = """    p.clear_tid = 0;
+    crate::ptimer::forget(p.tgid);
+"""
+neu = """    p.clear_tid = 0;
+"""
+rot = 'FAIL  WECKERTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "a folder below a missing one is made in memory: it is gone with what is in it, and nobody is told"
 datei = "kernel/ultar-kern/src/syscall.rs"
 alt = """    if let Err(e) = folder_of(&loc.host) {
@@ -215,9 +234,17 @@ rot = 'FAIL  MARKTEST: ALLES OK'
 tor = ["GRUNDLAUF"]
 fehler = "the ended children of a program that ignores SIGCHLD stay in the process list as long as it runs"
 datei = "kernel/ultar-kern/src/proc/grave.rs"
-alt = 'if !crate::signal::child_ended(ps, parent) {'
-neu = 'if !crate::signal::child_ended(ps, parent) && parent == 0 {'
+alt = 'if !crate::signal::child_changed(ps, parent, tgid, News::Ended(status)) {'
+neu = 'if !crate::signal::child_changed(ps, parent, tgid, News::Ended(status)) && parent == 0 {'
 rot = 'FAIL  SPAWNTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF", "APPS-FUNKTION (fremd)"]
+fehler = "getpeername of a local socket says yes and writes no address: no Linux program has the system's file window"
+datei = "kernel/ultar-kern/src/uds.rs"
+alt = 'Kind::Listening | Kind::Unbound if peer => return Some(-ENOTCONN),'
+neu = '_ if peer => return Some(0),'
+rot = 'FAIL  FDTEST: ALLES OK|dialog: FEHLER .*own dialog'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
@@ -226,6 +253,22 @@ datei = "kernel/ultar-kern/src/isolation/signals.rs"
 alt = 'user == t.g.iso.cred.uid && user.iter()'
 neu = 'user.iter()'
 rot = 'FAIL  ZELLTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a program that was stopped computes on"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'self.g.stop.on() || crate::groups::share::stands_still(self.g.res)'
+neu = 'crate::groups::share::stands_still(self.g.res)'
+rot = 'FAIL  HALTTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "who joins the group of a program ends it: a shell ends, and SIGHUP goes to all in the group of its stopped job"
+datei = "kernel/ultar-kern/src/signal/stop.rs"
+alt = 'if is_descendant(ps, tgid, to) {'
+neu = 'if to != 0 {'
+rot = 'FEHLER whom it did not start gets no SIGHUP by that'
 
 [[probe]]
 tor = ["KPTI"]
@@ -1058,6 +1101,14 @@ neu = 'format!("size={size},mode=0755,uid=0,gid={}", ultar_sys::gid())'
 rot = 'dateien: FEHLER .*dpkg-deb code Some\(146\)'
 
 [[probe]]
+tor = ["APPS-FUNKTION (fremd)"]
+fehler = "the answer to a program whose file window was cancelled names no list: a GTK 4 program hangs for good"
+datei = "platform/ultar-wayland/src/files/portal.rs"
+alt = 'w.entry().text("uris").signature("as").texts(uris)'
+neu = 'if code == CHOSEN { w.entry().text("uris").signature("as").texts(uris) } else { w }'
+rot = "dialog: FEHLER .*'cancelled'"
+
+[[probe]]
 tor = ["FOREIGN (Windows)"]
 fehler = "a script hears its resolved path instead of the name it was called by (Wine's one script has many names)"
 datei = "kernel/ultar-kern/src/syscall.rs"
@@ -1181,6 +1232,14 @@ datei = "kernel/ultar-kern/src/ext4/hold.rs"
 alt = 'scan[((b - start) / 8) as usize] |= 1 << ((b - start) % 8);'
 neu = 'scan[((b - start) / 8) as usize] |= 0 << ((b - start) % 8);'
 rot = 'FAIL  '
+
+[[probe]]
+tor = ["GROSSDATEI"]
+fehler = "blocks that only got their place (fallocate) count as written: a restart shows what a removed file left in them"
+datei = "kernel/ultar-kern/src/ext4/tree.rs"
+alt = 'let (start, len) = sparse::entry(start, len);'
+neu = 'let (start, len) = (start & !sparse::UNWRITTEN, len);'
+rot = 'FAIL  GROSSDATEI \(the file of fallocate after the hard stop\)'
 
 [[probe]]
 tor = ["GROSSDATEI"]

@@ -254,6 +254,8 @@ dialog.auth.text = „{app}“ möchte: {action}
 dialog.auth.title = Verwalter-Berechtigung nötig
 dialog.cancel = Abbrechen
 dialog.consent.title = Erlaubst du das?
+dialog.consent.once = Das gilt nur für diesen Schritt, und nur einmal.
+dialog.consent.allow = Erlauben
 dialog.owner.title = Warst du das?
 dialog.owner.voice = Die Sprachsteuerung hat eine Anfrage in einer anderen Stimme gehört und nichts davon ausgeführt. Warst du es, dann bestätige es hier. Danach gilt deine nächste Anfrage.
 dialog.owner.pin = PIN von {user}
@@ -823,6 +825,7 @@ dialog.drive.repeat = Kennwort wiederholen
 dialog.drive.encrypt = Verschlüsseln
 dialog.drive.short = Mindestens {count} Zeichen
 dialog.drive.different = Die beiden Kennwörter sind verschieden
+dialog.drive.wrong = Falsches Kennwort. Prüfe die Tastatursprache und die Feststelltaste.
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
@@ -831,9 +834,9 @@ desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
 desk.reader.no_voice = Bildschirmleser ohne Stimme
 desk.reader.no_voice.body = Der Bildschirmleser ist an, aber die Sprachausgabe (Paket espeak-ng) ist auf diesem Gerät nicht installiert. Es ist nichts zu hören.
 
-# The free half beside a docked window (draft of wave 4)
+# The free half beside a docked window
 desk.beside.title = Ein Fenster für die andere Hälfte
-# Verlauf der Zwischenablage (Super+V, Entwurf Welle 4)
+# Verlauf der Zwischenablage (Super+V)
 desk.clips.title = Zwischenablage
 desk.clips.clear = Leeren
 desk.clips.nothing = Hier ist nichts zu leeren. Angeheftetes bleibt, bis du es löst.

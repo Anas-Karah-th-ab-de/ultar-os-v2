@@ -6,34 +6,34 @@
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, ArchivePeek:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantCloudLimits:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, BuilderNameTaken:1, Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1, CameraCodeBar:1, CameraCodeNet:1, CameraCodeWeb:1, CameraDocument:1, CameraMic:1, CameraPhoto:1, CameraText:1, CameraTimer:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:2, DesktopWaiting:1, DisksCreate:1, DisksDelete:1, DisksErase:1, DisksFormat:1, DisksFormatProgress:1, DisksFormatSecret:1, DisksLocked:1, DisksPartitions:1, DisksWork:1, DocSpell:1, EditorClosing:1, EditorSaving:1, EditorTabs:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesPickSave:1, FilesText:1, FilesTextMenu:1, HelperFlows:1, HelperGlow:1, HelperMemory:1, HelperMemoryRings:1, HelperModelSheet:1, HelperSuggestion:1, ImagesCut:1, ImagesEmpty:1, ImagesLeaving:1, ImagesMore:1, ImagesOpening:1, ImagesText:1, KitImport:1, KitScan:1, LeaveSession:2, Main:2, ManualReader:1, MediaEmpty:1, MediaMusic:1, MediaPictures:1, MediaVideo:1, MeshClipboard:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshSend:1, PdfBlack:1, PdfBlackAsk:1, PdfHeld:1, PdfSignField:1, PdfStamped:1, PdfText:1, PdfTextReading:1, PhoneContacts:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, PrintDialog:1, RemoteRunning:1, SettingsAppNetworks:1, SettingsAppTest:1, SettingsAppsRest:1, SettingsDeveloper:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1, SettingsNetworkIpv6:1, SettingsNetworkMore:1, SettingsNetworkRules:1, SettingsNetworkShare:1, SettingsNetworkShareWifi:1, SettingsNetworkVpn:1, SettingsNotSaved:1, SettingsNotifyApp:1, SettingsNotifyApps:1, SettingsScreenReader:1, SettingsSignIn:1, SettingsSoundRoutes:1, SettingsTimeStamp:1, SettingsTimeStampPlain:1, SettingsWifiCode:1, SettingsWifiOpen:1, ShareWith:1, SharedFolders:1, SheetBeyond:1, SheetLosses:1, SheetSpell:1, Store:1, StoreVersions:1, TasksPerformance:1, Toasts:2, WindowBeside:1, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.max"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, ArchivePeek:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantCloudLimits:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, BuilderNameTaken:1, Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1, CameraCodeBar:1, CameraCodeNet:1, CameraCodeWeb:1, CameraDocument:1, CameraMic:1, CameraPhoto:1, CameraText:1, CameraTimer:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:2, DesktopWaiting:1, DisksCreate:1, DisksDelete:1, DisksErase:1, DisksFormat:1, DisksFormatProgress:1, DisksFormatSecret:1, DisksLocked:1, DisksPartitions:1, DisksWork:1, DocSpell:1, EditorClosing:1, EditorSaving:1, EditorTabs:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesPickSave:1, FilesText:1, FilesTextMenu:1, HelperFlows:1, HelperGlow:1, HelperMemory:1, HelperMemoryRings:1, HelperModelSheet:1, HelperSuggestion:1, ImagesCut:1, ImagesEmpty:1, ImagesLeaving:1, ImagesMore:1, ImagesOpening:1, ImagesText:1, KitImport:1, KitScan:1, LeaveSession:2, Main:2, ManualReader:1, MediaEmpty:1, MediaMusic:1, MediaPictures:1, MediaVideo:1, MeshClipboard:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshSend:1, PdfBlack:1, PdfBlackAsk:1, PdfHeld:1, PdfSignField:1, PdfStamped:1, PdfText:1, PdfTextReading:1, PhoneContacts:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, PrintDialog:1, RemoteRunning:1, SettingsAppNetworks:1, SettingsAppTest:1, SettingsAppsRest:1, SettingsDeveloper:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1, SettingsNetworkIpv6:1, SettingsNetworkMore:1, SettingsNetworkRules:1, SettingsNetworkShare:1, SettingsNetworkShareWifi:1, SettingsNetworkVpn:1, SettingsNotSaved:1, SettingsNotifyApp:1, SettingsNotifyApps:1, SettingsScreenReader:1, SettingsSignIn:1, SettingsSoundRoutes:1, SettingsTimeStamp:1, SettingsTimeStampPlain:1, SettingsWifiCode:1, SettingsWifiOpen:1, ShareWith:1, SharedFolders:1, SheetBeyond:1, SheetLosses:1, SheetSpell:1, Store:1, StoreVersions:1, TasksPerformance:1, Toasts:2, WindowBeside:1, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.close"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, ArchivePeek:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantCloudLimits:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, BuilderNameTaken:1, Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1, CameraCodeBar:1, CameraCodeNet:1, CameraCodeWeb:1, CameraDocument:1, CameraMic:1, CameraPhoto:1, CameraText:1, CameraTimer:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:2, DesktopWaiting:1, DisksCreate:1, DisksDelete:1, DisksErase:1, DisksFormat:1, DisksFormatProgress:1, DisksFormatSecret:1, DisksLocked:1, DisksPartitions:1, DisksWork:1, DocSpell:1, EditorClosing:1, EditorSaving:1, EditorTabs:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesPickSave:1, FilesText:1, FilesTextMenu:1, HelperFlows:1, HelperGlow:1, HelperMemory:1, HelperMemoryRings:1, HelperModelSheet:1, HelperSuggestion:1, ImagesCut:1, ImagesEmpty:1, ImagesLeaving:1, ImagesMore:1, ImagesOpening:1, ImagesText:1, KitImport:1, KitScan:1, LeaveSession:2, Main:2, ManualReader:1, MediaEmpty:1, MediaMusic:1, MediaPictures:1, MediaVideo:1, MeshClipboard:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshSend:1, PdfBlack:1, PdfBlackAsk:1, PdfHeld:1, PdfSignField:1, PdfStamped:1, PdfText:1, PdfTextReading:1, PhoneContacts:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, PrintDialog:1, RemoteRunning:1, SettingsAppNetworks:1, SettingsAppTest:1, SettingsAppsRest:1, SettingsDeveloper:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1, SettingsNetworkIpv6:1, SettingsNetworkMore:1, SettingsNetworkRules:1, SettingsNetworkShare:1, SettingsNetworkShareWifi:1, SettingsNetworkVpn:1, SettingsNotSaved:1, SettingsNotifyApp:1, SettingsNotifyApps:1, SettingsScreenReader:1, SettingsSignIn:1, SettingsSoundRoutes:1, SettingsTimeStamp:1, SettingsTimeStampPlain:1, SettingsWifiCode:1, SettingsWifiOpen:1, ShareWith:1, SharedFolders:1, SheetBeyond:1, SheetLosses:1, SheetSpell:1, Store:1, StoreVersions:1, TasksPerformance:1, Toasts:2, WindowBeside:1, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."settings.search"]
 status = "different"
 impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
-boards = "Account:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantCloudLimits:1, AssistantDid:1, AssistantReach:1, CompactSettings:1, HelperFlows:1, HelperMemory:1, HelperMemoryRings:1, MeshDevice:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, SettingsAppNetworks:1, SettingsAppTest:1, SettingsAppsRest:1, SettingsDeveloper:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1, SettingsNetworkIpv6:1, SettingsNetworkMore:1, SettingsNetworkRules:1, SettingsNetworkShare:1, SettingsNetworkShareWifi:1, SettingsNetworkVpn:1, SettingsNotSaved:1, SettingsNotifyApp:1, SettingsNotifyApps:1, SettingsScreenReader:1, SettingsSignIn:1, SettingsSoundRoutes:1, SettingsTimeStamp:1, SettingsTimeStampPlain:1, SettingsWifiCode:1, SettingsWifiOpen:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."settings.area"]
 status = "different"
 impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
-boards = "Account:32, SettingsDisplay:32, SettingsDisplayLight:32, SettingsDrivers:32"
+boards = "Account:32, AssistantCloud:32, AssistantCloudKey:32, AssistantCloudLight:32, AssistantCloudLimits:32, AssistantDid:32, AssistantReach:32, CompactSettings:11, HelperFlows:32, HelperMemory:32, HelperMemoryRings:32, MeshDevice:32, MeshPairJoin:32, MeshPairQR:32, MeshPairShow:32, SettingsAppNetworks:32, SettingsAppTest:32, SettingsAppsRest:32, SettingsDeveloper:32, SettingsDisplay:32, SettingsDisplayLight:32, SettingsDrivers:32, SettingsMesh:32, SettingsMeshLight:32, SettingsMeshReason:32, SettingsMeshRefused:32, SettingsNetworkIpv6:32, SettingsNetworkMore:32, SettingsNetworkRules:32, SettingsNetworkShare:32, SettingsNetworkShareWifi:32, SettingsNetworkVpn:32, SettingsNotSaved:34, SettingsNotifyApp:32, SettingsNotifyApps:32, SettingsScreenReader:33, SettingsSignIn:32, SettingsSoundRoutes:32, SettingsTimeStamp:32, SettingsTimeStampPlain:32, SettingsWifiCode:32, SettingsWifiOpen:32"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."account.back"]
 status = "ok"
@@ -81,7 +81,7 @@ note = "click proven; geometry/colour differences listed in design/conformance/k
 status = "ok"
 impl = "apps/ultar-phone/src/app_click.rs + src/view/"
 test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
-boards = "Account:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1"
+boards = "Account:1, PhoneContacts:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1"
 note = "implemented in the phone header (PhoneDial/PhoneInCall/PhoneIncoming); the Account board copy (settings page) is not part of the phone app"
 [action."account.qr"]
 status = "different"
@@ -136,21 +136,21 @@ note = "click/arrows (RTL mirrored)/Home/End ok; tabs as wide as their labels, s
 status = "ok"
 impl = "platform/ultar-ui/src/ui/modal.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
-boards = "Bricks:2"
+boards = "Bricks:2, CompactQuick:1, CompactUpdateNotice:1"
 note = "Esc + scrim close, focus returns"
 
 [action."toast.action"]
 status = "ok"
 impl = "platform/ultar-ui/src/ui/toasts.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
-boards = "Bricks:1, MeshClipboard:1"
+boards = "Bricks:1, MeshClipboard:1, Toasts:1"
 note = "runs on release over the button (press can be taken back), Ctrl+Enter, Enter on the focused button; MeshClipboard: the mesh's notice \"Ignore\" takes the other device's entry back (system/services/ultar-mesh/src/clip_service.rs)"
 
 [action."toast.close"]
 status = "ok"
 impl = "platform/ultar-ui/src/ui/toasts.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs + design_conformance_toasts.rs"
-boards = "Bricks:1"
+boards = "Bricks:1, MeshClipboard:1, MeshStates:6, Toasts:1"
 note = "button + Esc; no action: closes after motion.toast; with action: motion.toast_action, paused under pointer / keyboard focus (DESKTOP-SPEC §3)"
 
 [action."note.dnd"]
@@ -164,21 +164,21 @@ note = ""
 status = "ok"
 impl = "platform/ultar-desktop/src/view/calendar.rs + src/view/note.rs"
 test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/clicks_grid.rs"
-boards = "CalendarSheet:1"
+boards = "CalendarSheet:1, CompactQuick:1, CompactUpdateNotice:1"
 note = ""
 
 [action."note.action"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/note.rs + src/shell/sheets.rs; phone: platform/ultar-mobile/src/view/quick.rs (note_actions) + src/app.rs; CompactUpdateNotice \"Update\": apps/ultar-store/src/service.rs + src/watch.rs (Watcher::update_now)"
 test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-mobile/tests/note_actions.rs + apps/ultar-store/tests/watch.rs"
-boards = "CalendarSheet:5, CompactUpdateNotice:5"
+boards = "CalendarSheet:5, CompactQuick:1, CompactUpdateNotice:5, Toasts:5"
 note = "the notification's buttons (≤ 3, notify.posted v2), notify.invoke back to the sender; the shell's own notices (a plugged-in drive, a call) act in the shell as on their banner"
 
 [action."note.dismiss"]
 status = "ok"
 impl = "platform/ultar-desktop/src/shell/sheets.rs + src/app/desktop/topics.rs"
 test = "platform/ultar-desktop/tests/services.rs"
-boards = "CalendarSheet:3, CallHereOutput:1, CallHereVideo:1"
+boards = "AppFell:2, CalendarSheet:3, CallHereOutput:1, CallHereVideo:1, CompactQuick:1, CompactUpdateNotice:3, HelperSuggestion:1, Toasts:3"
 note = "gone here and at the service (notify.dismiss); notify.dismissed removes it"
 
 [action."cal.month"]
@@ -206,196 +206,196 @@ note = "the shown day's appointments (calendar.day, refreshed on calendar.change
 status = "ok"
 impl = "platform/ultar-desktop/src/shell/bar.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+boards = "AppFell:1, AppGrid:1, ArchivePassword:1, ArchivePeek:1, BrowserMenu:1, CalendarSheet:1, CallHereOutput:1, CallHereVideo:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:1, DesktopWaiting:1, HelperConfirm:1, HelperGlow:1, HelperModelSheet:1, HelperSheet:1, HelperSuggestion:1, LeaveSession:1, Main:1, MeshClipboard:1, MeshIncoming:1, MeshIncomingDraft:1, MeshSend:1, Overview:1, QuickSettings:1, Toasts:1, ViewIncoming:1, ViewIncomingMany:1, ViewWatched:1, WindowBeside:1, WindowMenu:1"
 note = "opens the Trash in Files: launcher.start uri trash:///"
 
 [action."shell.drive"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/menus.rs"
 test = "platform/ultar-desktop/tests/services.rs"
-boards = "CalendarSheet:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+boards = "AppFell:1, AppGrid:1, ArchivePeek:1, CalendarSheet:1, CallHereOutput:1, CallHereVideo:1, ClipboardHistory:1, DesktopTop:1, DesktopWaiting:1, HelperConfirm:1, HelperGlow:1, HelperModelSheet:1, HelperSheet:1, HelperSuggestion:1, LeaveSession:1, Main:1, MeshClipboard:1, MeshIncoming:1, MeshIncomingDraft:1, MeshSend:1, Overview:1, QuickSettings:1, Toasts:1, ViewIncoming:1, ViewIncomingMany:1, ViewWatched:1, WindowBeside:1, WindowMenu:1"
 note = "a tile per mounted drive (volumes.state); a click opens it in Files, its menu ejects it (volumes.eject)"
 
 [action."shell.overview"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+boards = "AppFell:1, AppGrid:1, ArchivePassword:1, ArchivePeek:1, BrowserMenu:1, CalendarSheet:1, CallHereOutput:1, CallHereVideo:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:1, DesktopWaiting:1, HelperConfirm:1, HelperGlow:1, HelperModelSheet:1, HelperSheet:1, HelperSuggestion:1, LeaveSession:1, Main:1, MeshClipboard:1, MeshIncoming:1, MeshIncomingDraft:1, MeshSend:1, Overview:1, QuickSettings:1, Toasts:1, ViewIncoming:1, ViewIncomingMany:1, ViewWatched:1, WindowBeside:1, WindowMenu:1"
 note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
 
 [action."shell.apps"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+boards = "AppFell:1, AppGrid:1, ArchivePassword:1, ArchivePeek:1, BrowserMenu:1, CalendarSheet:1, CallHereOutput:1, CallHereVideo:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:1, DesktopWaiting:1, HelperConfirm:1, HelperGlow:1, HelperModelSheet:1, HelperSheet:1, HelperSuggestion:1, LeaveSession:1, Main:1, MeshClipboard:1, MeshIncoming:1, MeshIncomingDraft:1, MeshSend:1, Overview:1, QuickSettings:1, Toasts:1, ViewIncoming:1, ViewIncomingMany:1, ViewWatched:1, WindowBeside:1, WindowMenu:1"
 note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
 
 [action."shell.search"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "CalendarSheet:1, DesktopBottom:1, Main:1, Overview:1, QuickSettings:1"
+boards = "AppFell:1, AppGrid:1, ArchivePassword:1, ArchivePeek:1, BrowserMenu:1, CalendarSheet:1, CallHereOutput:1, CallHereVideo:1, ClipboardHistory:1, DesktopBottom:1, DesktopWaiting:1, HelperConfirm:1, HelperGlow:1, HelperModelSheet:1, HelperSheet:1, HelperSuggestion:1, LeaveSession:1, Main:1, MeshClipboard:1, MeshIncoming:1, MeshIncomingDraft:1, MeshSend:1, Overview:1, QuickSettings:1, Toasts:1, ViewIncoming:1, ViewIncomingMany:1, ViewWatched:1, WindowBeside:1, WindowMenu:1"
 note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
 
 [action."shell.app"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "CalendarSheet:6, DesktopBottom:6, DesktopTop:6, Main:6, Overview:6, QuickSettings:6"
+boards = "AppFell:6, AppGrid:6, ArchivePassword:6, ArchivePeek:6, BrowserMenu:6, CalendarSheet:6, CallHereOutput:6, CallHereVideo:6, ClipboardHistory:6, DesktopBottom:6, DesktopTop:6, DesktopWaiting:6, HelperConfirm:6, HelperGlow:6, HelperModelSheet:6, HelperSheet:6, HelperSuggestion:6, LeaveSession:6, Main:6, MeshClipboard:6, MeshIncoming:6, MeshIncomingDraft:6, MeshSend:6, Overview:6, QuickSettings:6, Toasts:6, ViewIncoming:6, ViewIncomingMany:6, ViewWatched:6, WindowBeside:6, WindowMenu:6"
 note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
 
 [action."shell.kbd"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Login:1, Main:1, Overview:1, QuickSettings:1"
+boards = "AppFell:1, AppGrid:1, ArchivePassword:1, ArchivePeek:1, BrowserMenu:1, CalendarSheet:1, CallHereOutput:1, CallHereVideo:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:1, DesktopWaiting:1, HelperConfirm:1, HelperGlow:1, HelperModelSheet:1, HelperSheet:1, HelperSuggestion:1, LeaveSession:1, LockedOthers:1, Login:1, LoginByName:1, LoginOpening:1, Main:1, MeshClipboard:1, MeshIncoming:1, MeshIncomingDraft:1, MeshSend:1, Overview:1, QuickSettings:1, Toasts:1, ViewIncoming:1, ViewIncomingMany:1, ViewWatched:1, WindowBeside:1, WindowMenu:1"
 note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
 
 [action."shell.status"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+boards = "AppFell:1, AppGrid:1, ArchivePassword:1, ArchivePeek:1, BrowserMenu:1, CalendarSheet:1, CallHereOutput:1, CallHereVideo:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:1, DesktopWaiting:1, HelperConfirm:1, HelperGlow:1, HelperModelSheet:1, HelperSheet:1, HelperSuggestion:1, LeaveSession:1, Main:1, MeshClipboard:1, MeshIncoming:1, MeshIncomingDraft:1, MeshSend:1, Overview:1, QuickSettings:1, Toasts:1, ViewIncoming:1, ViewIncomingMany:1, ViewWatched:1, WindowBeside:1, WindowMenu:1"
 note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
 
 [action."shell.clock"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+boards = "AppFell:1, AppGrid:1, ArchivePassword:1, ArchivePeek:1, BrowserMenu:1, CalendarSheet:1, CallHereOutput:1, CallHereVideo:1, ClipboardHistory:1, DesktopBottom:1, DesktopTop:1, DesktopWaiting:1, HelperConfirm:1, HelperGlow:1, HelperModelSheet:1, HelperSheet:1, HelperSuggestion:1, LeaveSession:1, Main:1, MeshClipboard:1, MeshIncoming:1, MeshIncomingDraft:1, MeshSend:1, Overview:1, QuickSettings:1, Toasts:1, ViewIncoming:1, ViewIncomingMany:1, ViewWatched:1, WindowBeside:1, WindowMenu:1"
 note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
 
 [action."browser.tab"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/mod.rs (Chrome::add_tabs) + app/mod.rs (select_tab)"
 test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
-boards = "DesktopBottom:2"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserCompact:2, BrowserCompactMenu:2, BrowserCompactTyping:2, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:2, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserTabs:8, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, DesktopBottom:2"
 note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
 
 [action."browser.tabclose"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/mod.rs + app/mod.rs (close_tab)"
 test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
-boards = "DesktopBottom:2"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserCompact:2, BrowserCompactMenu:2, BrowserCompactTyping:2, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:2, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserTabs:8, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, DesktopBottom:2"
 note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
 
 [action."browser.newtab"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/mod.rs + app/mod.rs (new_tab)"
 test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
-boards = "DesktopBottom:1"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserCompact:1, BrowserCompactMenu:2, BrowserCompactTyping:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserTabs:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, DesktopBottom:1"
 note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
 
 [action."browser.back"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/mod.rs + app/actions.rs"
 test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
-boards = "DesktopBottom:1"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserCompact:1, BrowserCompactMenu:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserTabs:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, DesktopBottom:1"
 note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
 
 [action."browser.forward"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/mod.rs + app/actions.rs"
 test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
-boards = "DesktopBottom:1"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserCompactMenu:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, DesktopBottom:1"
 note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
 
 [action."browser.reload"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/mod.rs (swap_reload) + app/actions.rs (reload_or_stop)"
 test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
-boards = "DesktopBottom:1"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserCompactMenu:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, DesktopBottom:1"
 note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
 
 [action."browser.address"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/mod.rs + app/actions.rs (open_typed) + url.rs"
 test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
-boards = "DesktopBottom:2"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserCompact:1, BrowserCompactMenu:1, BrowserCompactTyping:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:2, BrowserNoFilterSetting:2, BrowserRefused:1, BrowserTabs:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, DesktopBottom:2"
 note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
 
 [action."browser.shield"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/overlay.rs"
 test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
-boards = "DesktopBottom:1"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserCompactMenu:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, DesktopBottom:1"
 note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
 
 [action."browser.downloads"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/panels.rs (open_downloads) + app/overlay.rs"
 test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
-boards = "DesktopBottom:1"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserCompactMenu:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, DesktopBottom:1"
 note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
 
 [action."files.back"]
 status = "different"
 impl = "apps/ultar-files/src/update.rs back() + view/window.rs toolbar"
 test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
-boards = "DesktopTop:1, Main:1"
+boards = "ArchivePeek:1, CompactFiles:1, CompactPicker:1, CompactSharedFolders:1, DesktopTop:1, ExplorerDevice:2, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:2, ExplorerTwoSides:1, FilesPack:1, FilesText:1, FilesTextMenu:1, HelperGlow:1, HelperModelSheet:1, LeaveSession:1, Main:1, MeshIncoming:1, MeshSend:1, ShareWith:1, SharedFolders:1, Toasts:1, WindowMenu:1"
 note = "works (Alt+Left, disabled without history); drawn at the start of the folder toolbar, not in the title bar: the compositor has no client header in its title bar (DESKTOP-SPEC 5.2)"
 
 [action."files.forward"]
 status = "different"
 impl = "apps/ultar-files/src/update.rs forward() + view/window.rs toolbar"
 test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
-boards = "DesktopTop:1, Main:1"
+boards = "ArchivePeek:1, DesktopTop:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesText:1, FilesTextMenu:1, HelperGlow:1, HelperModelSheet:1, LeaveSession:1, Main:1, MeshIncoming:1, MeshSend:1, ShareWith:1, SharedFolders:1, Toasts:1, WindowMenu:1"
 note = "works (Alt+Right); position as files.back"
 
 [action."files.place"]
 status = "ok"
 impl = "apps/ultar-files/src/view/window.rs sidebar + update.rs action"
 test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
-boards = "DesktopTop:5, Main:5"
+boards = "ArchivePeek:5, CompactSharedFolders:1, DesktopTop:5, ExplorerDevice:4, ExplorerLocked:2, ExplorerStart:4, FilesPack:4, FilesText:4, FilesTextMenu:4, HelperGlow:5, HelperModelSheet:5, LeaveSession:5, Main:5, MeshIncoming:5, MeshSend:5, ShareWith:4, SharedFolders:4, Toasts:5, WindowMenu:5"
 note = "sidebar 208, padding 12, rows 32, gap 4, current = hover + accent mark at the end"
 
 [action."files.drive"]
 status = "ok"
 impl = "apps/ultar-files/src/view/window.rs sidebar + app_effects.rs poll_drives"
 test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
-boards = "DesktopTop:1, Main:1"
+boards = "ArchivePeek:1, DesktopTop:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerStart:1, FilesPack:1, FilesText:1, FilesTextMenu:1, HelperGlow:1, HelperModelSheet:1, LeaveSession:1, Main:1, MeshIncoming:1, MeshSend:1, ShareWith:1, SharedFolders:1, Toasts:1, WindowMenu:1"
 note = "drives from volumes.state"
 
 [action."files.eject"]
 status = "different"
 impl = "apps/ultar-files/src/update.rs ejected() + service/bus.rs"
 test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
-boards = "DesktopTop:1, Main:1"
+boards = "ArchivePeek:1, DesktopTop:1, DisksFormat:1, DisksFormatProgress:1, DisksLocked:1, ExplorerDevice:4, ExplorerLocked:1, ExplorerStart:1, FilesPack:1, FilesText:1, FilesTextMenu:1, HelperGlow:1, HelperModelSheet:1, LeaveSession:1, Main:1, MeshIncoming:1, MeshSend:1, ShareWith:1, SharedFolders:1, Toasts:1, WindowMenu:1"
 note = "volumes.eject; done -> toast 'may be removed', busy -> dialog with Try again; 'Eject anyway' and the name of the app need a force flag and the holder in the volumes contract"
 
 [action."files.trashplace"]
 status = "ok"
 impl = "apps/ultar-files/src/fs/trash.rs + update.rs"
 test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
-boards = "DesktopTop:1, Main:1"
+boards = "ArchivePeek:1, DesktopTop:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerStart:1, FilesPack:1, FilesText:1, FilesTextMenu:1, HelperGlow:1, HelperModelSheet:1, LeaveSession:1, Main:1, MeshIncoming:1, MeshSend:1, SharedFolders:1, Toasts:1, WindowMenu:1"
 note = "Restore / Delete permanently in the item menu, Empty trash asks first"
 
 [action."files.search"]
 status = "ok"
 impl = "apps/ultar-files/src/fs/search.rs + update.rs search/key"
 test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
-boards = "DesktopTop:1, Main:1"
+boards = "ArchivePeek:1, CompactExplorer:1, CompactFiles:1, DesktopTop:1, ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesText:1, FilesTextMenu:1, HelperGlow:1, HelperModelSheet:1, LeaveSession:1, Main:1, MeshIncoming:1, MeshSend:1, ShareWith:1, SharedFolders:1, Toasts:1, WindowMenu:1"
 note = "name and content at once, Arabic-tolerant; Esc clears and leaves the field"
 
 [action."files.newfolder"]
 status = "ok"
 impl = "apps/ultar-files/src/app_effects.rs new_folder + Ctrl+Shift+N"
 test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
-boards = "DesktopTop:1, Main:1"
+boards = "ArchivePeek:1, DesktopTop:1, ExplorerLocked:1, HelperGlow:1, HelperModelSheet:1, LeaveSession:1, Main:1, MeshIncoming:1, MeshSend:1, SharedFolders:1, Toasts:1, WindowMenu:1"
 note = "rename dialog opens focused on the name (the toolkit text field has no selection: caret at the end)"
 
 [action."files.item"]
 status = "different"
 impl = "apps/ultar-files/src/view/items.rs + update.rs action/open_item"
 test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
-boards = "DesktopTop:6, Main:6"
+boards = "ArchivePeek:6, CompactFiles:4, CompactPicker:3, DesktopTop:6, ExplorerTwoSides:6, FilesPack:2, FilesText:2, FilesTextMenu:3, HelperGlow:6, HelperModelSheet:6, LeaveSession:6, Main:6, MeshIncoming:6, MeshSend:6, ShareWith:2, Toasts:6, WindowMenu:6"
 note = "select (Ctrl/Shift), double click / Enter opens (folder here, file via launcher.start v2, Store when the app is missing), context menu; missing: Space preview (no previewer app/contract)"
 
 [action."desk.icon"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/desk.rs + src/shell/desk_items.rs (the shell's background: home folder, drives, app shortcuts, the desktop folder's items); apps/ultar-files/src/view/desk.rs (ultar-files --desktop, not started by the session)"
 test = "platform/ultar-desktop/tests/desk_items.rs + tests/clicks.rs; apps/ultar-files/tests/desk_actions.rs"
-boards = "DesktopTop:2, Main:2"
+boards = "AppGrid:2, ArchivePeek:2, DesktopOwnPicture:3, DesktopTop:2, DesktopWaiting:2, HelperGlow:2, HelperModelSheet:2, HelperSuggestion:2, LeaveSession:2, Main:2, MeshClipboard:2, MeshIncoming:2, MeshSend:2, Toasts:2, WindowMenu:2"
 note = "select, double click opens (folder/drive in Files, a file with its default app via launcher.resolve), menu Open/Show in Files/Rename/Move to trash/Properties (Files does the change: files://desktop/<name>?action=…, +Eject on a drive); no Enter: the background takes no keyboard"
 
 [action."shell.appmenu"]
@@ -409,7 +409,7 @@ note = "New window, About (store://app/<id>), App settings (settings://apps/<id>
 status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
-boards = "Installer:7, InstallerDisk:9, InstallerDrivers:6, InstallerModelSource:7, InstallerModelTier:7, InstallerSummary:13"
+boards = "Installer:7, InstallerDisk:9, InstallerDrivers:6, InstallerModelSource:7, InstallerModelTier:7, InstallerRepair:9, InstallerSummary:13"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.scope"]
 status = "different"
@@ -427,31 +427,31 @@ note = "click proven; only the 7 components with a package are shown (OFFEN-PLAN
 status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
-boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerModelSource:1, InstallerModelTier:1, InstallerSummary:1"
+boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerModelSource:1, InstallerModelTier:1, InstallerRepair:1, InstallerSummary:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.prev"]
 status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
-boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerModelSource:1, InstallerModelTier:1, InstallerSummary:1"
+boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerModelSource:1, InstallerModelTier:1, InstallerRepair:1, InstallerSummary:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.next"]
 status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
-boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerModelSource:1, InstallerModelTier:1, InstallerSummary:1"
+boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerModelSource:1, InstallerModelTier:1, InstallerRepair:1, InstallerSummary:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.disk.select"]
 status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
-boards = "InstallerDisk:1"
+boards = "InstallerDisk:1, InstallerRepair:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.disk.mode"]
 status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
-boards = "InstallerDisk:3"
+boards = "InstallerDisk:3, InstallerRepair:3"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.disk.share"]
 status = "different"
@@ -517,77 +517,77 @@ note = "click proven; geometry/colour differences listed in design/conformance/k
 status = "ok"
 impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
 test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
-boards = "Lock:1"
+boards = "CompactLock:1, Lock:1"
 note = ""
 
 [action."lock.media"]
 status = "ok"
 impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
 test = "platform/ultar-desktop/tests/clicks_lock.rs"
-boards = "Lock:3"
+boards = "CompactLock:3, Lock:3"
 note = "the playing medium (media.state) with previous / play-pause / next (media.*); absent while nothing plays"
 
 [action."lock.sos"]
 status = "different"
 impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "Lock:1"
+boards = "CompactLock:1, Lock:1"
 note = "drawn, disabled with the reason: no emergency / power / accessibility service yet"
 
 [action."lock.power"]
 status = "ok"
 impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
 test = "platform/ultar-desktop/tests/clicks_lock.rs"
-boards = "Lock:1"
+boards = "CompactLock:1, Lock:1"
 note = "power off when power.actions offers it without an administrator (power.off)"
 
 [action."login.user"]
 status = "ok"
 impl = "platform/ultar-desktop/src/lock/view.rs + src/lock/mod.rs"
 test = "platform/ultar-desktop/tests/clicks_lock.rs"
-boards = "Login:2"
+boards = "Login:2, LoginOpening:3"
 note = "every account; a click chooses who signs in; after the password check the session service learns it (session.signed_in)"
 
 [action."login.password"]
 status = "ok"
 impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
 test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
-boards = "Login:1"
+boards = "CompactSignIn:1, LockedOthers:1, Login:1, LoginByName:1, LoginOpening:1"
 note = ""
 
 [action."login.show"]
 status = "ok"
 impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
 test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
-boards = "Login:1"
+boards = "CompactSignIn:1, LockedOthers:1, Login:1, LoginByName:1, LoginOpening:1"
 note = ""
 
 [action."login.submit"]
 status = "ok"
 impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
 test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
-boards = "Login:1"
+boards = "CompactSignIn:1, LockedOthers:1, Login:1, LoginByName:1, LoginOpening:1"
 note = ""
 
 [action."login.method"]
 status = "ok"
 impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
 test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
-boards = "Login:1"
+boards = "CompactSignIn:1, LockedOthers:1, Login:1, LoginByName:1"
 note = ""
 
 [action."login.access"]
 status = "ok"
 impl = "platform/ultar-desktop/src/lock/access.rs + src/app/lock.rs + system/core/ultar-settingsd/src/server/accessibility.rs"
 test = "platform/ultar-desktop/tests/clicks_lock.rs + system/core/ultar-settingsd/tests/accessibility.rs"
-boards = "Login:1"
+boards = "LockedOthers:1, Login:1, LoginByName:1, LoginOpening:1"
 note = "the accessibility menu (large text, high contrast, screen reader, on-screen keyboard): each switch at once through settings.set_accessibility, the lock screen's narrow right (only accessibility.* with the schema's types; other keys refused); disabled with the reason without the settings service"
 
 [action."qs.power"]
 status = "ok"
 impl = "platform/ultar-desktop/src/shell/menus.rs"
 test = "platform/ultar-desktop/tests/services.rs"
-boards = "Login:1, QuickSettings:1"
+boards = "CompactQuick:1, LockedOthers:1, Login:1, LoginByName:1, LoginOpening:1, QuickSettings:1"
 note = "power menu: suspend/restart/power off from power.actions (power.suspend/restart/off), sign out (session.sign_out), switch user (lock screen with the accounts)"
 
 [action."menu.open"]
@@ -601,7 +601,7 @@ note = "opens below, aligned, Esc/second click close, focus returns; menu 224 x 
 status = "ok"
 impl = "platform/ultar-ui/src/widgets/menu.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
-boards = "MeshClipboard:4, Menus:10"
+boards = "AppGrid:2, BrowserCompactMenu:5, BrowserMenu:11, CompactExplorer:6, CompactFiles:7, ExplorerSendTo:13, FilesTextMenu:3, Menus:10, MeshClipboard:4, ShareWith:14, WindowMenu:2"
 note = "runs+closes, disabled inert, submenu on Enter; widths 224/160, submenu 4 beside the parent; MeshClipboard: the menu of every text field (platform/ultar-ui/src/ui/edit_menu.rs, tests/edit_menu.rs; the window passes the origin, platform/ultar-surface/src/ui_app_input.rs) and the editor's text menu (apps/ultar-editor/src/app/menu.rs, tests/paste_from.rs) with \"Paste from <device>\""
 
 [action."select.option"]
@@ -678,7 +678,7 @@ note = "phone app on ultar-ui; click test + board size/colour comparison"
 status = "ok"
 impl = "apps/ultar-phone/src/app_click.rs + src/view/"
 test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
-boards = "PhoneDial:1"
+boards = "PhoneContacts:1, PhoneDial:1"
 note = "phone app on ultar-ui; click test + board size/colour comparison"
 
 [action."phone.call"]
@@ -804,14 +804,14 @@ note = ""
 status = "ok"
 impl = "platform/ultar-desktop/src/model/quick.rs + src/shell/sheets.rs"
 test = "platform/ultar-desktop/tests/services.rs"
-boards = "QuickSettings:1"
+boards = "CompactQuick:1, QuickSettings:1"
 note = "Wi-Fi radio through net.set_wifi, state from net.state; hidden without a radio, disabled by the radio switch or airplane mode"
 
 [action."qs.wifi.list"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/wifi.rs + src/shell/network.rs + src/model/wifi.rs"
 test = "platform/ultar-desktop/tests/wifi.rs"
-boards = "QuickSettings:1"
+boards = "CompactQuick:1, QuickSettings:1"
 note = "the networks page (net.networks/known): connected, saved, strongest first, security and signal; a click joins (open/saved), asks the password in the join dialog (toolkit password field, shown while held; save switch; outcome under the field) or leaves (net.disconnect); the bin forgets (net.forget); Wi-Fi settings; on the phone in the sheet. Disabled with the reason without a Wi-Fi device the service drives"
 
 [action."qs.wired"]
@@ -825,21 +825,21 @@ note = "opens Settings > Network (settings://network); the state line says so un
 status = "ok"
 impl = "platform/ultar-desktop/src/model/quick.rs + src/shell/sheets.rs"
 test = "platform/ultar-desktop/tests/services.rs"
-boards = "QuickSettings:1"
+boards = "CompactQuick:1, QuickSettings:1"
 note = "Bluetooth radio through bluetooth.set, state from bluetooth.state"
 
 [action."qs.bluetooth.list"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/bluetooth.rs + src/shell/sheets.rs"
 test = "platform/ultar-desktop/tests/services.rs"
-boards = "QuickSettings:1"
+boards = "CompactQuick:1, QuickSettings:1"
 note = "the devices page (bluetooth v2): search switch (bluetooth.scan), paired first, a click pairs (bluetooth.pair; the system dialog asks, sysdialog.bt_pair), connects or disconnects, the bin forgets"
 
 [action."qs.toggle"]
 status = "ok"
 impl = "platform/ultar-desktop/src/model/quick.rs + src/shell/sheets.rs"
 test = "platform/ultar-desktop/tests/services.rs + platform/ultar-desktop/tests/clicks.rs"
-boards = "QuickSettings:4"
+boards = "CompactQuick:3, QuickSettings:4"
 note = "night light, dark, do not disturb through settings; airplane mode through net.set_airplane"
 
 [action."qs.vpn"]
@@ -888,28 +888,28 @@ note = "the list of paired devices on the Mesh tile; a connected one gets what i
 status = "ok"
 impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
 test = "platform/ultar-desktop/tests/services.rs"
-boards = "QuickSettings:1"
+boards = "CompactQuick:1, QuickSettings:1"
 note = "audio.set_volume, value from audio.state; disabled with the reason without a device or a volume control"
 
 [action."qs.output"]
 status = "ok"
 impl = "platform/ultar-desktop/src/shell/menus.rs"
 test = "platform/ultar-desktop/tests/services.rs"
-boards = "QuickSettings:1"
+boards = "CompactQuick:1, QuickSettings:1"
 note = "the outputs of audio.outputs as a menu, audio.set_output"
 
 [action."qs.brightness"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "QuickSettings:1"
+boards = "CompactQuick:1, QuickSettings:1"
 note = ""
 
 [action."qs.battery"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "QuickSettings:1"
+boards = "CompactQuick:1, QuickSettings:1"
 note = ""
 
 [action."qs.assistant"]
@@ -930,7 +930,7 @@ note = "capture.screenshot; the saved file is announced as the shell's banner"
 status = "ok"
 impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
 test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "QuickSettings:1"
+boards = "CompactQuick:1, QuickSettings:1"
 note = ""
 
 [action."qs.lock"]
@@ -989,13 +989,13 @@ note = "click proven; geometry/colour differences listed in design/conformance/k
 status = "different"
 impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
-boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+boards = "CompactDisplay:1, SettingsDisplay:1, SettingsDisplayLight:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."display.nightlight.more"]
 status = "different"
 impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
-boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+boards = "CompactDisplay:1, SettingsDisplay:1, SettingsDisplayLight:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."display.remember"]
 status = "different"
@@ -1025,25 +1025,25 @@ note = "click proven; geometry/colour differences listed in design/conformance/k
 status = "different"
 impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
-boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+boards = "CompactDisplay:1, SettingsDisplay:1, SettingsDisplayLight:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."display.refresh"]
 status = "different"
 impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
-boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+boards = "CompactDisplay:1, SettingsDisplay:1, SettingsDisplayLight:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."display.orientation"]
 status = "different"
 impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
-boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+boards = "CompactDisplay:1, SettingsDisplay:1, SettingsDisplayLight:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."display.hdr"]
 status = "different"
 impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
-boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+boards = "CompactDisplay:1, SettingsDisplay:1, SettingsDisplayLight:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."display.profile"]
 status = "different"
@@ -1055,7 +1055,7 @@ note = "click proven; geometry/colour differences listed in design/conformance/k
 status = "different"
 impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
-boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+boards = "CompactDisplay:1, SettingsDisplay:1, SettingsDisplayLight:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."drivers.alt"]
 status = "different"
@@ -1104,28 +1104,28 @@ note = "toolkit bricks: all 12 bricks x 7 states x 2 themes match states.tsv (si
 status = "ok"
 impl = "apps/ultar-store/src/view/chrome.rs (nav + tabs) + update.rs (Area)"
 test = "apps/ultar-store/tests/clicks.rs"
-boards = "Store:6"
+boards = "CompactStore:3, Store:6, StoreVersions:6"
 note = "wide nav 6 items / compact tabs + more-menu; clears search, reloads lists"
 
 [action."store.search"]
 status = "ok"
 impl = "apps/ultar-store/src/view/chrome.rs (SearchField) + update.rs (Search) + search.rs"
 test = "apps/ultar-store/tests/clicks.rs"
-boards = "Store:1, SurfaceStates:5"
+boards = "CompactStore:1, Store:1, SurfaceStates:5"
 note = "live on typing; name/description/file-type, Arabic tolerant (normalize_for_search)"
 
 [action."store.open"]
 status = "ok"
 impl = "apps/ultar-store/src/view/rows.rs (card header / row) + update.rs (Open)"
 test = "apps/ultar-store/tests/clicks.rs"
-boards = "Store:12"
+boards = "CompactStore:6, Store:12"
 note = "cards never install directly; opens the app page (CLICKS store.open NEW)"
 
 [action."store.launch"]
 status = "ok"
 impl = "apps/ultar-store/src/view/rows.rs + update.rs (Launch) -> backend.rs launcher.start"
 test = "apps/ultar-store/tests/clicks.rs + tests/flow.rs"
-boards = "Store:5, SurfaceStates:6"
+boards = "Store:5, StoreVersions:1, SurfaceStates:6"
 note = "through the launcher service; no bus = honest error, never a fake success"
 
 [action."store.search.clear"]
@@ -1230,35 +1230,35 @@ note = "withheld: the kernel reports no light sensor; a row nothing follows is n
 status = "different"
 impl = "platform/ultar-mobile/src/view/home.rs + src/app_home.rs + src/model/home.rs + platform/ultar-compositor/src/state/phone.rs"
 test = "platform/ultar-mobile/tests/{clicks,arrange}.rs + platform/ultar-compositor/tests/phone_mode.rs"
-boards = "CompactHome:7, CompactHomeLow:16"
+boards = "CompactHelperFigure:7, CompactHelperSuggestion:7, CompactHome:7, CompactHomeLow:16, CompactSignOut:7, PhoneWaiting:7"
 note = "tap starts the app full screen (compositor phone mode); long press: menu Open, favourites, move earlier/later, new folder, into/out of a folder (kept per person); moving by dragging, Details in the Store and Remove app are not in the phone shell (Store/Settings)"
 
 [action."mobile.apps"]
 status = "different"
 impl = "platform/ultar-mobile/src/view/home.rs + src/view/all.rs + src/app_home.rs"
 test = "platform/ultar-mobile/tests/arrange.rs"
-boards = "CompactHome:1, CompactHomeLow:1"
+boards = "CompactHelperFigure:1, CompactHelperSuggestion:1, CompactHome:1, CompactHomeLow:1, CompactSignOut:1, PhoneWaiting:1"
 note = "the button beside the page dots opens All apps (every app by name, also favourites and folders); a swipe up on home still opens the search"
 
 [action."mobile.home"]
 status = "different"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/app.rs + platform/ultar-compositor/src/state/phone.rs"
 test = "platform/ultar-mobile/tests/clicks.rs + platform/ultar-compositor/tests/phone_mode.rs"
-boards = "CompactApps:1, CompactBackup:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+boards = "BrowserCompact:1, BrowserCompactMenu:1, BrowserCompactTyping:1, BrowserTabs:1, CompactAppTest:1, CompactApps:1, CompactBackup:1, CompactCameraCodeWeb:1, CompactCameraDocument:1, CompactCameraMic:1, CompactCameraPhoto:1, CompactCameraText:1, CompactContacts:1, CompactDisplay:1, CompactDrivePassword:1, CompactDriveUnlock:1, CompactExplorer:1, CompactFiles:1, CompactHelper:2, CompactHelperConsent:1, CompactHelperEmpty:2, CompactHelperFigure:1, CompactHelperMemory:1, CompactHelperMemoryRings:1, CompactHelperModel:1, CompactHelperSuggestion:1, CompactHome:1, CompactHomeLow:1, CompactLeaving:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshIncomingDraft:1, CompactMeshPairQR:1, CompactMeshSend:1, CompactPicker:1, CompactQuick:1, CompactSettings:1, CompactSharedFolders:1, CompactSignOut:1, CompactStore:1, CompactStoreApp:1, CompactUpdateNotice:1, CompactViewWatched:1, CompactWasItYou:1"
 note = "ultar-mobile: navigation bar with home, back and recent apps on every screen instead of the gesture bar; the compositor edge gestures of phone mode stay"
 
 [action."mobile.search"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/search.rs + src/app.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
-boards = "CompactHome:1, CompactHomeLow:1"
+boards = "CompactHelperFigure:1, CompactHelperSuggestion:1, CompactHome:1, CompactHomeLow:1, CompactSignOut:1, PhoneWaiting:1"
 note = "finds apps as one types; the on-screen keyboard is the input method's"
 
 [action."mobile.status"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/view/quick.rs + src/app.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
-boards = "CompactApps:1, CompactBackup:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+boards = "BrowserCompact:1, BrowserCompactMenu:1, BrowserCompactTyping:1, BrowserTabs:1, CompactAppTest:1, CompactApps:1, CompactBackup:1, CompactCameraCodeWeb:1, CompactCameraDocument:1, CompactCameraMic:1, CompactCameraPhoto:1, CompactCameraText:1, CompactContacts:1, CompactDisplay:1, CompactDrivePassword:1, CompactDriveUnlock:1, CompactExplorer:1, CompactFiles:1, CompactHelper:1, CompactHelperConsent:1, CompactHelperEmpty:1, CompactHelperFigure:1, CompactHelperMemory:1, CompactHelperMemoryRings:1, CompactHelperModel:1, CompactHelperSuggestion:1, CompactHome:1, CompactHomeLow:1, CompactLeaving:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshIncomingDraft:1, CompactMeshPairQR:1, CompactMeshSend:1, CompactPicker:1, CompactQuick:1, CompactSettings:1, CompactSharedFolders:1, CompactSignOut:1, CompactStore:1, CompactStoreApp:1, CompactUpdateNotice:1, CompactViewWatched:1, CompactWasItYou:1, PhoneWaiting:1"
 note = "tap or swipe down from the top opens the quick settings; tap again or swipe up closes"
 
 [action."qs.mobile"]
@@ -1286,7 +1286,7 @@ note = "compact class back to the list of areas"
 status = "ok"
 impl = "apps/ultar-store/src/view/app_page.rs + update.rs (Back)"
 test = "apps/ultar-store/tests/clicks.rs"
-boards = "CompactStoreApp:1"
+boards = "CompactStoreApp:1, StoreVersions:1"
 note = "returns to the list the page was opened from, same query/scroll model"
 
 [action."store.install"]
@@ -1349,14 +1349,14 @@ note = "phone sheet: buttons 44 px high (board 32 px), see docs/archiv/ui/mesh.m
 status = "ok"
 impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "CompactMeshSend:1, MeshDevice:1"
+boards = "CompactMeshPairQR:1, CompactMeshSend:1, MeshDevice:1"
 note = ""
 
 [action."mesh.copy"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/mesh.rs + src/view/mesh_cards.rs (refused) + src/update/mesh.rs"
 test = "apps/ultar-settings/tests/mesh.rs + tests/mesh_reason.rs"
-boards = "MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1"
+boards = "MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
 note = "SettingsMeshReason: a device the mesh refused (mesh.relay v2) shows its reason (expired with the days, withdrawn, another device key, signature) and \"Pair again\" while in reach, not among the devices in reach; a paired device over the relay is marked \"Via relay\""
 
 [action."mesh.decline"]
@@ -1370,21 +1370,21 @@ note = "phone sheet: buttons 44 px high (board 32 px), see docs/archiv/ui/mesh.m
 status = "ok"
 impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "MeshPairJoin:3, MeshPairShow:3, SettingsMesh:3, SettingsMeshLight:3"
+boards = "MeshPairJoin:3, MeshPairQR:3, MeshPairShow:3, SettingsMesh:3, SettingsMeshLight:3, SettingsMeshReason:2"
 note = ""
 
 [action."mesh.inbox"]
 status = "different"
 impl = "apps/ultar-settings/src/view/mesh_cards.rs + src/update/mesh.rs (mesh.inbox, mesh.set_inbox)"
 test = "apps/ultar-settings/tests/mesh_inbox.rs"
-boards = "MeshPairJoin:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
+boards = "MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
 note = "click proven; the row is the last of the card of this device (as its id row, UI plan 3.4), without the folder icon, and names the chosen folder beside Change"
 
 [action."mesh.near.pair"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "MeshPairJoin:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
+boards = "MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1"
 note = ""
 
 [action."mesh.offer.cancel"]
@@ -1398,14 +1398,14 @@ note = "mesh.offer_cancel; toast on the desktop, notice on the phone"
 status = "ok"
 impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "MeshPairJoin:1, MeshPairShow:1, MeshStates:1, SettingsMesh:1, SettingsMeshLight:1"
+boards = "MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshStates:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1"
 note = ""
 
 [action."mesh.pair.cancel"]
 status = "different"
 impl = "apps/ultar-settings/src/view/dialog.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "MeshPairJoin:1, MeshPairShow:1"
+boards = "CompactMeshPairQR:1, MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1"
 note = "the dialog's one button (generic dialog action)"
 
 [action."mesh.pair.code"]
@@ -1440,7 +1440,7 @@ note = "expired or failed offers are sent again to the same device"
 status = "ok"
 impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "MeshDevice:7"
+boards = "MeshDevice:8"
 note = "eight switches: the eighth lends the language model"
 
 [action."mesh.send"]
@@ -1468,14 +1468,14 @@ note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/arc
 status = "ok"
 impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "MeshPairJoin:1, MeshPairShow:1, MeshStates:1, SettingsMesh:1, SettingsMeshLight:1"
+boards = "MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, MeshStates:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1, SettingsMeshRefused:1"
 note = ""
 
 [action."mesh.unpair"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "MeshDevice:1"
+boards = "MeshDevice:1, SettingsMeshRefused:2"
 note = ""
 
 [action."assistant.cloud.provider"]
@@ -1496,35 +1496,35 @@ note = ""
 status = "ok"
 impl = "apps/ultar-settings/src/view/cloud.rs + src/update/cloud.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+boards = "AssistantCloud:1"
 note = ""
 
 [action."assistant.cloud.clear"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/cloud.rs + src/update/cloud.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+boards = "AssistantCloud:1"
 note = ""
 
 [action."assistant.cloud.key.field"]
 status = "different"
 impl = "apps/ultar-settings/src/view/dialog.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+boards = "AssistantCloudKey:1"
 note = "generic dialog field"
 
 [action."assistant.cloud.key.save"]
 status = "different"
 impl = "apps/ultar-settings/src/view/dialog.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+boards = "AssistantCloudKey:1"
 note = "generic dialog action"
 
 [action."assistant.cloud.key.cancel"]
 status = "different"
 impl = "apps/ultar-settings/src/view/dialog.rs"
 test = "apps/ultar-settings/tests/mesh.rs"
-boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+boards = "AssistantCloudKey:1"
 note = "generic dialog action"
 
 [action."assistant.act"]
@@ -1615,28 +1615,28 @@ note = ""
 status = "different"
 impl = "platform/ultar-desktop/src/view/helper.rs + src/shell/helper.rs"
 test = "platform/ultar-desktop/tests/helper.rs"
-boards = "HelperConfirm:1, HelperSheet:1"
+boards = "CompactHelper:1, CompactHelperEmpty:1, HelperConfirm:1, HelperGlow:1, HelperSheet:1"
 note = "the search field brick (with its icon); requests are plain lines, not bubbles"
 
 [action."helper.ask.send"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/helper.rs + src/shell/helper.rs"
 test = "platform/ultar-desktop/tests/helper.rs"
-boards = "HelperConfirm:1, HelperSheet:1"
+boards = "CompactHelper:1, CompactHelperEmpty:1, HelperSheet:1"
 note = ""
 
 [action."helper.stop"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/helper.rs + src/shell/helper.rs"
 test = "platform/ultar-desktop/tests/helper.rs"
-boards = "HelperConfirm:1, HelperSheet:1"
+boards = "HelperConfirm:1, HelperGlow:1"
 note = ""
 
 [action."helper.settings"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/helper.rs + src/shell/helper.rs"
 test = "platform/ultar-desktop/tests/helper.rs"
-boards = "HelperConfirm:1, HelperModelSheet:1, HelperSheet:1"
+boards = "HelperConfirm:1, HelperGlow:1, HelperModelSheet:1, HelperSheet:1"
 note = ""
 
 # 4.1c – the camera's microphone (boards CameraMic, CompactCameraMic; approved 21.12.2026)
@@ -1644,7 +1644,7 @@ note = ""
 status = "different"
 impl = "apps/ultar-camera/src/app_bar.rs (Tabs camera.mode; beside the picture a Select)"
 test = "apps/ultar-camera/tests/{window,video_sound,lens}.rs"
-boards = "CameraMic:3, CompactCameraMic:3"
+boards = "CameraCodeBar:4, CameraCodeNet:4, CameraCodeWeb:4, CameraDocument:4, CameraMic:3, CameraPhoto:4, CameraTimer:4, CompactCameraCodeWeb:4, CompactCameraDocument:4, CompactCameraMic:3, CompactCameraPhoto:4"
 note = "click proven; the app has a fourth choice (codes), and its pills have the corners of the toolkit"
 [action."camera.record"]
 status = "ok"
@@ -1656,13 +1656,13 @@ note = "click proven (question, then recording; after no the line says \"video w
 status = "ok"
 impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (two_choices)"
 test = "platform/ultar-desktop/tests/mic_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
-boards = "CameraMic:1, CompactCameraMic:1"
+boards = "BrowserLocalAsk:1, CameraMic:1, CompactCameraMic:1"
 note = "answers AllowAlways (kept by ultar-audiod, taken back in Settings › Apps)"
 [action."perm.deny"]
 status = "different"
 impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (two_choices)"
 test = "platform/ultar-desktop/tests/mic_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
-boards = "CameraMic:1, CompactCameraMic:1"
+boards = "BrowserLocalAsk:1, CameraMic:1, CompactCameraMic:1"
 note = "the board shows \"Don't allow\" with the accessible name \"Don't allow: video without sound\"; the button shows the whole name"
 [action."assistant.flow.new"]
 status = "different"
@@ -1710,13 +1710,13 @@ note = "click proven (OFFEN-PLAN 5.10); the board's geometry is not compared yet
 status = "ok"
 impl = "apps/ultar-settings/src/view/{memory,flows}.rs + update/{memory,flows}.rs"
 test = "apps/ultar-settings/tests/{memory,flows}.rs"
-boards = "CompactHelperMemory:1, HelperFlows:1, HelperMemory:1"
+boards = "CompactHelperMemory:1, CompactHelperMemoryRings:1, HelperFlows:1, HelperMemory:1, HelperMemoryRings:1"
 note = "click proven (button and Alt+arrow); geometry not yet in the board manifests (tools/design-conformance/make_board_manifest.py)"
 [action."assistant.memory.edit"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/memory.rs + update/memory.rs"
 test = "apps/ultar-settings/tests/memory.rs"
-boards = "CompactHelperMemory:3, HelperMemory:4"
+boards = "CompactHelperMemory:3, CompactHelperMemoryRings:1, HelperMemory:4, HelperMemoryRings:5"
 note = "click proven; the accessible name is the word alone (the board adds the entry's words)"
 [action."assistant.memory.field"]
 status = "ok"
@@ -1740,13 +1740,13 @@ note = "click proven"
 status = "ok"
 impl = "apps/ultar-settings/src/view/memory.rs + update/memory.rs"
 test = "apps/ultar-settings/tests/memory.rs"
-boards = "CompactHelperMemory:3, HelperMemory:4"
+boards = "CompactHelperMemory:3, CompactHelperMemoryRings:1, HelperMemory:4, HelperMemoryRings:5"
 note = "click proven; asks in the system dialog (sysdialog.memory_forget, platform/ultar-desktop/src/dialog/view.rs and ultar-mobile); only Settings may ask (bus policy and the dialog service)"
 [action."assistant.memory.clear"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/memory.rs + update/memory.rs"
 test = "apps/ultar-settings/tests/memory.rs"
-boards = "CompactHelperMemory:1, HelperMemory:1"
+boards = "CompactHelperMemory:1, HelperMemory:1, HelperMemoryRings:1"
 note = "click proven; asks in the system dialog (sysdialog.memory_forget without an entry)"
 [action."model.tier"]
 status = "ok"
@@ -1882,21 +1882,21 @@ note = "a new tab opens on the folder; the start page is in the sidebar"
 status = "ok"
 impl = "apps/ultar-files"
 test = "apps/ultar-files/tests/panes.rs"
-boards = "ExplorerDevice:1, ExplorerSendTo:2, ExplorerStart:1, ExplorerTwoSides:5"
+boards = "ExplorerDevice:1, ExplorerSendTo:2, ExplorerStart:1, ExplorerTwoSides:5, FilesPack:2, FilesText:2, FilesTextMenu:2, ShareWith:2"
 note = ""
 
 [action."files.view"]
 status = "ok"
 impl = "apps/ultar-files"
 test = "apps/ultar-files/tests/listview.rs"
-boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+boards = "ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesText:1, FilesTextMenu:1, ShareWith:1, SharedFolders:1"
 note = ""
 
 [action."files.split"]
 status = "ok"
 impl = "apps/ultar-files"
 test = "apps/ultar-files/tests/panes.rs"
-boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+boards = "ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesText:1, FilesTextMenu:1, ShareWith:1, SharedFolders:1"
 note = "icon `split` (two sides)"
 
 [action."files.side"]
@@ -1910,7 +1910,7 @@ note = "\"Activate\" in the head of the other side"
 status = "different"
 impl = "apps/ultar-files"
 test = "apps/ultar-files/tests/explorer.rs"
-boards = "ExplorerDevice:1, ExplorerStart:1"
+boards = "ExplorerDevice:1, ExplorerStart:1, FilesPack:1, FilesText:1, FilesTextMenu:1, ShareWith:1, SharedFolders:1"
 note = "in the sidebar below the places and drives (the boards Main/DesktopTop keep their rows); on a phone a button in the toolbar"
 
 [action."files.pin"]
@@ -1931,7 +1931,7 @@ note = "files opened from Files; right click offers \"Show in folder\""
 status = "different"
 impl = "apps/ultar-files"
 test = "apps/ultar-files/tests/explorer.rs"
-boards = "ExplorerDevice:1, ExplorerStart:1"
+boards = "ExplorerDevice:1, ExplorerLocked:1, ExplorerStart:1, FilesPack:1, FilesText:1, FilesTextMenu:1, ShareWith:1, SharedFolders:1"
 note = "in the sidebar below \"Start\""
 
 [action."files.volume"]
@@ -1945,14 +1945,14 @@ note = "tiles: the device's own storage (home area) and every drive, with usage 
 status = "ok"
 impl = "apps/ultar-files"
 test = "apps/ultar-files/tests/explorer.rs"
-boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesText:1, FilesTextMenu:1, ShareWith:1"
 note = "\"Everywhere\" looks by name through every place and drive (breadth first, at most 200 hits)"
 
 [action."files.preview"]
 status = "ok"
 impl = "apps/ultar-files"
 test = "apps/ultar-files/tests/explorer.rs"
-boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+boards = "ExplorerDevice:1, ExplorerLocked:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1, FilesPack:1, FilesText:1, FilesTextMenu:1, ShareWith:1, SharedFolders:1"
 note = "in a window from 1100 wide"
 
 [action."files.preview.open"]
@@ -1973,7 +1973,7 @@ note = "several items by Ctrl/Shift click; no check boxes in the rows"
 status = "different"
 impl = "apps/ultar-files/src/outer.rs + view/outer.rs + app/outer.rs; system/core/ultar-launcher/src/places"
 test = "apps/ultar-files/tests/outer.rs"
-boards = "ExplorerDevice:8, ExplorerStart:4"
+boards = "ExplorerDevice:8, ExplorerStart:4, ShareWith:4, SharedFolders:4"
 note = "one row per separated area in the sidebar (below the pages, without the section label) and a tile per area on This device; listed and read through the launcher's file broker (launcher.place_list/place_open, B34), read-only, only the files of the app (no hidden name); copied out by Copy/Paste or Open (copy into the downloads)"
 
 [action."files.area.all"]
@@ -1987,133 +1987,133 @@ note = "switch on This device; on asks the launcher (launcher.place_unlock), whi
 status = "different"
 impl = "apps/ultar-files/src/outer.rs + view/outer.rs; system/core/ultar-launcher/src/places/shares.rs"
 test = "apps/ultar-files/tests/outer.rs"
-boards = "ExplorerDevice:1, ExplorerStart:1"
+boards = "ExplorerDevice:1, ExplorerStart:1, ShareWith:1, SharedFolders:1"
 note = "the page lists the person's shares (launcher.share_list) with Stop sharing; made with Share with ▸ in the item menu (an app gets a read-only copy in Freigegeben/, a paired device reads it through the mesh); a folder for an app from another system needs an administrator"
 
 [action."files.peer"]
 status = "different"
 impl = "apps/ultar-files/src/outer.rs + view/outer.rs; system/services/ultar-mesh/src/browse.rs"
 test = "apps/ultar-files/tests/outer.rs"
-boards = "ExplorerDevice:1, ExplorerStart:1"
+boards = "ExplorerDevice:1, ExplorerStart:1, ShareWith:1, SharedFolders:1"
 note = "one row per paired device that keeps files, greyed out when not connected; lists what the device shares with this one (mesh.peer_list -> launcher.peer_list there), a file is fetched into the folder for received files and opened (mesh.peer_fetch)"
 
 [action."media.play"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/window.rs"
-boards = "MediaMusic:1, MediaVideo:1"
+boards = "MediaListPhone:1, MediaMusic:1, MediaPictures:1, MediaPicturesPhone:1, MediaVideo:1"
 note = ""
 
 [action."media.prev"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/window.rs"
-boards = "MediaMusic:1, MediaVideo:1"
+boards = "MediaListPhone:1, MediaMusic:1, MediaPictures:1, MediaPicturesPhone:1, MediaVideo:1"
 note = "follows the play list"
 
 [action."media.next"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/window.rs"
-boards = "MediaMusic:1, MediaVideo:1"
+boards = "MediaListPhone:1, MediaMusic:1, MediaPictures:1, MediaPicturesPhone:1, MediaVideo:1"
 note = "follows the play list (random order, repeat)"
 
 [action."media.seek"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/window.rs"
-boards = "MediaMusic:1, MediaVideo:1"
+boards = "MediaListPhone:1, MediaMusic:1, MediaPictures:1, MediaPicturesPhone:1, MediaVideo:1"
 note = ""
 
 [action."media.volume"]
 status = "ok"
 impl = "apps/ultar-media + platform/ultar-playback/src/gain.rs"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaMusic:1, MediaVideo:1"
+boards = "MediaListPhone:1, MediaMusic:1, MediaPictures:1, MediaPicturesPhone:1, MediaVideo:1"
 note = "gain of the app's stream (ultar-playback gain.rs, test the_volume_of_a_stream_scales_its_sound)"
 
 [action."media.mute"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaMusic:1, MediaVideo:1"
+boards = "MediaListPhone:1, MediaMusic:1, MediaPictures:1, MediaPicturesPhone:1, MediaVideo:1"
 note = "also key M"
 
 [action."media.subtitles"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaVideo:1"
+boards = "MediaListPhone:1, MediaPictures:1, MediaPicturesPhone:1, MediaVideo:1"
 note = ""
 
 [action."media.subtitle.track"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaVideo:5"
+boards = "MediaPictures:5, MediaVideo:5"
 note = "off, files beside (.srt/.vtt/.ass/.ssa), tracks inside an MP4, \"Add a subtitle file…\" through the system picker (launcher.pick)"
 
 [action."media.fullscreen"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaVideo:1"
+boards = "MediaListPhone:1, MediaPictures:1, MediaPicturesPhone:1, MediaVideo:1"
 note = "the binary asks the compositor (SetState Fullscreen); F and Esc"
 
 [action."media.list"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaVideo:1"
+boards = "MediaListPhone:1, MediaPictures:1, MediaPicturesPhone:1, MediaVideo:1"
 note = "the list below the player"
 
 [action."media.shuffle"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaMusic:1"
+boards = "MediaListPhone:1, MediaMusic:1, MediaPictures:1, MediaPicturesPhone:1"
 note = "each file once per round"
 
 [action."media.repeat"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaMusic:1"
+boards = "MediaListPhone:1, MediaMusic:1, MediaPictures:1, MediaPicturesPhone:1"
 note = "off, the list, this file"
 
 [action."media.list.choose"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaMusic:1"
+boards = "MediaListPhone:1, MediaMusic:1"
 note = "\"This folder\" or a saved .m3u8 of the folder"
 
 [action."media.list.save"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaMusic:1"
+boards = "MediaListPhone:1, MediaMusic:1"
 note = "asks the name of the list (\"List N\" proposed), saved as NAME.m3u8 beside the music under a free name"
 
 [action."media.list.item"]
 status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
-boards = "MediaMusic:5"
+boards = "MediaListPhone:6, MediaMusic:5"
 note = "plays the entry; dragging an entry onto another one moves it there"
 
 [action."disks.format.name"]
 status = "different"
 impl = "apps/ultar-disks"
 test = "apps/ultar-disks/tests/window.rs"
-boards = "DisksFormat:1"
+boards = "DisksFormat:1, DisksFormatSecret:1"
 note = "exFAT keeps 11 characters (its specification), not 15 as the board's hint said"
 
 [action."disks.format.fs"]
 status = "ok"
 impl = "apps/ultar-disks + system/services/ultar-volumed/src/{exfat,ext4}.rs"
 test = "apps/ultar-disks/tests/window.rs"
-boards = "DisksFormat:3"
+boards = "DisksCreate:2, DisksFormat:3, DisksFormatSecret:2"
 note = "exFAT and ext4 written by volumed; checked by fsck.exfat, e2fsck and a Linux mount (ultar-volumed/tests/format_fs.rs)"
 
 [action."disks.format.erase"]
@@ -2127,21 +2127,21 @@ note = ""
 status = "ok"
 impl = "apps/ultar-disks + system/services/ultar-volumed/src/format_job.rs"
 test = "apps/ultar-disks/tests/window.rs"
-boards = "DisksFormat:1"
+boards = "DisksFormat:1, DisksFormatSecret:1"
 note = "the per cent in volumes.state (version 5)"
 
 [action."disks.format.cancel"]
 status = "ok"
 impl = "apps/ultar-disks"
 test = "apps/ultar-disks/tests/window.rs"
-boards = "DisksFormat:1, DisksFormatProgress:1"
+boards = "DisksFormat:1, DisksFormatProgress:1, DisksFormatSecret:1"
 note = "also \"In the background\" of the progress dialog"
 
 [action."browser.menu"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome"
 test = "apps/ultar-web/tests/{menu,design_conformance}.rs"
-boards = "BrowserMenu:1, DesktopBottom:1"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1, BrowserCompact:1, BrowserCompactMenu:1, BrowserLibrary:1, BrowserLocalAsk:1, BrowserLocalOffer:1, BrowserLocalOutside:1, BrowserLocalPage:1, BrowserMenu:1, BrowserNoFilter:1, BrowserNoFilterSetting:1, BrowserRefused:1, BrowserTabs:1, BrowserUnreachable:1, BrowserVaultNew:1, BrowserVaultSave:1, DesktopBottom:1"
 note = "board DesktopBottom updated with the button; the owner approved this change of DesktopBottom on 21.12.2026"
 
 [action."browser.zoom"]
@@ -2220,72 +2220,71 @@ test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
 boards = "PhoneContacts:1"
 note = "asks first; calls stay in the history"
 
-# personen-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/personen.py)
+# personen (boards approved 25.12.2026)
 [action."desk.leave.cancel"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/leave.rs, platform/ultar-desktop/src/shell/leave.rs"
 test = "platform/ultar-desktop/tests/leave.rs"
 boards = "LeaveSession:1"
-note = "Entwurf Welle 4; has the focus, Escape does the same"
+note = "board approved 25.12.2026; has the focus, Escape does the same"
 
 [action."desk.leave.confirm"]
 status = "ok"
 impl = "platform/ultar-desktop/src/shell/leave.rs, platform/ultar-desktop/src/model/leave.rs, system/core/ultar-launcher/src/people"
 test = "platform/ultar-desktop/tests/{leave,leave_windows,e2e_person}.rs, tools/personen-e2e/tests/personen_e2e.rs"
 boards = "LeaveSession:1"
-note = "Entwurf Welle 4; without open apps nobody is asked; the windows are asked to close first"
+note = "board approved 25.12.2026; without open apps nobody is asked; the windows are asked to close first"
 
 [action."login.name"]
 status = "ok"
 impl = "platform/ultar-desktop/src/lock/view.rs (heading), platform/ultar-desktop/src/app/lock_carry.rs, platform/ultar-lock-core/src/session.rs (asks_name, name_typed)"
 test = "platform/ultar-desktop/tests/e2e_session.rs, platform/ultar-lock-core/src/session.rs"
 boards = "LoginByName:1"
-note = "Entwurf Welle 4; only while the accounts are not listed (users.list_on_login)"
+note = "board approved 25.12.2026; only while the accounts are not listed (users.list_on_login)"
 
 [action."mobile.leaving.anyway"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/leaving.rs, platform/ultar-mobile/src/app_leave.rs"
 test = "platform/ultar-mobile/tests/{sign_out,people_e2e}.rs"
 boards = "CompactLeaving:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."mobile.leaving.stay"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/leaving.rs, platform/ultar-mobile/src/app_leave.rs"
 test = "platform/ultar-mobile/tests/{sign_out,people_e2e}.rs"
 boards = "CompactLeaving:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."mobile.power.cancel"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/app.rs"
 test = "platform/ultar-mobile/tests/sign_out.rs"
 boards = "CompactSignOut:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."mobile.power.signout"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/model/session.rs"
 test = "platform/ultar-mobile/tests/sign_out.rs"
 boards = "CompactSignOut:1"
-note = "Entwurf Welle 4; only where somebody else has an account"
+note = "board approved 25.12.2026; only where somebody else has an account"
 
 [action."mobile.signin.back"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/signin.rs, platform/ultar-lock-core/src/lib.rs (back)"
 test = "platform/ultar-mobile/tests/sign_out.rs"
 boards = "CompactSignIn:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."mobile.signin.user"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/signin.rs, platform/ultar-lock-core/src/session.rs (offers_people)"
 test = "platform/ultar-mobile/tests/sign_out.rs"
 boards = "CompactSignIn:2"
-note = "Entwurf Welle 4; a locked session offers nobody else"
-# personen-w4: Ende
+note = "board approved 25.12.2026; a locked session offers nobody else"
 
-# werkstatt-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/werkstatt.py)
+# werkstatt (boards approved 25.12.2026)
 [action."backup.again"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
@@ -2297,29 +2296,29 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:4, BackupRemove:4, CompactBackup:4"
-note = "Entwurf Welle 4"
+boards = "BackupHome:4, BackupRemove:4, BackupSetup:4, CompactBackup:4"
+note = "board approved 25.12.2026"
 
 [action."backup.back"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupSetup:1, BackupVersions:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."backup.check"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
-note = "Entwurf Welle 4; damage is told: apps/ultar-backup/tests/vault.rs"
+note = "board approved 25.12.2026; damage is told: apps/ultar-backup/tests/vault.rs"
 
 [action."backup.folder"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupVersions:2"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."backup.go"]
 status = "ok"
@@ -2333,42 +2332,42 @@ status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupRunning:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."backup.now"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
-note = "Entwurf Welle 4; by itself: apps/ultar-backup/src/service.rs"
+note = "board approved 25.12.2026; by itself: apps/ultar-backup/src/service.rs"
 
 [action."backup.other"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupStart:1, BackupHome:1, BackupRemove:1, CompactBackup:1"
-note = "Entwurf Welle 4"
+boards = "BackupHome:1, BackupRemove:1, BackupStart:1, CompactBackup:1"
+note = "board approved 25.12.2026"
 
 [action."backup.others.forget"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupRemove:1"
-note = "Entwurf Welle 4; only what was chosen goes: apps/ultar-backup/tests/vault.rs"
+note = "board approved 25.12.2026; only what was chosen goes: apps/ultar-backup/tests/vault.rs"
 
 [action."backup.others.keep"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupRemove:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."backup.others.remove"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupHome:2, BackupRemove:2, CompactBackup:2"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."backup.place"]
 status = "ok"
@@ -2382,49 +2381,49 @@ status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupRunning:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."backup.restore"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupVersions:1"
-note = "Entwurf Welle 4; own way back, apps/ultar-backup/src/back.rs"
+note = "board approved 25.12.2026; own way back, apps/ultar-backup/src/back.rs"
 
 [action."backup.settings"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
-note = "Entwurf Welle 4; launcher.start settings://backup with the token of the press"
+note = "board approved 25.12.2026; launcher.start settings://backup with the token of the press"
 
 [action."backup.setup"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupStart:1, BackupHome:1, BackupRemove:1, CompactBackup:1"
-note = "Entwurf Welle 4"
+boards = "BackupHome:1, BackupRemove:1, BackupStart:1, CompactBackup:1"
+note = "board approved 25.12.2026"
 
 [action."backup.stop"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupRunning:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."backup.version"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupVersions:2"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."backup.versions"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."backup.words"]
 status = "ok"
@@ -2438,523 +2437,522 @@ status = "ok"
 impl = "apps/ultar-appbuilder/src/{view,state}.rs"
 test = "apps/ultar-appbuilder/tests/flow.rs"
 boards = "BuilderNameTaken:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."appbuilder.check"]
 status = "ok"
 impl = "apps/ultar-appbuilder/src/{view,state}.rs"
 test = "apps/ultar-appbuilder/tests/flow.rs"
 boards = "BuilderNameTaken:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."appbuilder.install"]
 status = "ok"
 impl = "apps/ultar-appbuilder/src/{view,state}.rs"
 test = "apps/ultar-appbuilder/tests/flow.rs"
 boards = "BuilderNameTaken:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."appbuilder.project"]
 status = "ok"
 impl = "apps/ultar-appbuilder/src/{view,state}.rs"
 test = "apps/ultar-appbuilder/tests/flow.rs"
 boards = "BuilderNameTaken:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."appbuilder.rename"]
 status = "ok"
 impl = "apps/ultar-appbuilder/src/{view,state,kit,package}.rs"
 test = "apps/ultar-appbuilder/tests/flow.rs, tools/werkstatt-e2e/tests/names.rs"
 boards = "BuilderNameTaken:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."kit.code"]
 status = "ok"
 impl = "apps/ultar-appkit/src/{run,window}.rs"
 test = "apps/ultar-appkit/tests/window.rs"
 boards = "KitImport:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."kit.field"]
 status = "ok"
 impl = "apps/ultar-appkit/src/{run,window}.rs"
 test = "apps/ultar-appkit/tests/window.rs"
 boards = "KitImport:3"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."kit.find"]
 status = "ok"
 impl = "apps/ultar-appkit/src/{run,window}.rs"
 test = "apps/ultar-appkit/tests/window.rs"
 boards = "KitImport:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."kit.import"]
 status = "ok"
 impl = "apps/ultar-appkit/src/{run_intake,incoming,window_intake,outside}.rs"
 test = "apps/ultar-appkit/tests/{incoming,window}.rs, tools/werkstatt-e2e/tests/made_app.rs"
 boards = "KitImport:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."kit.import.leave"]
 status = "ok"
 impl = "apps/ultar-appkit/src/{run_intake,incoming,window_intake,outside}.rs"
 test = "apps/ultar-appkit/tests/{incoming,window}.rs, tools/werkstatt-e2e/tests/made_app.rs"
 boards = "KitImport:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."kit.import.take"]
 status = "ok"
 impl = "apps/ultar-appkit/src/{run_intake,incoming,window_intake,outside}.rs"
 test = "apps/ultar-appkit/tests/{incoming,window}.rs, tools/werkstatt-e2e/tests/made_app.rs"
 boards = "KitImport:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."kit.save"]
 status = "ok"
 impl = "apps/ultar-appkit/src/{run,window}.rs"
 test = "apps/ultar-appkit/tests/window.rs"
 boards = "KitImport:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."kit.scan"]
 status = "ok"
 impl = "apps/ultar-appkit/src/{run_intake,scan,window_intake,outside}.rs, system/services/ultar-camerad/src/who.rs"
 test = "apps/ultar-appkit/tests/scan.rs, tools/werkstatt-e2e/tests/made_app.rs"
 boards = "KitImport:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."kit.scan.stop"]
 status = "ok"
 impl = "apps/ultar-appkit/src/{run_intake,scan,window_intake,outside}.rs, system/services/ultar-camerad/src/who.rs"
 test = "apps/ultar-appkit/tests/scan.rs, tools/werkstatt-e2e/tests/made_app.rs"
 boards = "KitScan:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."spell.close"]
 status = "ok"
 impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
 test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
 boards = "DocSpell:1, SheetSpell:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."spell.ignore"]
 status = "ok"
 impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
 test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
 boards = "DocSpell:1, SheetSpell:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."spell.skip"]
 status = "ok"
 impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
 test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
 boards = "DocSpell:1, SheetSpell:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."spell.take"]
 status = "ok"
 impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
 test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
 boards = "DocSpell:2, SheetSpell:1"
-note = "Entwurf Welle 4"
-
-# werkstatt-w4: Ende
+note = "board approved 25.12.2026"
 
 [action."mobile.page"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/bars.rs (dots), src/view/fit.rs (rows of a page)"
 test = "platform/ultar-mobile/tests/home_heights.rs, platform/ultar-mobile/tests/clicks.rs"
 boards = "CompactHomeLow:2"
-note = "Entwurf Welle 4; the pages follow the rows that stand above the favourites"
+note = "board approved 25.12.2026; the pages follow the rows that stand above the favourites"
 
 [action."mobile.recents"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/bars.rs (nav), src/view/recents.rs"
 test = "platform/ultar-mobile/tests/clicks.rs, platform/ultar-mobile/tests/e2e.rs"
 boards = "CompactHomeLow:1"
-note = "Entwurf Welle 4; the navigation bar every screen has"
+note = "board approved 25.12.2026; the navigation bar every screen has"
 
 [action."mobile.back"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/bars.rs (nav), src/app.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
 boards = "CompactHomeLow:1"
-note = "Entwurf Welle 4; the navigation bar every screen has"
-
-# leistung-w4: Ende
+note = "board approved 25.12.2026; the navigation bar every screen has"
 
 [action."network.share"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
 test = "apps/ultar-settings/tests/network_share.rs"
 boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
-note = "Entwurf Welle 4; the row says how it stands or what is in the way"
+note = "board approved 25.12.2026; the row says how it stands or what is in the way"
 
 [action."network.share.port"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
 test = "apps/ultar-settings/tests/network_share.rs"
 boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
-note = "Entwurf Welle 4; the first port until the person has chosen one"
+note = "board approved 25.12.2026; the first port until the person has chosen one"
 
 [action."network.share.lan"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
 test = "apps/ultar-settings/tests/network_share.rs"
 boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
-note = "Entwurf Welle 4; this device itself stays out of reach either way"
+note = "board approved 25.12.2026; this device itself stays out of reach either way"
 
 [action."network.share.start"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
 test = "apps/ultar-settings/tests/network_share.rs"
 boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
-note = "Entwurf Welle 4; off: sharing ends with the device"
+note = "board approved 25.12.2026; off: sharing ends with the device"
 
 [action."network.share.password"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
 test = "apps/ultar-settings/tests/network_share.rs"
 boards = "SettingsNetworkShareWifi:1"
-note = "Entwurf Welle 4; read from the network service only when asked for"
+note = "board approved 25.12.2026; read from the network service only when asked for"
 
 [action."network.share.wifi"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
 test = "apps/ultar-settings/tests/network_share.rs"
 boards = "SettingsNetworkShareWifi:1"
-note = "Entwurf Welle 4; a dialog with name and password; what is empty stays"
+note = "board approved 25.12.2026; a dialog with name and password; what is empty stays"
 
 [action."network.share.band"]
 status = "ok"
 impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
 test = "apps/ultar-settings/tests/network_share.rs"
 boards = "SettingsNetworkShareWifi:1"
-note = "Entwurf Welle 4; a Wi-Fi card only"
+note = "board approved 25.12.2026; a Wi-Fi card only"
 
-# verbund-w4: Anfang (Tafeln: design/entwuerfe/verbund.py; Entwurf Welle 4, Freigabe des Inhabers steht aus)
+# verbund (boards approved 25.12.2026)
 
 [action."call.output"]
 status = "ok"
 impl = "platform/ultar-desktop/src/model/calls.rs; the sound server switches (audio.set_output)"
 test = "platform/ultar-desktop/tests/calls.rs"
 boards = "CallHereOutput:1"
-note = "Entwurf Welle 4; only with more than one output on this computer"
+note = "board approved 25.12.2026; only with more than one output on this computer"
 
 [action."remote.fullscreen"]
 status = "ok"
 impl = "apps/ultar-remote/src/app.rs (build_running)"
 test = "apps/ultar-remote/tests/window.rs"
 boards = "RemoteRunning:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."remote.keyboard"]
 status = "ok"
 impl = "apps/ultar-remote/src/app.rs (build_running), src/app/"
 test = "apps/ultar-remote/tests/touch.rs"
 boards = "RemoteRunning:1"
-note = "Entwurf Welle 4; only after a finger touched the window; what is written goes over as text"
+note = "board approved 25.12.2026; only after a finger touched the window; what is written goes over as text"
 
 [action."remote.keys"]
 status = "ok"
 impl = "apps/ultar-remote/src/app.rs (build_running), src/keys.rs"
 test = "apps/ultar-remote/tests/window.rs"
 boards = "RemoteRunning:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."remote.quality"]
 status = "ok"
 impl = "apps/ultar-remote/src/app.rs (build_running), src/picture.rs"
 test = "apps/ultar-remote/tests/window.rs"
 boards = "RemoteRunning:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."remote.stop"]
 status = "ok"
 impl = "apps/ultar-remote/src/app.rs (build_running)"
 test = "apps/ultar-remote/tests/window.rs, tools/view-e2e/tests/view_e2e"
 boards = "RemoteRunning:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."view.allow"]
 status = "ok"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/dialog/handoff.rs"
 test = "platform/ultar-desktop/tests/remote_view_dialog.rs, tools/view-e2e/tests/view_e2e"
 boards = "ViewIncoming:1, ViewIncomingMany:1"
-note = "Entwurf Welle 4; the phone shows its whole screen only"
+note = "board approved 25.12.2026; the phone shows its whole screen only"
 
 [action."view.deny"]
 status = "ok"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/dialog/handoff.rs"
 test = "platform/ultar-desktop/tests/remote_view_dialog.rs"
 boards = "ViewIncoming:1, ViewIncomingMany:1"
-note = "Entwurf Welle 4; has the focus; no answer counts as this"
+note = "board approved 25.12.2026; has the focus; no answer counts as this"
 
 [action."view.stop"]
 status = "ok"
 impl = "platform/ultar-desktop/src/view/watched.rs, src/ports/bus_mesh.rs (ViewStop); platform/ultar-mobile/src/view/watched.rs"
 test = "platform/ultar-desktop/tests/watched.rs, platform/ultar-mobile/tests/watched.rs"
 boards = "CompactViewWatched:1, ViewWatched:1"
-note = "Entwurf Welle 4; the pill of both shells"
+note = "board approved 25.12.2026; the pill of both shells"
 
 [action."view.what"]
 status = "ok"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs (what_it_sees), platform/ultar-dialog-core/src/share.rs"
 test = "platform/ultar-desktop/tests/remote_view_dialog.rs, tools/view-e2e/tests/view_e2e"
 boards = "ViewIncoming:3, ViewIncomingMany:6"
-note = "Entwurf Welle 4; cards up to three windows, more of them one line each"
+note = "board approved 25.12.2026; cards up to three windows, more of them one line each"
 
-# verbund-w4: Ende
-
-# kamera-w4: Anfang (Tafeln: design/entwuerfe/kamera.py; Entwurf Welle 4, Freigabe des Inhabers steht aus)
+# kamera (boards approved 25.12.2026)
 
 [action."camera.copy"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_code.rs (code_action)"
 test = "apps/ultar-camera/tests/codes.rs (a_bar_code_is_read_and_copied)"
 boards = "CameraCodeBar:1, CameraCodeWeb:1, CompactCameraCodeWeb:1"
-note = "Entwurf Welle 4; never offered where a password or a pairing stands in the code"
+note = "board approved 25.12.2026; never offered where a password or a pairing stands in the code"
 
 [action."camera.gallery"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_gallery.rs"
 test = "apps/ultar-camera/tests/gallery.rs"
 boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
-note = "Entwurf Welle 4; on a phone the symbol alone"
+note = "board approved 25.12.2026; on a phone the symbol alone"
 
 [action."camera.net.join"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_code.rs (to_settings)"
 test = "apps/ultar-camera/tests/codes.rs (a_network_goes_to_settings_and_its_password_nowhere_else)"
 boards = "CameraCodeNet:1"
-note = "Entwurf Welle 4; Settings ask before anything is joined"
+note = "board approved 25.12.2026; Settings ask before anything is joined"
 
 [action."camera.next"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_bar.rs (build_next), app_work.rs (next_camera)"
 test = "apps/ultar-camera/tests/lens.rs (another_camera_takes_over_while_the_first_still_runs)"
 boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
-note = "Entwurf Welle 4; only with more than one camera"
+note = "board approved 25.12.2026; only with more than one camera"
 
 [action."camera.open"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_code.rs (build_question)"
 test = "apps/ultar-camera/tests/codes.rs (a_web_address_opens_after_the_persons_yes)"
 boards = "CameraCodeWeb:1, CompactCameraCodeWeb:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."camera.open.no"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_code.rs"
 test = "apps/ultar-camera/tests/codes.rs (no_and_escape_open_nothing)"
 boards = "CameraCodeWeb:1, CompactCameraCodeWeb:1"
-note = "Entwurf Welle 4; has the focus"
+note = "board approved 25.12.2026; has the focus"
 
 [action."camera.open.yes"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_code.rs (follow); src/bin/ultar-camera.rs (launcher.resolve, launcher.start)"
 test = "apps/ultar-camera/tests/codes.rs"
 boards = "CameraCodeWeb:1, CompactCameraCodeWeb:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."camera.shoot"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_bar.rs (BrickKind::Shutter), app_work.rs (shoot)"
 test = "apps/ultar-camera/tests/window.rs, lens.rs"
-boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
-note = "Entwurf Welle 4; pressed again it stops the self-timer"
+boards = "CameraDocument:1, CameraPhoto:1, CameraTimer:1, CompactCameraDocument:1, CompactCameraPhoto:1"
+note = "board approved 25.12.2026; pressed again it stops the self-timer"
 
 [action."camera.timer"]
 status = "ok"
 impl = "apps/ultar-camera/src/timer.rs, app_work.rs (count_down)"
 test = "apps/ultar-camera/tests/lens.rs (the_self_timer_counts_and_then_takes_the_photo)"
 boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
-note = "Entwurf Welle 4; the seconds stand in the picture, 40 % of its shorter side"
+note = "board approved 25.12.2026; the seconds stand in the picture, 40 % of its shorter side"
 
 [action."camera.zoom"]
 status = "ok"
 impl = "apps/ultar-camera/src/zoom.rs, app_input.rs (keys, wheel), fingers.rs"
 test = "apps/ultar-camera/tests/lens.rs (the_middle_of_the_picture_is_shown_and_taken)"
-boards = "CameraCodeBar:3, CameraCodeNet:3, CameraCodeWeb:3, CameraPhoto:3, CameraTimer:3, CompactCameraCodeWeb:3, CompactCameraPhoto:3"
-note = "Entwurf Welle 4; a part of the picture, no lens"
+boards = "CameraCodeBar:3, CameraCodeNet:3, CameraCodeWeb:3, CameraDocument:3, CameraPhoto:3, CameraTimer:3, CompactCameraCodeWeb:3, CompactCameraDocument:3, CompactCameraPhoto:3"
+note = "board approved 25.12.2026; a part of the picture, no lens"
 
 [action."net.code.cancel"]
 status = "ok"
 impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
 test = "apps/ultar-settings/tests/wifi_code.rs"
 boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
-note = "Entwurf Welle 4; has the focus for an open network"
+note = "board approved 25.12.2026; has the focus for an open network"
 
 [action."net.code.connect"]
 status = "ok"
 impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
 test = "apps/ultar-settings/tests/wifi_code.rs"
 boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
-note = "Entwurf Welle 4; one net.join (net.join_hidden for a hidden one)"
+note = "board approved 25.12.2026; one net.join (net.join_hidden for a hidden one)"
 
 [action."net.code.password"]
 status = "ok"
 impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
 test = "apps/ultar-settings/tests/wifi_code.rs"
 boards = "SettingsWifiCode:1"
-note = "Entwurf Welle 4; filled in from the code; the state never holds it"
+note = "board approved 25.12.2026; filled in from the code; the state never holds it"
 
 [action."net.code.remember"]
 status = "ok"
 impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
 test = "apps/ultar-settings/tests/wifi_code.rs"
 boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
-# kamera-w4: Ende
-
-# text-w4: text from pictures and blacking out (5.2b, 5.7; drafts of wave 4, design/entwuerfe/texterkennung.py)
+# text from pictures and blacking out (5.2b, 5.7; boards approved 25.12.2026; the text on the still picture of the camera, 5.17, is a draft)
 [action."text.scan"]
 status = "ok"
 impl = "apps/ultar-files/src/view/items.rs (menu), src/update.rs (scannable), src/app/text.rs (scan_text)"
 test = "apps/ultar-files/tests/scan_text.rs"
 boards = "FilesTextMenu:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."text.line"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::Line); in a picture apps/ultar-images/src/app_text.rs"
-test = "apps/ultar-textscan/tests/card.rs, apps/ultar-files/tests/scan_text.rs, apps/ultar-images/tests/text.rs"
-boards = "CompactCameraText:4, FilesText:4, ImagesText:4"
-note = "Entwurf Welle 4"
+impl = "apps/ultar-textscan/src/card.rs (Press::Line), src/pick.rs (take_line); apps/ultar-camera/src/app_still.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/{card,pick}.rs, apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CameraText:7, CompactCameraText:4, FilesText:4, ImagesText:4"
+note = "board approved 25.12.2026"
+
+[action."text.mark"]
+status = "ok"
+impl = "apps/ultar-textscan/src/pick.rs; apps/ultar-camera/src/app_still.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/pick.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CompactCameraText:4"
+note = "Entwurf Welle 4 (5.17)"
 
 [action."text.copy"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::All), apps/ultar-pdf/src/app_text.rs, apps/ultar-images/src/app_text.rs"
-test = "apps/ultar-textscan/tests/card.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-images/tests/text.rs"
-boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
-note = "Entwurf Welle 4"
+impl = "apps/ultar-textscan/src/card.rs (Press::All), src/pick.rs (text); apps/ultar-pdf/src/app_text.rs, apps/ultar-camera/src/app_still.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/{card,pick}.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CameraText:1, CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+note = "board approved 25.12.2026"
 
 [action."text.table"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::Table), system/core/ultar-bus/src/messages/ocr.rs (table)"
-test = "apps/ultar-textscan/tests/card.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/text.rs"
-boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
-note = "Entwurf Welle 4"
+impl = "apps/ultar-textscan/src/card.rs (Press::Table), src/pick.rs (table); system/core/ultar-bus/src/messages/ocr.rs (table)"
+test = "apps/ultar-textscan/tests/{card,pick}.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CameraText:1, CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+note = "board approved 25.12.2026"
 
 [action."text.close"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::Close), apps/ultar-pdf/src/app_text.rs"
-test = "apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/text.rs, apps/ultar-pdf/tests/text_bar.rs"
-boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
-note = "Entwurf Welle 4"
+impl = "apps/ultar-textscan/src/card.rs (Press::Close), apps/ultar-camera/src/app_still.rs (close_still), apps/ultar-images/src/app_text.rs (close_text), apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs, apps/ultar-pdf/tests/text_bar.rs"
+boards = "CameraText:1, CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+note = "board approved 25.12.2026"
 
 [action."text.stop"]
 status = "ok"
 impl = "apps/ultar-pdf/src/app_text.rs"
 test = "apps/ultar-pdf/tests/text_bar.rs"
 boards = "PdfTextReading:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.text"]
 status = "ok"
 impl = "apps/ultar-pdf/src/app_text.rs"
 test = "apps/ultar-pdf/tests/text_bar.rs"
 boards = "PdfBlack:1, PdfBlackAsk:1, PdfText:1, PdfTextReading:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.text.scan"]
 status = "ok"
 impl = "apps/ultar-pdf/src/app_text.rs, apps/ultar-office/src/pdfedit (hidden text)"
 test = "apps/ultar-pdf/tests/text_bar.rs"
 boards = "PdfText:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.text.save"]
 status = "ok"
 impl = "apps/ultar-pdf/src/app_text.rs, src/edit_save.rs (save)"
 test = "apps/ultar-pdf/tests/text_bar.rs"
 boards = "PdfText:1, PdfTextReading:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.text.mark"]
 status = "ok"
 impl = "apps/ultar-pdf/src/app_text.rs"
 test = "apps/ultar-pdf/tests/text_bar.rs"
 boards = "PdfText:6, PdfTextReading:4"
-note = "Entwurf Welle 4; a drag over the page, not single buttons"
+note = "board approved 25.12.2026; a drag over the page, not single buttons"
 
 [action."images.text"]
 status = "ok"
 impl = "apps/ultar-images/src/app_text.rs"
 test = "apps/ultar-images/tests/text.rs"
-boards = "CompactImagesBlack:1, ImagesText:1"
-note = "Entwurf Welle 4"
+boards = "CompactImagesBlack:1, ImagesLeaving:1, ImagesMore:1, ImagesText:1"
+note = "board approved 25.12.2026"
 
 [action."black.start"]
 status = "ok"
 impl = "apps/ultar-images/src/app_black.rs"
 test = "apps/ultar-images/tests/black.rs"
 boards = "ImagesText:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."black.mark"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-images/src/app_black.rs"
 test = "apps/ultar-pdf/tests/black.rs, apps/ultar-images/tests/black.rs"
 boards = "CompactImagesBlack:4, PdfBlack:6, PdfBlackAsk:4"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."black.go"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-images/src/app_black.rs (black_out)"
 test = "apps/ultar-pdf/tests/black.rs, apps/ultar-images/tests/black.rs"
 boards = "CompactImagesBlack:1, PdfBlack:1, PdfBlackAsk:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."black.discard"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-images/src/app_black.rs"
 test = "apps/ultar-pdf/tests/black.rs, apps/ultar-images/tests/black.rs"
 boards = "CompactImagesBlack:1, PdfBlack:1, PdfBlackAsk:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."black.yes"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-office/src/pdfedit/redact.rs"
 test = "apps/ultar-pdf/tests/black.rs"
 boards = "PdfBlackAsk:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."black.no"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_black.rs"
 test = "apps/ultar-pdf/tests/black.rs"
 boards = "PdfBlackAsk:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."camera.tone"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_bar.rs (build_look), app_input.rs (chosen), scan/enhance.rs"
 test = "apps/ultar-camera/tests/window.rs"
-boards = "CameraDocument:1, CompactCameraText:1"
-note = "Entwurf Welle 4"
+boards = "CameraDocument:1, CompactCameraDocument:1"
+note = "board approved 25.12.2026"
 
 [action."camera.text"]
 status = "ok"
-impl = "apps/ultar-camera/src/app_text.rs (read_sheet)"
-test = "apps/ultar-camera/tests/text.rs"
-boards = "CameraDocument:1, CompactCameraText:1"
-note = "Entwurf Welle 4"
+impl = "apps/ultar-camera/src/app_still.rs (read_sheet)"
+test = "apps/ultar-camera/tests/still.rs"
+boards = "CameraDocument:1, CompactCameraDocument:1"
+note = "board approved 25.12.2026"
 
 [action."camera.discard"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_input.rs (pressed), app_text.rs (Document::clear)"
 test = "apps/ultar-camera/tests/window.rs"
 boards = "CameraDocument:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."camera.finish"]
 status = "ok"
 impl = "apps/ultar-camera/src/app_text.rs (finish), pdf.rs"
 test = "apps/ultar-camera/tests/{text,window}.rs"
-boards = "CompactCameraText:1"
+boards = "CompactCameraDocument:1"
 note = "Entwurf Welle 4"
 
 [action."camera.finish.now"]
@@ -2962,94 +2960,92 @@ status = "ok"
 impl = "apps/ultar-camera/src/app_text.rs (finish)"
 test = "apps/ultar-camera/tests/text.rs (nobody_has_to_wait_for_the_text)"
 boards = "CameraDocument:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
-# text-w4: Ende
-
-# medien-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/medien.py)
+# medien (boards approved 25.12.2026)
 [action."editor.alltabs"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/strip.rs (in_sight, open_all)"
 test = "apps/ultar-editor/tests/tabs.rs"
 boards = "EditorTabs:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."editor.closing"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/tabs.rs (close_requested, save_all, give_up)"
 test = "apps/ultar-editor/tests/{tabs,slow_save}.rs"
-boards = "EditorClosing:3"
-note = "Entwurf Welle 4"
+boards = "CompactLeaving:3, EditorClosing:3"
+note = "board approved 25.12.2026"
 
 [action."editor.find"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/dialog.rs"
 test = "apps/ultar-editor/tests/find.rs"
-boards = "EditorClosing:1, EditorTabs:1"
-note = "Entwurf Welle 4"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
+note = "board approved 25.12.2026"
 
 [action."editor.new"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
 test = "apps/ultar-editor/tests/clicks.rs"
-boards = "EditorClosing:1, EditorTabs:1"
-note = "Entwurf Welle 4"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
+note = "board approved 25.12.2026"
 
 [action."editor.newtab"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
 test = "apps/ultar-editor/tests/{tabs,clicks}.rs"
-boards = "EditorClosing:1, EditorTabs:1"
-note = "Entwurf Welle 4; an untouched new document gives its tab"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
+note = "board approved 25.12.2026; an untouched new document gives its tab"
 
 [action."editor.open"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/files.rs (ask_open, picked_open)"
 test = "apps/ultar-editor/tests/{clicks,find,tabs}.rs"
-boards = "EditorClosing:1, EditorTabs:1"
-note = "Entwurf Welle 4"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
+note = "board approved 25.12.2026"
 
 [action."editor.save"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/files.rs (save)"
 test = "apps/ultar-editor/tests/{clicks,outside,slow_save}.rs"
-boards = "EditorClosing:1, EditorTabs:1, PrintDialog:1"
-note = "Entwurf Welle 4"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1, PrintDialog:1"
+note = "board approved 25.12.2026"
 
 [action."editor.save.as"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/files.rs (picked_save)"
 test = "apps/ultar-editor/tests/{find,window}.rs"
-boards = "EditorClosing:1, EditorTabs:1"
-note = "Entwurf Welle 4"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
+note = "board approved 25.12.2026"
 
 [action."editor.spell"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/spell.rs"
 test = "apps/ultar-editor/tests/spell.rs"
-boards = "EditorClosing:1, EditorTabs:1"
-note = "Entwurf Welle 4"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
+note = "board approved 25.12.2026"
 
 [action."editor.step"]
 status = "ok"
 impl = "apps/ultar-editor/src/app.rs (actions)"
 test = "apps/ultar-editor/tests/{clicks,tabs}.rs"
-boards = "EditorClosing:2, EditorTabs:2"
-note = "Entwurf Welle 4"
+boards = "EditorClosing:2, EditorSaving:2, EditorTabs:2"
+note = "board approved 25.12.2026"
 
 [action."editor.tab"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/strip.rs + tabs.rs (show_tab)"
 test = "apps/ultar-editor/tests/tabs.rs"
-boards = "EditorClosing:3, EditorTabs:7"
-note = "Entwurf Welle 4; text, undo, place and save belong to the tab"
+boards = "EditorClosing:3, EditorSaving:2, EditorTabs:7"
+note = "board approved 25.12.2026; text, undo, place and save belong to the tab"
 
 [action."editor.tabclose"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/tabs.rs (close_tab)"
 test = "apps/ultar-editor/tests/{tabs,clicks,slow_save}.rs"
-boards = "EditorClosing:3, EditorTabs:3"
-note = "Entwurf Welle 4; the last tab closes the window"
+boards = "EditorClosing:3, EditorSaving:2, EditorTabs:3"
+note = "board approved 25.12.2026; the last tab closes the window"
 
 [action."images.actual"]
 status = "ok"
@@ -3245,203 +3241,203 @@ status = "ok"
 impl = "apps/ultar-media/src/app_bar.rs (jump), app.rs (seek_by)"
 test = "apps/ultar-media/tests/window.rs"
 boards = "MediaListPhone:2, MediaPictures:2, MediaPicturesPhone:2"
-note = "Entwurf Welle 4; also the arrow keys"
+note = "board approved 25.12.2026; also the arrow keys"
 
 [action."media.open"]
 status = "ok"
 impl = "apps/ultar-media/src/app_open.rs (open_button, ask_file, open_handed)"
 test = "apps/ultar-media/tests/open.rs"
 boards = "MediaEmpty:1"
-note = "Entwurf Welle 4; a file among the places of the app brings its folder and subtitles along"
+note = "board approved 25.12.2026; a file among the places of the app brings its folder and subtitles along"
 
 [action."pdf.edit"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_build.rs (edit_click)"
 test = "apps/ultar-pdf/tests/{edit,hold}.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1, PdfSignField:1, PdfStamped:1"
-note = "Entwurf Welle 4"
+boards = "PdfBlack:1, PdfBlackAsk:1, PdfHeld:1, PdfHeldPhone:1, PdfSignField:1, PdfStamped:1, PdfText:1, PdfTextReading:1"
+note = "board approved 25.12.2026"
 
 [action."pdf.hold"]
 status = "ok"
 impl = "apps/ultar-pdf/src/hold.rs (hold_at, hold_drag, hold_key)"
 test = "apps/ultar-pdf/tests/hold.rs"
 boards = "PdfHeld:1, PdfHeldPhone:1"
-note = "Entwurf Welle 4; one undo step for all moves in a row"
+note = "board approved 25.12.2026; one undo step for all moves in a row"
 
 [action."pdf.hold.corner"]
 status = "ok"
 impl = "apps/ultar-pdf/src/hold.rs (part_at, sized)"
 test = "apps/ultar-pdf/tests/hold.rs"
 boards = "PdfHeld:4, PdfHeldPhone:4"
-note = "Entwurf Welle 4; 44 points for a finger"
+note = "board approved 25.12.2026; 44 points for a finger"
 
 [action."pdf.hold.delete"]
 status = "ok"
 impl = "apps/ultar-pdf/src/hold.rs (hold_delete)"
 test = "apps/ultar-pdf/tests/hold.rs"
 boards = "PdfHeld:1, PdfHeldPhone:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.hold.done"]
 status = "ok"
 impl = "apps/ultar-pdf/src/hold_build.rs (held_click)"
 test = "apps/ultar-pdf/tests/hold.rs"
 boards = "PdfHeld:1, PdfHeldPhone:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.hold.next"]
 status = "ok"
 impl = "apps/ultar-pdf/src/hold.rs (hold_next, things)"
 test = "apps/ultar-pdf/tests/hold.rs"
 boards = "PdfHeld:1, PdfHeldPhone:1"
-note = "Entwurf Welle 4; reaches form fields too"
+note = "board approved 25.12.2026; reaches form fields too"
 
 [action."pdf.hold.size"]
 status = "ok"
 impl = "apps/ultar-pdf/src/hold.rs (hold_size)"
 test = "apps/ultar-pdf/tests/hold.rs"
 boards = "PdfHeld:2, PdfHeldPhone:2"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.save"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_save.rs (save)"
 test = "apps/ultar-pdf/tests/{edit,hold,leave}.rs"
 boards = "PdfHeld:1, PdfHeldPhone:1, PdfStamped:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.sign.cancel"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_build.rs (edit_action)"
 test = "apps/ultar-pdf/tests/edit.rs"
 boards = "PdfSignField:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.sign.field"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_sign.rs (signature_click)"
 test = "apps/ultar-pdf/tests/hold.rs"
 boards = "PdfSignField:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.sign.go"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_sign.rs (sign_field), apps/ultar-office/src/pdfedit/sigfield.rs"
 test = "apps/ultar-pdf/tests/hold.rs, apps/ultar-office/src/pdfedit/sigfield_tests.rs"
 boards = "PdfSignField:1, PdfStamped:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.sign.name"]
 status = "ok"
 impl = "apps/ultar-pdf/src/look.rs (signature)"
 test = "apps/ultar-pdf/tests/hold.rs"
 boards = "PdfSignField:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."pdf.undo"]
 status = "ok"
 impl = "apps/ultar-pdf/src/edit.rs (undo_change)"
 test = "apps/ultar-pdf/tests/{edit,hold}.rs"
 boards = "PdfHeld:1, PdfHeldPhone:1, PdfStamped:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."print.add"]
 status = "ok"
 impl = "apps/ultar-printing/src/steps.rs (search, add)"
 test = "apps/ultar-pdf/tests/print.rs, system/services/ultar-print/tests/{process,secure}.rs"
 boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."print.cancel"]
 status = "ok"
 impl = "apps/ultar-printing/src/view.rs (act)"
 test = "apps/ultar-printing/tests/dialog.rs"
 boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."print.color"]
 status = "ok"
 impl = "apps/ultar-printing/src/dialog.rs (ticket)"
 test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/ticket_tests.rs"
 boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."print.copies"]
 status = "ok"
 impl = "apps/ultar-printing/src/steps.rs (copies)"
 test = "apps/ultar-printing/tests/dialog.rs"
 boards = "PrintDialog:2, PrintDialogPhone:2"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."print.open"]
 status = "ok"
 impl = "apps/ultar-{editor,doc,sheet,images,pdf}/src (print.rs, app/print.rs, app_print.rs)"
 test = "apps/ultar-{editor,doc,sheet,images,pdf}/tests/print.rs"
 boards = "PrintDialog:1"
-note = "Entwurf Welle 4; changes not saved yet are printed too"
+note = "board approved 25.12.2026; changes not saved yet are printed too"
 
 [action."print.pages"]
 status = "ok"
 impl = "apps/ultar-printing/src/dialog.rs (parts, ticket)"
 test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/ticket_tests.rs"
 boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."print.printer"]
 status = "ok"
 impl = "apps/ultar-printing/src/view.rs (rows)"
 test = "apps/ultar-printing/tests/dialog.rs"
 boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."print.range"]
 status = "ok"
 impl = "apps/ultar-printing/src/pages.rs (parse)"
 test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/pages.rs"
 boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4; European, Arabic and Persian digits"
+note = "board approved 25.12.2026; European, Arabic and Persian digits"
 
 [action."print.refuse"]
 status = "ok"
 impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs"
 test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
 boards = "PrintKey:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."print.remove"]
 status = "ok"
 impl = "apps/ultar-printing/src/steps.rs (forget)"
 test = "system/services/ultar-print/tests/process.rs"
 boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."print.send"]
 status = "ok"
 impl = "apps/ultar-printing/src/steps.rs (print)"
 test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-{editor,doc,sheet,images,pdf}/tests/print.rs"
 boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."print.sides"]
 status = "ok"
 impl = "apps/ultar-printing/src/raster.rs (back), apps/ultar-office/src/pwg.rs (Turn)"
 test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/raster.rs"
 boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4; the backs as PWG 5102.4 asks"
+note = "board approved 25.12.2026; the backs as PWG 5102.4 asks"
 
 [action."print.trust"]
 status = "ok"
 impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs, system/services/ultar-print/src/work.rs (trust)"
 test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs, platform/ultar-desktop/tests/test_langs.rs"
 boards = "PrintKey:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."privacy.time_stamp"]
 status = "ok"
 impl = "system/core/ultar-settingsd (seed privacy) + apps/ultar-settings/src/service/bus.rs + system/services/ultar-docsign (provider.rs)"
 test = "apps/ultar-settings/tests/security_page.rs, system/services/ultar-docsign/tests/stamp.rs"
-boards = "SettingsTimeStamp:1"
-note = "Entwurf Welle 4; delivered empty"
+boards = "SettingsTimeStamp:1, SettingsTimeStampPlain:1"
+note = "board approved 25.12.2026; delivered empty"
 
 [action."sheet.beyond.ok"]
 status = "ok"
@@ -3464,58 +3460,56 @@ test = "apps/ultar-sheet/tests/lossy.rs"
 boards = "SheetLosses:1, SheetLossesPhone:1"
 note = "Cmd::Losses"
 
-# medien-w4: Ende
-
-# browser-w4: Anfang (Tafeln design/entwuerfe/ober_apps.py, ober_schmal.py)
+# browser (boards approved 25.12.2026)
 
 [action."browser.settings.search"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/panels.rs (open_settings) + app/overlay.rs"
 test = "apps/ultar-web/tests/protection.rs (search_engine_and_tor_are_kept)"
 boards = "BrowserNoFilterSetting:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."browser.settings.protection"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/protection.rs (add_switch) + app/overlay.rs"
 test = "apps/ultar-web/tests/protection.rs, apps/ultar-web/tests/clicks.rs (menu_settings_and_shortcuts)"
 boards = "BrowserNoFilterSetting:1"
-note = "Entwurf Welle 4; locked without a filter list, as the engine says it (engine::Filter)"
+note = "board approved 25.12.2026; locked without a filter list, as the engine says it (engine::Filter)"
 
 [action."browser.settings.tor"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/panels.rs (open_settings) + app/overlay.rs"
 test = "apps/ultar-web/tests/protection.rs (search_engine_and_tor_are_kept)"
 boards = "BrowserNoFilterSetting:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."browser.settings.clear"]
 status = "ok"
 impl = "apps/ultar-web/src/app/places.rs (clear_history)"
 test = "apps/ultar-web/tests/clicks.rs (the_history_outlives_the_window_and_settings_clear_it)"
 boards = "BrowserNoFilterSetting:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."browser.settings.close"]
 status = "ok"
 impl = "apps/ultar-web/src/app/overlay.rs (settings_action)"
 test = "apps/ultar-web/tests/protection.rs"
 boards = "BrowserNoFilterSetting:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."browser.local.open"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/refused.rs + app/home.rs (open_refused)"
 test = "apps/ultar-web/tests/local.rs"
 boards = "BrowserLocalAsk:1, BrowserLocalOffer:1"
-note = "Entwurf Welle 4; the person is asked in the system dialog, once per address"
+note = "board approved 25.12.2026; the person is asked in the system dialog, once per address"
 
 [action."browser.local.outside"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/refused.rs + app/home.rs (open_refused)"
 test = "apps/ultar-web/tests/local.rs (a_page_at_home_that_leads_out_of_it_is_stopped_and_can_go_on_apart)"
 boards = "BrowserLocalOutside:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."browser.refused.back"]
 status = "ok"
@@ -3536,21 +3530,21 @@ status = "ok"
 impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/home.rs (keep_home)"
 test = "apps/ultar-web/tests/local.rs (the_answer_counts_until_the_browser_ends_or_from_now_on)"
 boards = "BrowserLocalPage:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."browser.page.protection"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/overlay.rs (shield_action)"
 test = "apps/ultar-web/tests/clicks.rs, apps/ultar-web/tests/protection.rs"
 boards = "BrowserLocalPage:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."browser.page.close"]
 status = "ok"
 impl = "apps/ultar-web/src/app/overlay.rs (shield_action)"
 test = "apps/ultar-web/tests/clicks.rs"
 boards = "BrowserLocalPage:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
 [action."browser.tabs"]
 status = "ok"
@@ -3571,6 +3565,915 @@ status = "ok"
 impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (permission)"
 test = "platform/ultar-desktop/tests/home_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs (the_browsers_question_for_an_address_at_home_has_three_answers)"
 boards = "BrowserLocalAsk:1"
-note = "Entwurf Welle 4"
+note = "board approved 25.12.2026"
 
-# browser-w4: Ende
+# settings, calendar, disks, files, library and vault of the browser, shell, assistant (boards approved 25.12.2026)
+[action."apps.networks"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/more.rs, apps/ultar-settings/src/update/net.rs"
+test = "apps/ultar-settings/tests/network_more.rs (an_app_is_held_to_the_networks_chosen_for_it)"
+boards = "SettingsAppNetworks:3"
+note = "board approved 25.12.2026"
+
+[action."apps.permission"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/more.rs, apps/ultar-settings/src/update/more.rs"
+test = "apps/ultar-settings/tests/network_more.rs (a_permission_is_switched_on_by_the_persons_answer_in_the_system_dialog)"
+boards = "SettingsAppNetworks:3"
+note = "board approved 25.12.2026"
+
+[action."assistant.cloud.requests"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/cloud_limits.rs, apps/ultar-settings/src/update/cloud.rs"
+test = "apps/ultar-settings/tests/cloud_limits.rs (a_limit_is_chosen_and_said_when_it_is_reached)"
+boards = "AssistantCloudLimits:1"
+note = "board approved 25.12.2026"
+
+[action."assistant.cloud.tokens"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/cloud_limits.rs, apps/ultar-settings/src/update/cloud.rs"
+test = "apps/ultar-settings/tests/cloud_limits.rs (a_limit_is_chosen_and_said_when_it_is_reached)"
+boards = "AssistantCloudLimits:1"
+note = "board approved 25.12.2026"
+
+[action."network.ipv6.fixed"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_ipv6.rs, apps/ultar-settings/src/update/network_ipv6.rs"
+test = "apps/ultar-settings/tests/network_ipv6.rs (a_fixed_address_is_checked_set_and_taken_back)"
+boards = "SettingsNetworkIpv6:1"
+note = "board approved 25.12.2026"
+
+[action."network.ipv6.auto"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_ipv6.rs, apps/ultar-settings/src/update/network_ipv6.rs"
+test = "apps/ultar-settings/tests/network_ipv6.rs (a_fixed_address_is_checked_set_and_taken_back)"
+boards = "SettingsNetworkIpv6:1"
+note = "board approved 25.12.2026"
+
+[action."network.rules"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/pages.rs, apps/ultar-settings/src/update/pages.rs"
+test = "apps/ultar-settings/tests/network_more.rs (the_vpn_has_only_names_and_the_pages_are_translated_everywhere)"
+boards = "SettingsNetworkMore:1"
+note = "board approved 25.12.2026"
+
+[action."network.vpn"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/pages.rs, apps/ultar-settings/src/update/pages.rs"
+test = "apps/ultar-settings/tests/network_more.rs (the_vpn_has_only_names_and_the_pages_are_translated_everywhere)"
+boards = "SettingsNetworkMore:1"
+note = "board approved 25.12.2026"
+
+[action."network.rule.of"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_rules.rs, apps/ultar-settings/src/update/net.rs"
+test = "apps/ultar-settings/tests/network_more.rs (a_network_gets_its_rule_and_the_automatic_one_takes_it_away)"
+boards = "SettingsNetworkRules:1"
+note = "board approved 25.12.2026"
+
+[action."network.rule.role"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_rules.rs, apps/ultar-settings/src/update/net.rs"
+test = "apps/ultar-settings/tests/network_more.rs (a_network_gets_its_rule_and_the_automatic_one_takes_it_away)"
+boards = "SettingsNetworkRules:1"
+note = "board approved 25.12.2026"
+
+[action."network.rule.trust"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_rules.rs, apps/ultar-settings/src/update/net.rs"
+test = "apps/ultar-settings/tests/network_more.rs (a_network_gets_its_rule_and_the_automatic_one_takes_it_away)"
+boards = "SettingsNetworkRules:1"
+note = "board approved 25.12.2026"
+
+[action."network.rule.metered"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_rules.rs, apps/ultar-settings/src/update/net.rs"
+test = "apps/ultar-settings/tests/network_more.rs (a_network_gets_its_rule_and_the_automatic_one_takes_it_away)"
+boards = "SettingsNetworkRules:1"
+note = "board approved 25.12.2026"
+
+[action."network.rule.more"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_rules.rs, apps/ultar-settings/src/update/net.rs"
+test = "apps/ultar-settings/tests/network_more.rs (a_network_gets_its_rule_and_the_automatic_one_takes_it_away)"
+boards = "SettingsNetworkRules:1"
+note = "board approved 25.12.2026"
+
+[action."network.signin.cable"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_rules.rs, apps/ultar-settings/src/update/net_sign_in.rs"
+test = "apps/ultar-settings/tests/sign_in.rs (a_cable_gets_its_sign_in_and_loses_it_again)"
+boards = "SettingsNetworkRules:1"
+note = "board approved 25.12.2026"
+
+[action."network.signin.cable.remove"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_rules.rs, apps/ultar-settings/src/update/net_sign_in.rs"
+test = "apps/ultar-settings/tests/sign_in.rs (a_cable_gets_its_sign_in_and_loses_it_again)"
+boards = "SettingsNetworkRules:1"
+note = "board approved 25.12.2026"
+
+[action."network.signin.field"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_sign_in.rs, apps/ultar-settings/src/update/net_sign_in.rs"
+test = "apps/ultar-settings/tests/sign_in.rs (a_companys_wifi_is_joined_with_name_and_password_and_a_known_server)"
+boards = "SettingsSignIn:4"
+note = "board approved 25.12.2026"
+
+[action."network.signin.ok"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_sign_in.rs, apps/ultar-settings/src/update/net_sign_in.rs"
+test = "apps/ultar-settings/tests/sign_in.rs (a_companys_wifi_is_joined_with_name_and_password_and_a_known_server)"
+boards = "SettingsSignIn:1"
+note = "board approved 25.12.2026"
+
+[action."network.signin.method"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_sign_in.rs, apps/ultar-settings/src/update/net_sign_in.rs"
+test = "apps/ultar-settings/tests/sign_in.rs (a_certificate_of_this_device_needs_its_key_and_no_password)"
+boards = "SettingsSignIn:1"
+note = "board approved 25.12.2026"
+
+[action."network.signin.file"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_sign_in.rs, apps/ultar-settings/src/update/net_sign_in.rs"
+test = "apps/ultar-settings/tests/sign_in.rs (a_certificate_of_this_device_needs_its_key_and_no_password)"
+boards = "SettingsSignIn:1"
+note = "board approved 25.12.2026"
+
+[action."network.signin.remember"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_sign_in.rs, apps/ultar-settings/src/update/net_sign_in.rs"
+test = "apps/ultar-settings/tests/sign_in.rs (cancel_keeps_nothing_and_a_sign_in_is_remembered_only_on_request)"
+boards = "SettingsSignIn:1"
+note = "board approved 25.12.2026"
+
+[action."network.signin.cancel"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_sign_in.rs, apps/ultar-settings/src/update/net_sign_in.rs"
+test = "apps/ultar-settings/tests/sign_in.rs (cancel_keeps_nothing_and_a_sign_in_is_remembered_only_on_request)"
+boards = "SettingsSignIn:1"
+note = "board approved 25.12.2026"
+
+[action."network.vpn.import"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_vpn.rs, apps/ultar-settings/src/update/net_vpn.rs"
+test = "apps/ultar-settings/tests/network_more.rs (a_tunnel_comes_from_its_file_and_goes_after_a_question)"
+boards = "SettingsNetworkVpn:1"
+note = "board approved 25.12.2026"
+
+[action."network.vpn.switch"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_vpn.rs, apps/ultar-settings/src/update/net_vpn.rs"
+test = "apps/ultar-settings/tests/network_more.rs (a_tunnel_comes_from_its_file_and_goes_after_a_question)"
+boards = "SettingsNetworkVpn:2"
+note = "board approved 25.12.2026"
+
+[action."network.vpn.remove"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_vpn.rs, apps/ultar-settings/src/update/net_vpn.rs"
+test = "apps/ultar-settings/tests/network_more.rs (a_tunnel_comes_from_its_file_and_goes_after_a_question)"
+boards = "SettingsNetworkVpn:2"
+note = "board approved 25.12.2026"
+
+[action."notifications.app"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/notify_app.rs, apps/ultar-settings/src/update/notify_app.rs"
+test = "apps/ultar-settings/tests/notify_app.rs (a_switch_holds_for_this_app_alone)"
+boards = "SettingsNotifyApps:6"
+note = "board approved 25.12.2026"
+
+[action."notifications.app.set"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/notify_app.rs, apps/ultar-settings/src/update/notify_app.rs"
+test = "apps/ultar-settings/tests/notify_app.rs (a_switch_holds_for_this_app_alone)"
+boards = "SettingsNotifyApp:5"
+note = "board approved 25.12.2026"
+
+[action."settings.page.back"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/pages.rs, apps/ultar-settings/src/update/pages.rs"
+test = "apps/ultar-settings/tests/developer.rs (the_page_opens_by_its_address_and_goes_back_to_sharing)"
+boards = "SettingsDeveloper:1, SettingsNetworkRules:1, SettingsNetworkVpn:1, SettingsNotifyApp:1"
+note = "board approved 25.12.2026; Escape does the same"
+
+[action."sharing.back"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/pages.rs, apps/ultar-settings/src/update/pages.rs"
+test = "apps/ultar-settings/tests/app_test.rs (the_page_has_its_address_its_way_back_and_fits_a_phone)"
+boards = "CompactAppTest:1, SettingsAppTest:1"
+note = "board approved 25.12.2026; settings.page.back in the code"
+
+[action."sharing.developer"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/pages.rs, apps/ultar-settings/src/update/pages.rs"
+test = "apps/ultar-settings/tests/developer.rs (the_page_opens_by_its_address_and_goes_back_to_sharing)"
+boards = "SettingsDeveloper:2"
+note = "board approved 25.12.2026"
+
+[action."sharing.key.add"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/developer.rs, apps/ultar-settings/src/update/developer.rs"
+test = "apps/ultar-settings/tests/developer.rs (a_key_is_allowed_only_after_the_system_dialog)"
+boards = "SettingsDeveloper:1"
+note = "board approved 25.12.2026"
+
+[action."sharing.key.remove"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/developer.rs, apps/ultar-settings/src/update/developer.rs"
+test = "apps/ultar-settings/tests/developer.rs (a_key_goes_after_the_yes_and_stays_after_the_no)"
+boards = "SettingsDeveloper:1"
+note = "board approved 25.12.2026"
+
+[action."sharing.apptest.address"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/app_test.rs, apps/ultar-settings/src/update/app_test.rs"
+test = "apps/ultar-settings/tests/app_test.rs (the_wish_goes_to_the_service_and_the_page_follows_the_test)"
+boards = "SettingsAppTest:1"
+note = "board approved 25.12.2026; the system dialog asks before anything is sent"
+
+[action."sharing.apptest.ports"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/app_test.rs, apps/ultar-settings/src/update/app_test.rs"
+test = "apps/ultar-settings/tests/app_test.rs (the_wish_goes_to_the_service_and_the_page_follows_the_test)"
+boards = "SettingsAppTest:1"
+note = "board approved 25.12.2026; the system dialog asks before anything is sent"
+
+[action."sharing.apptest.start"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/app_test.rs, apps/ultar-settings/src/update/app_test.rs"
+test = "apps/ultar-settings/tests/app_test.rs (the_wish_goes_to_the_service_and_the_page_follows_the_test)"
+boards = "SettingsAppTest:1"
+note = "board approved 25.12.2026; the system dialog asks before anything is sent"
+
+[action."sharing.apptest.stop"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/app_test.rs, apps/ultar-settings/src/update/app_test.rs"
+test = "apps/ultar-settings/tests/app_test.rs (the_wish_goes_to_the_service_and_the_page_follows_the_test)"
+boards = "CompactAppTest:1"
+note = "board approved 25.12.2026; the system dialog asks before anything is sent"
+
+[action."sharing.apptest.journal"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/app_test.rs, apps/ultar-settings/src/update/app_test.rs"
+test = "apps/ultar-settings/tests/app_test.rs (what_was_found_is_told_in_every_language)"
+boards = "SettingsAppTest:1"
+note = "board approved 25.12.2026"
+
+[action."sound.app.output"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/sound_routes.rs, apps/ultar-settings/src/update/sound.rs"
+test = "apps/ultar-settings/tests/sound_routes.rs (an_app_is_given_an_output_and_an_unplugged_one_says_so)"
+boards = "SettingsSoundRoutes:4"
+note = "board approved 25.12.2026"
+
+[action."sound.call.output"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/sound_routes.rs, apps/ultar-settings/src/update/sound.rs"
+test = "apps/ultar-settings/tests/sound_routes.rs (calls_get_a_device_of_their_own_and_go_back_to_the_one_in_use)"
+boards = "SettingsSoundRoutes:1"
+note = "board approved 25.12.2026"
+
+[action."sound.call.input"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/sound_routes.rs, apps/ultar-settings/src/update/sound.rs"
+test = "apps/ultar-settings/tests/sound_routes.rs (calls_get_a_device_of_their_own_and_go_back_to_the_one_in_use)"
+boards = "SettingsSoundRoutes:1"
+note = "board approved 25.12.2026"
+
+[action."assistant.memory.ring"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/memory_rings.rs, apps/ultar-settings/src/update/memory.rs"
+test = "apps/ultar-settings/tests/memory.rs"
+boards = "CompactHelperMemoryRings:4, HelperMemoryRings:4"
+note = "board approved 25.12.2026"
+
+[action."assistant.memory.ring.all"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/memory_rings.rs, apps/ultar-settings/src/update/memory.rs"
+test = "apps/ultar-settings/tests/memory.rs (on_the_phone_a_chosen_ring_leads_to_the_top_of_the_lists)"
+boards = "CompactHelperMemoryRings:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.month"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/mod.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (the_month_is_turned_and_today_leads_back)"
+boards = "Calendar:2, CalendarEvent:2, CalendarFile:2, CalendarForm:2, CalendarSeries:2"
+note = "board approved 25.12.2026"
+
+[action."calendar.today"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/mod.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (the_month_is_turned_and_today_leads_back)"
+boards = "Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.day"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/mod.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (the_month_is_turned_and_today_leads_back)"
+boards = "Calendar:35, CalendarEvent:35, CalendarFile:35, CalendarForm:35, CalendarSeries:35"
+note = "board approved 25.12.2026"
+
+[action."calendar.new"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/mod.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (a_new_event_is_typed_and_kept)"
+boards = "Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.files"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/mod.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (one_event_or_all_go_into_a_file)"
+boards = "Calendar:1, CalendarEvent:1, CalendarFile:1, CalendarForm:1, CalendarSeries:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.event"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/dialog.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (a_series_asks_which_one_is_meant)"
+boards = "Calendar:4, CalendarEvent:4, CalendarFile:4, CalendarForm:4, CalendarSeries:4"
+note = "board approved 25.12.2026"
+
+[action."calendar.event.edit"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/dialog.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (a_series_asks_which_one_is_meant)"
+boards = "CalendarEvent:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.event.close"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/dialog.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (a_series_asks_which_one_is_meant)"
+boards = "CalendarEvent:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.event.remove"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/dialog.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (what_was_removed_comes_back)"
+boards = "CalendarEvent:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.which.one"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/dialog.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (what_was_removed_comes_back)"
+boards = "CalendarSeries:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.which.all"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/dialog.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (what_was_removed_comes_back)"
+boards = "CalendarSeries:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.event.export"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/dialog.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (one_event_or_all_go_into_a_file)"
+boards = "CalendarEvent:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.which.cancel"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/dialog.rs, apps/ultar-calendar/src/app.rs"
+test = "apps/ultar-calendar/tests/window.rs (a_question_that_is_cancelled_changes_nothing)"
+boards = "CalendarSeries:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.form.field"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/form.rs, apps/ultar-calendar/src/form.rs"
+test = "apps/ultar-calendar/tests/window.rs (a_new_event_is_typed_and_kept)"
+boards = "CalendarForm:7"
+note = "board approved 25.12.2026"
+
+[action."calendar.form.save"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/form.rs, apps/ultar-calendar/src/form.rs"
+test = "apps/ultar-calendar/tests/window.rs (a_new_event_is_typed_and_kept)"
+boards = "CalendarForm:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.form.all_day"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/form.rs, apps/ultar-calendar/src/form.rs"
+test = "apps/ultar-calendar/tests/window.rs (a_day_is_chosen_in_the_small_month)"
+boards = "CalendarForm:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.form.repeat"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/form.rs, apps/ultar-calendar/src/form.rs"
+test = "apps/ultar-calendar/tests/screens.rs (every_choice_of_the_form_fits)"
+boards = "CalendarForm:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.form.reminder"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/form.rs, apps/ultar-calendar/src/form.rs"
+test = "apps/ultar-calendar/tests/window.rs (a_reminder_is_chosen_with_the_mouse_in_a_low_window)"
+boards = "CalendarForm:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.form.cancel"]
+status = "different"
+impl = "apps/ultar-calendar/src/view/form.rs, apps/ultar-calendar/src/form.rs"
+test = "apps/ultar-calendar/tests/window.rs (a_question_that_is_cancelled_changes_nothing)"
+boards = "CalendarForm:1"
+note = "board approved 25.12.2026; closes at once; the approved text asks first when something was typed (only closing the window does)"
+
+[action."calendar.file.take"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/dialog.rs, apps/ultar-calendar/src/files.rs"
+test = "apps/ultar-calendar/tests/window.rs (an_invitation_is_shown_before_it_is_taken_and_called_off_again)"
+boards = "CalendarFile:1"
+note = "board approved 25.12.2026"
+
+[action."calendar.file.cancel"]
+status = "ok"
+impl = "apps/ultar-calendar/src/view/dialog.rs, apps/ultar-calendar/src/files.rs"
+test = "apps/ultar-calendar/tests/window.rs (an_invitation_is_shown_before_it_is_taken_and_called_off_again)"
+boards = "CalendarFile:1"
+note = "board approved 25.12.2026"
+
+[action."disks.page"]
+status = "ok"
+impl = "apps/ultar-disks/src/app.rs"
+test = "apps/ultar-disks/tests/plates.rs (every_disk_is_shown_with_its_state_and_its_partitions)"
+boards = "DisksCreate:2, DisksDelete:2, DisksErase:2, DisksFormatSecret:2, DisksLocked:2, DisksPartitions:2, DisksWork:2"
+note = "board approved 25.12.2026"
+
+[action."disks.unlock"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/cards.rs"
+test = "apps/ultar-disks/tests/encrypted.rs (an_encrypted_drive_is_unlocked_from_its_card)"
+boards = "DisksLocked:2"
+note = "board approved 25.12.2026; the system dialog asks for the password"
+
+[action."disks.format.encrypt"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/question.rs"
+test = "apps/ultar-disks/tests/encrypted.rs (a_drive_is_formatted_with_a_password)"
+boards = "DisksCreate:1, DisksFormatSecret:1"
+note = "board approved 25.12.2026"
+
+[action."disks.part.create"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/plates.rs, apps/ultar-disks/src/change.rs, apps/ultar-disks/src/app/whole.rs"
+test = "apps/ultar-disks/tests/plates.rs (a_partition_is_made_in_free_room)"
+boards = "DisksCreate:1, DisksDelete:1, DisksErase:1, DisksPartitions:1"
+note = "board approved 25.12.2026"
+
+[action."disks.change.name"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/plates.rs, apps/ultar-disks/src/change.rs, apps/ultar-disks/src/app/whole.rs"
+test = "apps/ultar-disks/tests/plates.rs (a_partition_is_made_in_free_room)"
+boards = "DisksCreate:1"
+note = "board approved 25.12.2026"
+
+[action."disks.change.size"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/plates.rs, apps/ultar-disks/src/change.rs, apps/ultar-disks/src/app/whole.rs"
+test = "apps/ultar-disks/tests/plates.rs (a_partition_is_made_in_free_room)"
+boards = "DisksCreate:1"
+note = "board approved 25.12.2026"
+
+[action."disks.part.more"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/plates.rs, apps/ultar-disks/src/change.rs"
+test = "apps/ultar-disks/tests/plates.rs (a_partition_is_named_enlarged_and_deleted)"
+boards = "DisksCreate:1, DisksDelete:1, DisksErase:1, DisksPartitions:1"
+note = "board approved 25.12.2026"
+
+[action."disks.disk.table"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/plates.rs, apps/ultar-disks/src/change.rs"
+test = "apps/ultar-disks/tests/plates.rs (the_card_says_how_far_a_change_is_and_how_it_ended)"
+boards = "DisksCreate:1, DisksDelete:1, DisksErase:1, DisksPartitions:1"
+note = "board approved 25.12.2026"
+
+[action."disks.disk.erase"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/whole.rs, apps/ultar-disks/src/change.rs"
+test = "apps/ultar-disks/tests/plates.rs (a_disk_is_erased_the_way_that_was_chosen)"
+boards = "DisksCreate:1, DisksDelete:1, DisksErase:1, DisksPartitions:1"
+note = "board approved 25.12.2026"
+
+[action."disks.erase.way"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/whole.rs, apps/ultar-disks/src/change.rs"
+test = "apps/ultar-disks/tests/plates.rs (a_disk_is_erased_the_way_that_was_chosen)"
+boards = "DisksErase:3"
+note = "board approved 25.12.2026"
+
+[action."disks.change.go"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/whole.rs, apps/ultar-disks/src/change.rs"
+test = "apps/ultar-disks/tests/plates.rs (a_disk_is_erased_the_way_that_was_chosen)"
+boards = "DisksCreate:1, DisksDelete:1, DisksErase:1"
+note = "board approved 25.12.2026"
+
+[action."disks.change.cancel"]
+status = "ok"
+impl = "apps/ultar-disks/src/app/whole.rs, apps/ultar-disks/src/change.rs"
+test = "apps/ultar-disks/tests/plates.rs (a_partition_is_made_in_free_room)"
+boards = "DisksCreate:1, DisksDelete:1, DisksErase:1"
+note = "board approved 25.12.2026"
+
+[action."drive.password"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/drive.rs, platform/ultar-mobile/src/dialog/drive.rs"
+test = "platform/ultar-desktop/tests/drive_question.rs (a_drive_is_opened_with_one_field_and_a_wrong_password_is_said_there), platform/ultar-mobile/tests/drive_question.rs (cancel_answers_nothing_and_unlock_takes_the_field)"
+boards = "CompactDrivePassword:1, CompactDriveUnlock:1, SysDrivePassword:1, SysDriveUnlock:1"
+note = "board approved 25.12.2026"
+
+[action."drive.go"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/drive.rs, platform/ultar-mobile/src/dialog/drive.rs"
+test = "platform/ultar-desktop/tests/drive_question.rs (a_drive_is_opened_with_one_field_and_a_wrong_password_is_said_there), platform/ultar-mobile/tests/drive_question.rs (cancel_answers_nothing_and_unlock_takes_the_field)"
+boards = "CompactDrivePassword:1, CompactDriveUnlock:1, SysDrivePassword:1, SysDriveUnlock:1"
+note = "board approved 25.12.2026"
+
+[action."drive.repeat"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/drive.rs, platform/ultar-mobile/src/dialog/drive.rs"
+test = "platform/ultar-desktop/tests/drive_question.rs (a_new_password_is_typed_twice_and_a_slip_is_said_at_its_field), platform/ultar-mobile/tests/drive_question.rs (the_sheet_asks_once_to_open_and_twice_for_a_new_password)"
+boards = "CompactDrivePassword:1, SysDrivePassword:1"
+note = "board approved 25.12.2026"
+
+[action."drive.cancel"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/drive.rs, platform/ultar-mobile/src/dialog/drive.rs"
+test = "platform/ultar-desktop/tests/drive_question.rs (every_part_is_inside_the_dialog), platform/ultar-mobile/tests/drive_question.rs (cancel_answers_nothing_and_unlock_takes_the_field)"
+boards = "CompactDrivePassword:1, CompactDriveUnlock:1, SysDrivePassword:1, SysDriveUnlock:1"
+note = "board approved 25.12.2026"
+
+[action."files.pack.name"]
+status = "ok"
+impl = "apps/ultar-files/src/view/packing.rs, apps/ultar-files/src/view/dialogs.rs"
+test = "apps/ultar-files/tests/pack.rs (the_question_makes_the_archive_it_says)"
+boards = "CompactFilesPack:1, FilesPack:1"
+note = "board approved 25.12.2026"
+
+[action."files.pack.kind"]
+status = "ok"
+impl = "apps/ultar-files/src/view/packing.rs, apps/ultar-files/src/view/dialogs.rs"
+test = "apps/ultar-files/tests/pack.rs (the_question_makes_the_archive_it_says)"
+boards = "CompactFilesPack:3, FilesPack:3"
+note = "board approved 25.12.2026"
+
+[action."files.pack.password"]
+status = "ok"
+impl = "apps/ultar-files/src/view/packing.rs, apps/ultar-files/src/view/dialogs.rs"
+test = "apps/ultar-files/tests/pack.rs (the_question_makes_the_archive_it_says)"
+boards = "CompactFilesPack:1, FilesPack:1"
+note = "board approved 25.12.2026"
+
+[action."files.pack.repeat"]
+status = "ok"
+impl = "apps/ultar-files/src/view/packing.rs, apps/ultar-files/src/view/dialogs.rs"
+test = "apps/ultar-files/tests/pack.rs (the_question_makes_the_archive_it_says)"
+boards = "CompactFilesPack:1, FilesPack:1"
+note = "board approved 25.12.2026"
+
+[action."files.pack.go"]
+status = "ok"
+impl = "apps/ultar-files/src/view/packing.rs, apps/ultar-files/src/view/dialogs.rs"
+test = "apps/ultar-files/tests/pack.rs (the_question_makes_the_archive_it_says)"
+boards = "CompactFilesPack:1, FilesPack:1"
+note = "board approved 25.12.2026"
+
+[action."files.pack.parts"]
+status = "ok"
+impl = "apps/ultar-files/src/view/packing.rs, apps/ultar-files/src/view/dialogs.rs"
+test = "apps/ultar-files/tests/pack.rs (a_part_can_be_asked_for_and_the_first_one_opens_all)"
+boards = "CompactFilesPack:1, FilesPack:1"
+note = "board approved 25.12.2026"
+
+[action."files.pack.cancel"]
+status = "ok"
+impl = "apps/ultar-files/src/view/packing.rs, apps/ultar-files/src/view/dialogs.rs"
+test = "apps/ultar-files/tests/clicks.rs"
+boards = "CompactFilesPack:1, FilesPack:1"
+note = "board approved 25.12.2026; the Cancel of every question of the window"
+
+[action."files.pick.choose"]
+status = "ok"
+impl = "apps/ultar-files/src/view/window.rs, apps/ultar-files/src/pick.rs"
+test = "apps/ultar-files/tests/pick.rs (a_file_request_takes_one_file_by_button_or_double_click)"
+boards = "CompactPicker:1"
+note = "board approved 25.12.2026"
+
+[action."files.pick.cancel"]
+status = "ok"
+impl = "apps/ultar-files/src/view/window.rs, apps/ultar-files/src/pick.rs"
+test = "apps/ultar-files/tests/pick.rs (cancel_and_closing_answer_cancelled_once)"
+boards = "CompactPicker:1, FilesPickSave:1"
+note = "board approved 25.12.2026"
+
+[action."files.pick.name"]
+status = "ok"
+impl = "apps/ultar-files/src/view/window.rs, apps/ultar-files/src/pick.rs"
+test = "apps/ultar-files/tests/pick.rs (save_as_hands_over_a_new_name_in_the_folder_the_person_walked_to, save_as_onto_a_file_asks_before_it_replaces)"
+boards = "FilesPickSave:1"
+note = "board approved 25.12.2026"
+
+[action."files.pick.save"]
+status = "ok"
+impl = "apps/ultar-files/src/view/window.rs, apps/ultar-files/src/pick.rs"
+test = "apps/ultar-files/tests/pick.rs (save_as_hands_over_a_new_name_in_the_folder_the_person_walked_to, save_as_onto_a_file_asks_before_it_replaces)"
+boards = "FilesPickSave:1"
+note = "board approved 25.12.2026"
+
+[action."files.places"]
+status = "ok"
+impl = "apps/ultar-files/src/view/toolbar.rs"
+test = "apps/ultar-files/tests/phone.rs (the_toolbar_of_a_phone_fits_and_the_search_has_a_row)"
+boards = "CompactFiles:1, CompactPicker:1, CompactSharedFolders:1"
+note = "board approved 25.12.2026; only in a narrow window"
+
+[action."files.search.open"]
+status = "ok"
+impl = "apps/ultar-files/src/view/toolbar.rs"
+test = "apps/ultar-files/tests/phone.rs (the_toolbar_of_a_phone_fits_and_the_search_has_a_row)"
+boards = "CompactFiles:1, CompactPicker:1, CompactSharedFolders:1"
+note = "board approved 25.12.2026; only in a narrow window"
+
+[action."files.more"]
+status = "ok"
+impl = "apps/ultar-files/src/view/toolbar.rs"
+test = "apps/ultar-files/tests/phone.rs (more_holds_what_the_folder_offers_and_one_tap_opens)"
+boards = "CompactFiles:1, CompactPicker:1"
+note = "board approved 25.12.2026; only in a narrow window"
+
+[action."files.share.item"]
+status = "ok"
+impl = "apps/ultar-files/src/view/shared.rs, apps/ultar-files/src/outer.rs"
+test = "apps/ultar-files/tests/shared.rs (the_page_says_who_has_what_copies_anew_and_ends_it)"
+boards = "SharedFolders:3"
+note = "board approved 25.12.2026"
+
+[action."files.share.again"]
+status = "ok"
+impl = "apps/ultar-files/src/view/shared.rs, apps/ultar-files/src/outer.rs"
+test = "apps/ultar-files/tests/shared.rs (the_page_says_who_has_what_copies_anew_and_ends_it)"
+boards = "SharedFolders:1"
+note = "board approved 25.12.2026"
+
+[action."files.share.stop"]
+status = "ok"
+impl = "apps/ultar-files/src/view/shared.rs, apps/ultar-files/src/outer.rs"
+test = "apps/ultar-files/tests/shared.rs (the_page_says_who_has_what_copies_anew_and_ends_it)"
+boards = "SharedFolders:3"
+note = "board approved 25.12.2026"
+
+[action."browser.library.tab"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/library.rs, apps/ultar-web/src/app/library.rs"
+test = "apps/ultar-web/tests/library.rs (an_address_is_copied_and_the_tabs_change_the_list)"
+boards = "BrowserLibrary:2"
+note = "board approved 25.12.2026"
+
+[action."browser.library.search"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/library.rs, apps/ultar-web/src/app/library.rs"
+test = "apps/ultar-web/tests/library.rs (a_page_is_found_as_it_is_typed_and_opened)"
+boards = "BrowserLibrary:1"
+note = "board approved 25.12.2026"
+
+[action."browser.library.open"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/library.rs, apps/ultar-web/src/app/library.rs"
+test = "apps/ultar-web/tests/library.rs (a_page_is_found_as_it_is_typed_and_opened)"
+boards = "BrowserLibrary:4"
+note = "board approved 25.12.2026"
+
+[action."browser.library.more"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/library.rs, apps/ultar-web/src/app/library.rs"
+test = "apps/ultar-web/tests/library.rs (a_bookmark_is_renamed_removed_and_brought_back)"
+boards = "BrowserLibrary:4"
+note = "board approved 25.12.2026"
+
+[action."browser.library.span"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/library.rs, apps/ultar-web/src/app/library.rs"
+test = "apps/ultar-web/tests/library.rs (a_part_of_the_history_is_forgotten_and_one_page_alone)"
+boards = "BrowserLibrary:1"
+note = "board approved 25.12.2026"
+
+[action."browser.library.forget"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/library.rs, apps/ultar-web/src/app/library.rs"
+test = "apps/ultar-web/tests/library.rs (a_part_of_the_history_is_forgotten_and_one_page_alone)"
+boards = "BrowserLibrary:1"
+note = "board approved 25.12.2026"
+
+[action."browser.library.close"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/library.rs, apps/ultar-web/src/app/library.rs"
+test = "apps/ultar-web/tests/library.rs (a_part_of_the_history_is_forgotten_and_one_page_alone)"
+boards = "BrowserLibrary:1"
+note = "board approved 25.12.2026"
+
+[action."browser.vault.master"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/vault_forms.rs, apps/ultar-web/src/app/vault_keep.rs"
+test = "apps/ultar-web/tests/vault_keep.rs (without_a_vault_the_browser_makes_one_and_keeps_a_login_in_it)"
+boards = "BrowserVaultNew:2"
+note = "board approved 25.12.2026"
+
+[action."browser.vault.create"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/vault_forms.rs, apps/ultar-web/src/app/vault_keep.rs"
+test = "apps/ultar-web/tests/vault_keep.rs (without_a_vault_the_browser_makes_one_and_keeps_a_login_in_it)"
+boards = "BrowserVaultNew:1"
+note = "board approved 25.12.2026"
+
+[action."browser.vault.user"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/vault_forms.rs, apps/ultar-web/src/app/vault_keep.rs"
+test = "apps/ultar-web/tests/vault_keep.rs (without_a_vault_the_browser_makes_one_and_keeps_a_login_in_it)"
+boards = "BrowserVaultSave:1"
+note = "board approved 25.12.2026"
+
+[action."browser.vault.make"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/vault_forms.rs, apps/ultar-web/src/app/vault_keep.rs"
+test = "apps/ultar-web/tests/vault_keep.rs (without_a_vault_the_browser_makes_one_and_keeps_a_login_in_it)"
+boards = "BrowserVaultSave:1"
+note = "board approved 25.12.2026"
+
+[action."browser.vault.password"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/vault_forms.rs, apps/ultar-web/src/app/vault_keep.rs"
+test = "apps/ultar-web/tests/vault_keep.rs (without_a_vault_the_browser_makes_one_and_keeps_a_login_in_it)"
+boards = "BrowserVaultSave:1"
+note = "board approved 25.12.2026"
+
+[action."browser.vault.save"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/vault_forms.rs, apps/ultar-web/src/app/vault_keep.rs"
+test = "apps/ultar-web/tests/vault_keep.rs (without_a_vault_the_browser_makes_one_and_keeps_a_login_in_it)"
+boards = "BrowserVaultSave:1"
+note = "board approved 25.12.2026"
+
+[action."browser.vault.cancel"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/vault_forms.rs, apps/ultar-web/src/app/vault_keep.rs"
+test = "apps/ultar-web/tests/vault_keep.rs (a_password_is_changed_in_the_persons_own_file)"
+boards = "BrowserVaultNew:1, BrowserVaultSave:1"
+note = "board approved 25.12.2026"
+
+[action."clipboard.entry"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/clips.rs, platform/ultar-desktop/src/shell/clips.rs"
+test = "platform/ultar-desktop/tests/clips.rs (super_v_shows_the_copies_and_a_click_pastes_one)"
+boards = "ClipboardHistory:3"
+note = "board approved 25.12.2026"
+
+[action."clipboard.pin"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/clips.rs, platform/ultar-desktop/src/shell/clips.rs"
+test = "platform/ultar-desktop/tests/clips.rs (an_entry_is_pinned_forgotten_and_the_rest_cleared)"
+boards = "ClipboardHistory:3"
+note = "board approved 25.12.2026"
+
+[action."clipboard.forget"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/clips.rs, platform/ultar-desktop/src/shell/clips.rs"
+test = "platform/ultar-desktop/tests/clips.rs (an_entry_is_pinned_forgotten_and_the_rest_cleared)"
+boards = "ClipboardHistory:3"
+note = "board approved 25.12.2026"
+
+[action."clipboard.clear"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/clips.rs, platform/ultar-desktop/src/shell/clips.rs"
+test = "platform/ultar-desktop/tests/clips.rs (an_entry_is_pinned_forgotten_and_the_rest_cleared)"
+boards = "ClipboardHistory:1"
+note = "board approved 25.12.2026"
+
+[action."win.beside"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/beside.rs, platform/ultar-desktop/src/shell/beside.rs"
+test = "platform/ultar-desktop/tests/beside.rs (the_other_windows_of_the_workspace_stand_in_the_half_and_one_fills_it)"
+boards = "WindowBeside:3"
+note = "board approved 25.12.2026"
+
+[action."note.again"]
+status = "ok"
+impl = "system/core/ultar-launcher/src/unexpected.rs"
+test = "platform/ultar-desktop/tests/fell.rs (its_button_opens_the_app_again), system/core/ultar-launcher/tests/fell.rs"
+boards = "AppFell:2"
+note = "board approved 25.12.2026"
+
+[action."helper.suggestion.yes"]
+status = "ok"
+impl = "platform/ultar-desktop/src/model/suggest.rs, platform/ultar-mobile/src/view/helper.rs"
+test = "platform/ultar-desktop/tests/suggestion.rs (the_buttons_and_the_cross_tell_the_helper_and_the_card_goes), platform/ultar-mobile/tests/helper.rs (a_proposal_is_a_notice_at_home_and_is_answered_once)"
+boards = "CompactHelperSuggestion:1, HelperSuggestion:1"
+note = "board approved 25.12.2026"
+
+[action."helper.suggestion.no"]
+status = "ok"
+impl = "platform/ultar-desktop/src/model/suggest.rs, platform/ultar-mobile/src/view/helper.rs"
+test = "platform/ultar-desktop/tests/suggestion.rs (the_buttons_and_the_cross_tell_the_helper_and_the_card_goes), platform/ultar-mobile/tests/helper.rs (a_proposal_is_a_notice_at_home_and_is_answered_once)"
+boards = "CompactHelperSuggestion:1, HelperSuggestion:1"
+note = "board approved 25.12.2026"
+
+[action."consent.allow"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/consent.rs, platform/ultar-mobile/src/dialog/questions.rs"
+test = "platform/ultar-desktop/tests/consent.rs (an_ordinary_step_is_allowed_or_denied_without_a_password), platform/ultar-mobile/tests/dialog_clicks.rs (the_helpers_step_is_allowed_or_denied_with_a_tap)"
+boards = "CompactHelperConsent:1, SysHelperConsent:1"
+note = "board approved 25.12.2026; deny has the focus"
+
+[action."consent.deny"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/consent.rs, platform/ultar-mobile/src/dialog/questions.rs"
+test = "platform/ultar-desktop/tests/consent.rs (an_ordinary_step_is_allowed_or_denied_without_a_password), platform/ultar-mobile/tests/dialog_clicks.rs (the_helpers_step_is_allowed_or_denied_with_a_tap)"
+boards = "CompactHelperConsent:1, SysHelperConsent:1"
+note = "board approved 25.12.2026; deny has the focus"
+
+[action."owner.pin"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/secret.rs, platform/ultar-mobile/src/dialog/secret.rs"
+test = "platform/ultar-desktop/tests/consent.rs (was_that_you_asks_the_person_in_front_for_their_pin), platform/ultar-mobile/tests/dialog_clicks.rs (was_that_you_checks_the_pin_of_the_person_in_front)"
+boards = "CompactWasItYou:1, SysWasItYou:1"
+note = "board approved 25.12.2026"
+
+[action."owner.confirm"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/secret.rs, platform/ultar-mobile/src/dialog/secret.rs"
+test = "platform/ultar-desktop/tests/consent.rs (was_that_you_asks_the_person_in_front_for_their_pin), platform/ultar-mobile/tests/dialog_clicks.rs (was_that_you_checks_the_pin_of_the_person_in_front)"
+boards = "CompactWasItYou:1, SysWasItYou:1"
+note = "board approved 25.12.2026"
+
+[action."owner.cancel"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/secret.rs, platform/ultar-mobile/src/dialog/secret.rs"
+test = "platform/ultar-desktop/tests/consent.rs (was_that_you_asks_the_person_in_front_for_their_pin), platform/ultar-mobile/tests/dialog_clicks.rs (was_that_you_checks_the_pin_of_the_person_in_front)"
+boards = "CompactWasItYou:1, SysWasItYou:1"
+note = "board approved 25.12.2026"
+
+[action."mobile.helper"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/home.rs, platform/ultar-mobile/src/view/assistant.rs"
+test = "platform/ultar-mobile/tests/helper.rs (the_button_beside_the_search_opens_the_page_only_where_there_is_a_helper)"
+boards = "CompactHelperFigure:1"
+note = "board approved 25.12.2026"
+
+[action."mobile.helper.example"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/assistant.rs"
+test = "platform/ultar-mobile/tests/helper.rs (asking_shows_the_steps_the_waiting_and_the_answer_newest_first)"
+boards = "CompactHelperEmpty:3"
+note = "board approved 25.12.2026"
+
+[action."mobile.helper.settings"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/helper.rs"
+test = "platform/ultar-mobile/tests/helper.rs (a_helper_that_does_not_run_or_only_explains_says_so)"
+boards = "CompactHelper:1, CompactHelperEmpty:1"
+note = "board approved 25.12.2026"
+
+[action."mobile.nav.home"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/bars.rs (nav)"
+test = "platform/ultar-mobile/tests/clicks.rs (the_navigation_bar_works_on_every_open_screen)"
+boards = "PhoneWaiting:1"
+note = "board approved 25.12.2026"
+
+[action."mobile.nav.back"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/bars.rs (nav)"
+test = "platform/ultar-mobile/tests/clicks.rs (the_navigation_bar_works_on_every_open_screen)"
+boards = "PhoneWaiting:1"
+note = "board approved 25.12.2026"
+
+[action."mobile.nav.recents"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/bars.rs (nav)"
+test = "platform/ultar-mobile/tests/clicks.rs (recents_open_close_and_clear), platform/ultar-mobile/tests/scenarios.rs"
+boards = "PhoneWaiting:1"
+note = "board approved 25.12.2026"
+
+[action."installer.repair.confirm"]
+status = "ok"
+impl = "platform/ultar-installer-ui/src/{repair,view/repair}.rs"
+test = "platform/ultar-installer-ui/tests/{repair_ui,design_conformance}.rs"
+boards = "InstallerRepair:1"
+
+# drafts (design/entwuerfe)
+[action."files.locked"]
+status = "ok"
+impl = "apps/ultar-files/src/view/overview.rs"
+test = "apps/ultar-files/tests/device_g1.rs"
+boards = "ExplorerLocked:2"
+note = "Entwurf Welle 4; the system dialog asks for the password"

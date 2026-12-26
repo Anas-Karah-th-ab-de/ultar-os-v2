@@ -1,4 +1,4 @@
-//! In the middle of a free half: the windows that could fill it (draft board *WindowBeside*,
+//! In the middle of a free half: the windows that could fill it (board *WindowBeside*,
 //! OFFEN-PLAN 11.12), each with the sign of its app.
 
 use super::geometry::{self, Placement};

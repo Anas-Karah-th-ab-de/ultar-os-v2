@@ -1,6 +1,7 @@
 //! What the helper can do: a short list of tools, each one a call on the system bus.
 //! A tool that is not in this list does not exist for the helper, whatever a model says.
 
+use crate::clock::Now;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use ultar_bus::messages::agent::{
@@ -445,6 +446,11 @@ pub trait Toolbox {
     /// `call` with what is plain slips of a model set right (nothing, unless overridden).
     fn mend(&self, call: Call) -> Call {
         call
+    }
+
+    /// The day and the time where the person is (not known, unless overridden).
+    fn now(&self) -> Option<Now> {
+        None
     }
 
     /// Whether the person told the helper to keep something with a word of `request` in it.

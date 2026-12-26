@@ -8,6 +8,7 @@ mod common;
 use common::*;
 use std::fmt::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_office::docx::read_zip_entry;
@@ -48,12 +49,22 @@ fn frame() -> u64 {
     value.trim().parse().unwrap()
 }
 
-/// The most memory this process had so far, in MB.
-fn peak() -> u64 {
+/// What the kernel says about the memory of this process in the line `name`, in MB.
+fn memory(name: &str) -> Option<u64> {
     let status = std::fs::read_to_string("/proc/self/status").unwrap();
-    let line = status.lines().find_map(|l| l.strip_prefix("VmHWM:"));
-    let kib = line.unwrap().trim().trim_end_matches(" kB");
-    kib.parse::<u64>().unwrap() / 1024
+    let line = status.lines().find_map(|l| l.strip_prefix(name))?;
+    let kib = line.trim().trim_end_matches(" kB");
+    Some(kib.parse::<u64>().unwrap() / 1024)
+}
+
+/// The most memory this process had so far, in MB. The Ultar kernel says only how much it has now:
+/// there it is the most this was asked at.
+fn peak() -> u64 {
+    static SEEN: AtomicU64 = AtomicU64::new(0);
+    memory("VmHWM:").unwrap_or_else(|| {
+        let now = memory("VmRSS:").unwrap();
+        SEEN.fetch_max(now, Ordering::Relaxed).max(now)
+    })
 }
 
 /// Begins something a thread of its own goes on with, as the window does, and waits until it no

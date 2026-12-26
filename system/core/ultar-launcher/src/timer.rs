@@ -5,6 +5,7 @@
 use crate::appid::AppId;
 use crate::instances::{Instance, Key};
 use crate::launcher::{app_id, lock, Launcher};
+use crate::size::Taken;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -43,13 +44,17 @@ impl Launcher {
                             .map(|i| i.status(role))
                     })
                     .collect(),
-                size_bytes: core.size(id, index, now, &mut pending),
+                size_bytes: core.size(id, index, now, &mut pending).map(Taken::sum),
             })
             .collect();
         // the installed language packs are listed with the apps (profile `locale`)
         let packs = Launcher::locale_list(&core.config);
         drop(core);
-        self.fill_sizes(&mut apps, pending, now);
+        self.fill_sizes(pending, now, |index, taken| {
+            if let Some(app) = apps.get_mut(index) {
+                app.size_bytes = taken.map(Taken::sum);
+            }
+        });
         let room = MAX_APPS.saturating_sub(apps.len());
         apps.extend(packs.into_iter().take(room));
         apps

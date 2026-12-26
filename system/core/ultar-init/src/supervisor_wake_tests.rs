@@ -57,6 +57,66 @@ fn a_call_wakes_the_one_service_that_names_it_and_a_leaving_one_comes_back() {
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
 
+/// Waits until nothing of `sup` runs any more; for it that was at `now`.
+fn all_end(sup: &mut Supervisor, now: Instant) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while sup.status().iter().any(|s| s.pid != 0) {
+        assert!(Instant::now() < deadline, "{}", sup.status_text());
+        std::thread::sleep(Duration::from_millis(5));
+        reap_own(sup, now);
+    }
+}
+
+/// A service on demand that crashes again and again (its reader dies of a picture) is not off
+/// until the device starts anew: after a rest the next call gives it one more try, and one good
+/// run ends the row. A call never waits for a start that comes too late for it.
+#[test]
+fn a_call_gives_a_service_that_crashed_one_more_try_after_its_rest() {
+    use ultar_bus::messages::init::WakeOutcome::{Coming, Unable};
+    let dir = temp("crashrest");
+    let good = dir.join("good");
+    let file = format!(
+        "exec = \"/bin/sh\"\nargs = [\"-c\", \"test -e {}\"]\nmanual = true\n{SLEEPS}",
+        good.display()
+    );
+    let mut sup = supervisor(&dir, vec![spec("reader", &file)]);
+    let call = |sup: &mut Supervisor, now| sup.wake("x", "app.images", now);
+    let seen = |sup: &Supervisor| (sup.state_of("reader"), starts(sup, "reader"));
+    let (failed, backoff) = (Some(ServiceState::Failed), Some(ServiceState::Backoff));
+    let mut now = Instant::now();
+    assert_eq!(call(&mut sup, now), Coming);
+    all_end(&mut sup, now);
+    while sup.state_of("reader") == backoff {
+        let next = sup.next_deadline().unwrap();
+        let soon = next.duration_since(now) < Duration::from_secs(20);
+        assert_eq!(call(&mut sup, now) == Coming, soon, "{:?}", next - now);
+        now = next;
+        sup.tick(now);
+        all_end(&mut sup, now);
+    }
+    assert_eq!(seen(&sup), (failed, 10));
+    // its rest: whoever calls hears it at once
+    let rest = crate::unit::CRASH_REST;
+    assert_eq!(call(&mut sup, now + rest / 2), Unable);
+    assert_eq!(seen(&sup), (failed, 10));
+    // then one more try, not ten
+    now += rest;
+    assert_eq!(call(&mut sup, now), Coming);
+    all_end(&mut sup, now);
+    assert_eq!(seen(&sup), (failed, 11));
+    assert_eq!(call(&mut sup, now + Duration::from_secs(1)), Unable);
+    // the next one works, and the row is over: what fails now is the first of a new one
+    std::fs::write(&good, b"").unwrap();
+    now += rest;
+    assert_eq!(call(&mut sup, now), Coming);
+    all_end(&mut sup, now);
+    assert_eq!(seen(&sup), (RESTING, 12));
+    std::fs::remove_file(&good).unwrap();
+    assert_eq!(call(&mut sup, now), Coming);
+    all_end(&mut sup, now);
+    assert_eq!(seen(&sup), (backoff, 13));
+}
+
 /// Three services that sleep: one woken by a topic, one by `device` appearing, one by a timer.
 fn sleepers(dir: &std::path::Path, device: &std::path::Path) -> Supervisor {
     let life = "manual = true\nrestart = \"on-failure\"\nidle_stop = 60";

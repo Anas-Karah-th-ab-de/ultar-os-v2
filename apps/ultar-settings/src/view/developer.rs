@@ -1,4 +1,4 @@
-//! Sharing › Developer access (draft board *SettingsDeveloper*, OFFEN-PLAN 7.6a): the switch and
+//! Sharing › Developer access (board *SettingsDeveloper*, OFFEN-PLAN 7.6a): the switch and
 //! the remote control (settings rows), and the public keys that may sign in – shown by the
 //! name in their line and their fingerprint, added and taken back only after an administrator
 //! confirmed it in the system dialog. Names and fingerprints are data.

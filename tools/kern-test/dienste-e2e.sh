@@ -36,5 +36,7 @@ if grep -aq "DIENSTE: ALLES OK" "$LOG" && [ "$clean" = 1 ] && ! grep -aqiE "kern
   echo "ok    DIENSTE: ALLES OK (system services behind the shell, every service ended with code 0)"
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^DIENSTE" "$LOG"; fi
 else
-  echo "FAIL  DIENSTE"; grep -aE "DIENSTE|ultar-init|refused|exit " "$LOG" | tail -40; exit 1
+  echo "FAIL  DIENSTE"; grep -aE "DIENSTE|ultar-init|refused|exit " "$LOG" | tail -40
+  # (a message of several lines: its rest)
+  grep -aA40 "[A-Z]: FEHLER" "$LOG" | tail -n +2; exit 1
 fi

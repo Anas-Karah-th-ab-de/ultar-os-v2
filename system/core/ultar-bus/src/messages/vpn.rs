@@ -62,7 +62,8 @@ pub struct VpnState {
     pub unavailable: Option<VpnUnavailable>,
     /// The saved tunnels.
     pub profiles: Vec<VpnProfile>,
-    /// The tunnel switched on.
+    /// The tunnel switched on, also while it connects or could not start ([`VpnStatus::Failed`]): a full one lets
+    /// nothing around it until it is switched off.
     pub active: Option<String>,
     /// Its state.
     pub status: VpnStatus,

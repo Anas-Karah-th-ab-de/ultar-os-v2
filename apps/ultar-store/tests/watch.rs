@@ -13,12 +13,16 @@ use ultar_store::settings::AppUpdateSettings;
 use ultar_store::state::InstalledApp;
 use ultar_store::watch::{Apps, Desk, Note, Watcher};
 
+/// What a package weighs in the catalogue of these tests.
+const WEIGHT: u64 = 4_000_000;
+
 /// The built-in catalogue offering version 2.0.0 of the office tools and the coder.
 fn backend() -> ScriptedBackend {
     let mut loaded = common::loaded_from_asset();
     for app in &mut loaded.catalog.apps {
         if app.id == "km-office" || app.id == "coder" {
             app.version = Some("2.0.0".into());
+            app.size_download = Some(WEIGHT);
         }
     }
     ScriptedBackend::with_catalog(Ok(loaded))
@@ -29,7 +33,7 @@ fn app(id: &str, version: &str) -> InstalledApp {
         id: id.into(),
         version: version.into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     }
 }
 
@@ -270,15 +274,17 @@ fn update_in_the_notification_installs_what_waits_as_the_store_does() {
         [Note::Available(2), Note::Updated(2)],
         "nothing waits any more"
     );
-    // the same command as the window's: the catalogue's permissions go to the launcher
-    let with_rights = be.seen().into_iter().all(|c| match c {
+    // the same command as the window's: the catalogue's permissions go to the launcher, and
+    // there is room at least for the package before it is loaded (OFFEN-PLAN 2.6a)
+    let as_the_window = be.seen().into_iter().all(|c| match c {
         Command::Install {
             catalog_permissions,
+            needs,
             ..
-        } => catalog_permissions.is_some(),
+        } => catalog_permissions.is_some() && needs == Some(WEIGHT),
         _ => true,
     });
-    assert!(with_rights, "{:?}", be.seen());
+    assert!(as_the_window, "{:?}", be.seen());
     assert_eq!(watcher.notified(), "");
 }
 

@@ -27,6 +27,9 @@ cp -a "$T/area" "$T/test-area"; echo "TEST_EXTRA=xvfb TEST_PACKAGE=" >"$T/test-a
 if sh tools/foreign/write-component.sh "$T/test-area" "$T/nope" "x" 2>/dev/null; then fail "a test area became a component"; fi
 STEM=$(sh tools/foreign/write-component.sh "$T/area" "$T/component" "Linux area (e2e)")
 [ "$STEM" = "foreign.linux-runtime-$VER-amd64" ] || fail "stem $STEM"
+# what it takes unpacked: its two small files and four folders, a block each (the Store and the service ask for that room)
+grep -qx "unpacked = $((6 * 4096))" "$T/component/manifest.toml" && grep -qx "size_installed = $((6 * 4096))" "$T/component/catalog.toml" \
+  || fail "room: $(grep -h '^unpacked\|^size_installed' "$T/component/manifest.toml" "$T/component/catalog.toml" | tr '\n' ' ')"
 
 # 2 packed for the portal
 OUTZIP=$(bash tools/release/pack-upload.sh components "$T/component" | tee "$T/pack.log" | sed -n 's/^PACK-UPLOAD: OK \([^ ]*\) .*/\1/p')

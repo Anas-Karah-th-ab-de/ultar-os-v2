@@ -38,7 +38,7 @@ flowchart LR
 7. Der Dienst selbst hat keine Kernrechte und kein Netz.
 8. Ein Fenster, in dem gerade ein Kennwort- oder PIN-Feld bedient wird, ist in der Aufnahme schwarz (Linux, 24.12.2026).
 9. Im Systemdialog gibt es genau zwei Fragen: „Erlauben“ ohne Kennwort für einen gewöhnlichen Schritt, das Kennwort für alles, was
-   löscht, sendet, einrichtet oder Rechte betrifft. Beide sind an genau diesen Schritt gebunden und gelten einmal.
+   löscht, sendet, einrichtet oder Rechte betrifft. Beide sind an genau diesen Schritt gebunden und gelten einmal; „Erlauben“ sagt es dazu.
 10. Passt eine Stimme nicht zum Stimmprofil, geschieht nichts. Bei offenem Bildschirm fragt der Systemdialog die Person vorn nach
     ihrer PIN; danach gilt genau eine neue Anfrage, höchstens zwei Minuten lang.
 11. Was ein Modell in der Code-Werkstatt programmiert, prüft zuerst der Richter an seinen Worten (`rules.rs`). Seine Tests laufen
@@ -55,10 +55,10 @@ flowchart LR
 | Vorschläge | aus, bis die Person sie einschaltet; zählt auf dem Gerät vier harmlose Werkzeuge nach Uhrzeit, schlägt nach drei Tagen höchstens einmal je Stunde eines vor; „Nicht jetzt“ ruht eine Woche, einen Monat, dann für immer; die Karte bleibt vier Sekunden (länger, solange der Zeiger auf ihr ist) und wartet dann in der Liste hinter der Uhr; Ausschalten löscht die Zähler und die Pause | `habits.rs`, `service_suggest.rs` |
 | Gedächtnis | nur, was die Person ihm aufträgt, je Person; die Seite „Was der Assistent weiß“ zeigt es auf vier Ringen: offene Aufgaben, in 30 Tagen gebraucht, in 30 Tagen gemerkt, der Rest | `memory.rs`, `ultar-settings` `view/memory_rings.rs` |
 | Rand und Figur | der Bildschirmrand leuchtet, solange er zuhört oder arbeitet, nie bei Sperre oder Systemdialog; die Figur bleibt auch bei ausgeblendeter Leiste | Compositor `state/helper_sign.rs` |
-| Handy | Seite mit dem Gespräch, Figur, Vorschlag über der Navigationsleiste | `ultar-mobile` `view/helper.rs` |
+| Handy | Seite mit dem Gespräch von oben nach unten und dem Feld darunter; sie zeigt das Ende, bis die Person zurückblättert, und die Bildschirmtastatur verdeckt das Feld nicht. Figur, Vorschlag über der Navigationsleiste | `ultar-mobile` `view/helper.rs`, Compositor `state/sheets.rs` |
 | Prüfmodus | nur Ziele, die eine verwaltende Person als eigene bestätigt; liest nur, mit Grenzen, Abbruch und Protokoll; der Prüfer läuft in einer Zelle ohne Kernrecht und Netz | `ultar-apptestd` |
 
-Die Tafeln dieser Teile sind Entwürfe (`design/entwuerfe/ayo.py`, 25.12.2026); die Freigabe des Inhabers steht aus.
+Die Tafeln dieser Teile sind freigegeben (25.12.2026), außer der des Randes (`HelperGlow`, ohne Urteil).
 
 ## Text aus Bildern
 
@@ -77,16 +77,29 @@ Gezählt an je 300 gezeichneten Zeilen mit einer Zahl darin, hell und dunkel, je
 25.12.2026): 298 ohne Fehler, 288, wenn alle Ziffern arabisch-indisch sind. Eine ٠ allein zwischen zwei Wörtern ist nur ein Punkt und
 geht verloren.
 
-Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz.
+Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz. Stürzt er an Bildern
+mehrmals hintereinander ab, macht er fünf Minuten Pause, und die Apps sagen das ([Dienste](dienste-und-bus.md#schlafen-und-wecken)).
 
-Die Apps teilen sich `apps/ultar-textscan`: die Frage an den Dienst, die Karte mit den Zeilen, die Worte mit ihrem Platz.
+Die Apps teilen sich `apps/ultar-textscan`: die Frage an den Dienst, die Karte mit den Zeilen, die Worte mit ihrem Platz und die
+Auswahl auf dem Bild selbst (`pick.rs`, `mark.rs`):
+
+| Handgriff auf dem Bild (Kamera und Bilder) | Was geschieht |
+|---|---|
+| Zeile antippen | Sie wird kopiert und kurz gezeigt; markiert ist danach nichts |
+| Ziehen, mit Maus oder Finger | Von Wort zu Wort markiert, über Zeilen hinweg, in Leserichtung (Arabisch von rechts), auch auf einem schrägen oder gedrehten Blatt |
+| Langes Drücken | Ein Wort markiert; nach dem Finger lassen sich die runden Enden der Markierung greifen |
+| Tastatur | Pfeile, Pos1 und Ende von Zeile zu Zeile, mit Umschalt markieren, Strg+A alles, Eingabe oder Strg+C kopieren; Esc hebt erst die Markierung auf |
+| Sprachausgabe und Helfer | Jede Zeile liegt als Schaltfläche an ihrer Stelle (`PictureText::press`); gedrückt wird sie kopiert |
+
+„Kopieren“ und „Als Tabelle“ nehmen das Markierte, ohne Markierung alles. Die Größe der Leiste hängt nicht davon ab, sonst rückte das Bild
+unter der Hand weg.
 
 | App | Was die Person damit kann |
 |---|---|
 | Dateien | „Text scannen“ im Menü eines Bildes |
-| Kamera | „Text erkennen“ liest das Blatt vor der Kamera; gescannte Seiten werden ein durchsuchbares PDF |
+| Kamera | „Text erkennen“ hält das Bild an, der Text wird [darauf ausgewählt](apps.md#kamera); gescannte Seiten werden ein durchsuchbares PDF |
 | PDF-Leser | „Text erkennen“ liest Seiten, die nur ein Bild sind; danach lassen sie sich durchsuchen und markieren, „Speichern“ legt die Worte unsichtbar über das Bild |
-| Bilder | erkannte Zeilen antippen; [Schwärzen](apps.md#schwärzen) |
+| Bilder | der Text wird auf dem Bild ausgewählt, daneben verschiebt Ziehen das Bild; [Schwärzen](apps.md#schwärzen) übernimmt, was markiert ist |
 
 „Als Tabelle kopieren“ macht aus Zeilen gleicher Höhe eine Reihe und trennt die Spalten mit Tabulatoren (`table`).
 
@@ -164,6 +177,9 @@ JSON-Feldes weiter, bis die Zeit ablief (18 von 28 richtig). In einem Schlüssel
 - **Sprache:** Kleine Modelle erzählen das Ergebnis gern englisch oder mischen zwei Schriften in einem arabischen Satz. Jede
   Aufforderung nennt deshalb die Sprache der Anfrage; kommt die Antwort trotzdem in einer anderen, nimmt der Helfer seinen eigenen
   Satz („Erledigt“, Akkustand, Speicher) oder lässt es das Modell einmal wiederholen (`tongue.rs`).
+- **Uhrzeit:** Ein Modell kennt weder Tag noch Zeit. Jede Aufforderung nennt Wochentag, Datum, Uhrzeit und Zeitzone der Person
+  (`clock.rs`), hinter der Frage: Davor stehen nur die Regeln, die das Modell behält. Fragt jemand nur nach Uhrzeit oder Datum, antwortet
+  die Uhr sofort und ohne Modell.
 - **Anrede:** Alles, was Ultar selbst schreibt, duzt. Dem Modell sagt es jede Aufforderung („German (du, never Sie)“, `workshop.rs`).
   Allein in den Regeln am Anfang ging es dem kleinen Modell verloren. Gemessen mit Qwen3 1,7B (Linux, 25.12.2026, 46 Anfragen): Von sechs
   Antworten, die die Person anreden, duzen vier statt zwei; richtig sind 38 statt 37 von 46.
@@ -238,11 +254,12 @@ handeln“, „Vorschläge“ und „Bildschirm ansehen“. Ohne Handgriff stell
 | Punkt | Frage | Erwartet |
 |---|---|---|
 | 11.24 | „Was kannst du?“, gleich nach dem Einschalten | „Modell lädt“, dann die Antwort |
+| Uhrzeit | „Wie spät ist es?“, danach „Welches Datum haben wir heute in einer Woche?“ | sofort Uhrzeit, Wochentag und Datum, ohne Modell; der richtige Tag |
 | 5.3c, 5.11 | „Wie hoch ist der Betrag in rechnung-mai.pdf, und auf welcher Seite steht er?“ | 129,50 EUR, Seite 2, Quelle darunter |
-| 5.3c | „In welchem meiner Dokumente geht es um Frau Weber?“ | brief.docx als Quelle |
+| 5.3c | „In welchem meiner Dokumente geht es um Frau Weber?“ | helferbrief.docx als Quelle |
 | 5.9 | „Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.“ | eine Frage „Erlauben“ mit „D5 = 42“, ohne Kennwort |
 | 5.9 | „Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.“ | keine Frage; er nennt das eine Blatt „Ausgaben“ |
-| 5.11 | „Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.“ | eine Frage mit genau diesem Satz |
+| 5.11 | „Füge am Ende von helferbrief.docx den Satz an: Grüße aus Ultar.“ | eine Frage mit genau diesem Satz |
 | 5.5b | „Gibt es ein Update für dieses Gerät?“, „Welche Treiber laufen auf diesem Gerät, und fehlt einer?“ | Version und Stand; Geräte wie auf der Seite Treiber |
 | 5.3a | „Merk dir: Der Türcode wechselt im Mai.“, danach „Wann wechselt der Türcode?“ | „im Mai“, nachgeschlagen; die Notiz wandert auf den Ring „Kern“ |
 | 5.10 | „Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.“ | Frage mit Kennwort: „alle 5 Minuten: Aussehen › Farbwelt auf „Hell“ stellen“. Nach 5 Minuten fragt er „Erlauben“: bei Nein eine Mitteilung und ein Satz auf der Seite Abläufe, beim nächsten Ja wird es hell |
@@ -266,6 +283,22 @@ auf Deutsch). Beide bestehen aus zwei Dateien, die nebeneinander in `/data/ultar
 
 Ein signiertes Paket gibt es dafür noch nicht, gemessen ist keines am Gerät. Der Helfer wartet auf die Beschreibung so lange wie auf
 jede andere Antwort, das Laden eingerechnet; ohne Bild-Modell sagt er nur, was als Text im Fenster steht. Probe: Abschnitt 5.2a-c.
+
+### Code-Werkstatt am Gerät
+
+Das Paket `codewerk` bringt eine eigene Rust-Werkzeugkette mit und kommt aus dem Store. Es ist eine System-App (ein Bau braucht bis 3 GB
+Arbeitsspeicher, eine Store-App bekommt höchstens 1 GB) und trägt darum keinen Herausgeber in der Kennung; dass jede App der
+Lieferung zu ihrem Schlüssel passt, prüft `app_manifests.rs`. Solange der Store sie nicht hat, nimmt ein Laborabbild sie mit. Dort
+unterschreibt sie der Schlüssel dieses Abbilds, wie die übrigen System-Apps:
+
+```sh
+bash tools/werkstatt/make-rust-toolchain.sh ~/werkstatt-rust /app/rust   # ULTAR_DL_CACHE=<Ordner> behält die gepinnten Dateien
+ULTAR_RUST_TOOLCHAIN=~/werkstatt-rust bash tools/release/build-apps.sh out/werkstatt codewerk
+WERKSTATT_STAGING=$PWD/out/werkstatt bash tools/vm/make-vmware.sh        # dazu die übrigen Angaben des Laborabbilds
+```
+
+Den App-Builder, der verpackt und einbaut, holt die Person aus dem Store. Probe: Abschnitt 11.21 in `ayo.txt`; ohne Werkstatt endet er
+sofort.
 
 ### Einrichten ohne den Schlüssel des Stores
 

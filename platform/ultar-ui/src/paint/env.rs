@@ -16,6 +16,8 @@ pub struct TextSpec {
     pub role: FontRole,
     /// Overflow rule.
     pub overflow: Overflow,
+    /// The bytes from … to of the text that stand out in semibold.
+    pub strong: Option<(u32, u32)>,
 }
 
 impl TextSpec {
@@ -26,7 +28,14 @@ impl TextSpec {
             weight: Weight::Regular,
             role: FontRole::Text,
             overflow: Overflow::Clip,
+            strong: None,
         }
+    }
+
+    /// The same spec with the bytes `from..to` of the text in semibold: the word it is about.
+    pub const fn strong(mut self, from: u32, to: u32) -> TextSpec {
+        self.strong = Some((from, to));
+        self
     }
 
     /// The same spec with another weight.
@@ -132,6 +141,7 @@ impl PaintEnv {
             .with_role(spec.role)
             .with_overflow(spec.overflow);
         style.direction = self.direction;
+        style.strong = spec.strong;
         style
     }
 }

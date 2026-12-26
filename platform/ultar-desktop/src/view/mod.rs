@@ -44,7 +44,7 @@ use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, Space, ThemeKind};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::Card;
+use ultar_ui::widgets::{Card, Scroll};
 
 /// What an operable node means.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -456,29 +456,57 @@ pub fn new_ui(look: Look, size: Size, tr: &Translator) -> Result<Ui, UiError> {
 /// How a floating card is placed on the screen.
 pub type PlaceFn = fn(Size, Size, bool) -> Placement;
 
-/// A translucent surface with one floating card of `width` (a sheet of the bar): `fill`
-/// adds the card's content; the card's height follows it, the surface gets the shadow
-/// margins of `place`.
-pub fn card_sheet(
+/// The tree of a sheet with its card, and where the content goes: into the card, or – with
+/// `high`, the height of the card – into a part of it that scrolls.
+fn sheet_card(
     look: Look,
     screen: Size,
-    width: f32,
     tr: &Translator,
-    place: PlaceFn,
-    fill: impl FnOnce(&mut View, NodeId) -> Result<(), UiError>,
-) -> Result<(View, Placement), UiError> {
+    (width, high): (f32, Option<f32>),
+) -> Result<(View, NodeId), UiError> {
     let mut ui = new_ui(look, screen, tr)?;
     ui.set_transparent_background();
     ui.set_root_flex(Flex::column().cross(CrossAlign::Start));
     let flex = Flex::column()
         .padding(Padding::all(Space::S16))
         .gap(Space::S16);
-    let card = Card::new().floating().flex(flex);
     let root = ui.root();
-    let card = ui.add_sized(root, card, Sizing::width(width))?;
-    let mut view = View::new(ui);
+    let content = match high {
+        None => {
+            let card = Card::new().floating().flex(flex);
+            ui.add_sized(root, card, Sizing::width(width))?
+        }
+        Some(high) => {
+            let size = Sizing::width(width).with_height(high);
+            let card = ui.add_sized(root, Card::new().floating(), size)?;
+            ui.add_sized(card, Scroll::new().flex(flex), Sizing::grow(1))?
+        }
+    };
+    Ok((View::new(ui), content))
+}
+
+/// A translucent surface with one floating card of `width` (a sheet of the bar): `fill`
+/// adds the card's content; the card's height follows it, the surface gets the shadow
+/// margins of `place`. A card too high for the screen (a small one, large text, many
+/// networks) scrolls: the compositor would squeeze it into the room there is, and clicks
+/// would miss what is seen.
+pub fn card_sheet(
+    look: Look,
+    screen: Size,
+    width: f32,
+    tr: &Translator,
+    place: PlaceFn,
+    fill: impl Fn(&mut View, NodeId) -> Result<(), UiError>,
+) -> Result<(View, Placement), UiError> {
+    let (mut view, card) = sheet_card(look, screen, tr, (width, None))?;
     fill(&mut view, card)?;
-    let height = view.ui.content_size().h;
+    let mut height = view.ui.content_size().h;
+    let room = fitted::room(screen);
+    if height > room {
+        let (mut all, content) = sheet_card(look, screen, tr, (width, Some(room)))?;
+        fill(&mut all, content)?;
+        (view, height) = (all, room);
+    }
     let placement = place(
         screen,
         Size::new(width, height),

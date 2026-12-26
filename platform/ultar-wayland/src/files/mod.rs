@@ -110,9 +110,9 @@ fn readable(stream: &UnixStream) -> bool {
 
 /// The channel the launcher gave: the standard input itself, or a descriptor that comes ahead of
 /// what the program reads there (`false`).
-fn channel() -> Option<(UnixStream, bool)> {
+fn channel(given: &str) -> Option<(UnixStream, bool)> {
     let input = std::io::stdin();
-    match std::env::var(CHANNEL_ENV).ok()?.as_str() {
+    match given {
         "0" => {
             let own: OwnedFd = input.as_fd().try_clone_to_owned().ok()?;
             let stream = UnixStream::from(own);
@@ -143,8 +143,18 @@ impl Files {
     /// has no data directory – the app then runs without the chooser, as before. `windows`: the
     /// program is a Windows program.
     pub fn start(dir: &Path, windows: bool) -> Option<Self> {
+        let given = std::env::var(CHANNEL_ENV).ok()?;
+        let files = Self::on(&given, dir, windows);
+        if files.is_none() {
+            // the toolkit shows its own window then, with an empty folder: the log says why
+            eprintln!("ultar-wayland: no file window of the system: channel {given} is not usable");
+        }
+        files
+    }
+
+    fn on(given: &str, dir: &Path, windows: bool) -> Option<Self> {
         let home = std::env::var_os("HOME").map(PathBuf::from)?;
-        let (stream, takes_input) = channel()?;
+        let (stream, takes_input) = channel(given)?;
         let files = Self::with(stream, dir, &home, windows)?;
         Some(Self {
             takes_input,

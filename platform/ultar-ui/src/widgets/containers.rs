@@ -20,6 +20,8 @@ pub struct Text {
     pub color: ColorRole,
     /// Alignment of its lines.
     pub align: TextAlign,
+    /// It says how things stand: a screen reader is told when it changes.
+    pub live: bool,
 }
 
 impl Text {
@@ -30,6 +32,7 @@ impl Text {
             spec: TextSpec::new(typography::BODY).overflow(Overflow::Wrap),
             color: ColorRole::Text,
             align: TextAlign::Start,
+            live: false,
         }
     }
 
@@ -48,6 +51,12 @@ impl Text {
     /// The same text with another alignment.
     pub fn align(mut self, align: TextAlign) -> Text {
         self.align = align;
+        self
+    }
+
+    /// The same text as a message: a screen reader says it when it changes.
+    pub fn live(mut self) -> Text {
+        self.live = true;
         self
     }
 

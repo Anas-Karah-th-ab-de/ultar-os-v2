@@ -34,8 +34,12 @@ fn program_and_data_are_summed_and_a_missing_data_folder_counts_nothing() {
     let dir = scratch("sum");
     let roots = app(&dir);
     assert_eq!(measure(&roots, WIDE), Some(22));
+    // and each for itself: what the person can free is the data
+    let parts = |program, data| Some(Taken { program, data });
+    assert_eq!(measure_parts(&roots, WIDE), parts(15, 7));
     std::fs::remove_dir_all(&roots.data[0]).unwrap();
     assert_eq!(measure(&roots, WIDE), Some(15));
+    assert_eq!(measure_parts(&roots, WIDE), parts(15, 0));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -104,9 +108,13 @@ fn a_size_holds_until_forgotten_and_for_a_running_app_only_a_while() {
     let later = start + KEEP + Duration::from_secs(1);
     let mut sizes = Sizes::default();
     assert_eq!(sizes.held(&id, false, start), None);
-    sizes.known.insert(id.clone(), (start, Some(9)));
-    assert_eq!(sizes.held(&id, false, later), Some(Some(9)));
-    assert_eq!(sizes.held(&id, true, start), Some(Some(9)));
+    let nine = Some(Taken {
+        program: 7,
+        data: 2,
+    });
+    sizes.known.insert(id.clone(), (start, nine));
+    assert_eq!(sizes.held(&id, false, later), Some(nine));
+    assert_eq!(sizes.held(&id, true, start), Some(nine));
     assert_eq!(sizes.held(&id, true, later), None);
     sizes.forget(&id);
     assert_eq!((sizes.held(&id, false, start), sizes.epoch), (None, 1));

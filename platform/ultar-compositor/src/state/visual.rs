@@ -13,6 +13,15 @@ use ultar_surface::proto::{
 };
 use ultar_ui::tokens::ThemeKind;
 
+/// Fingers under the magnifier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Finger {
+    /// The middle the picture keeps while one is down.
+    middle: (i32, i32),
+    /// The point touched last.
+    at: (i32, i32),
+}
+
 /// The accessibility view configuration and the flash deadline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Visual {
@@ -26,6 +35,8 @@ pub struct Visual {
     pub flash_until: u64,
     /// Nobody touched the device for a while (`idle.rs`): the picture is dimmed.
     pub dim: bool,
+    /// Fingers that are down under the magnifier.
+    pub finger: Option<Finger>,
 }
 
 impl Default for Visual {
@@ -37,6 +48,7 @@ impl Default for Visual {
             filter: ColourFilter::None,
             flash_until: 0,
             dim: false,
+            finger: None,
         }
     }
 }
@@ -56,6 +68,46 @@ impl Visual {
 }
 
 impl State {
+    /// The middle of the magnified picture (logical points): the pointer; while a finger is down
+    /// the place it was at before.
+    pub fn magnifier_middle(&self) -> (i32, i32) {
+        let pointer = (self.pointer.x.floor() as i32, self.pointer.y.floor() as i32);
+        self.session.visual.finger.map_or(pointer, |f| f.middle)
+    }
+
+    /// The logical point a finger at (`x`, `y`) of the screen touches: under the magnifier the one
+    /// that is drawn there. The picture stands still until the last finger is up.
+    pub(super) fn touched(&mut self, (x, y): (f64, f64)) -> (f64, f64) {
+        let screen = self.layout.primary().map(|o| o.logical_rect());
+        let Some(screen) = screen.filter(|_| self.session.visual.zoom_active()) else {
+            return (x, y);
+        };
+        // (as `render::pointer_center` clamps it)
+        let (mx, my) = self.magnifier_middle();
+        let mx = mx.clamp(screen.x, (screen.max_x() - 1).max(screen.x));
+        let my = my.clamp(screen.y, (screen.max_y() - 1).max(screen.y));
+        let part = 100.0 / f64::from(self.session.visual.zoom_percent);
+        let x = f64::from(mx) + (x - f64::from(mx)) * part;
+        let y = f64::from(my) + (y - f64::from(my)) * part;
+        self.session.visual.finger = Some(Finger {
+            middle: (mx, my),
+            at: (x.floor() as i32, y.floor() as i32),
+        });
+        (x, y)
+    }
+
+    /// A finger is up. After the last one the magnifier goes on where it touched: without a mouse
+    /// that is the way to the rest of the screen.
+    pub(super) fn finger_up(&mut self) {
+        if !self.pointer.touches.is_empty() {
+            return;
+        }
+        if let Some(Finger { at: (x, y), .. }) = self.session.visual.finger.take() {
+            (self.pointer.x, self.pointer.y) = (f64::from(x), f64::from(y));
+            self.damage_all();
+        }
+    }
+
     /// One of the accessibility view requests, checked against the client's right.
     pub(super) fn visual_request(&mut self, client: ClientId, r: Request) -> Result<(), ErrorCode> {
         match r {

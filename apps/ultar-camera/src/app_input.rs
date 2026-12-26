@@ -27,7 +27,7 @@ impl CameraApp {
         now: Instant,
     ) -> Result<(), UiError> {
         for a in actions {
-            if self.gallery_action(&a)? || self.code_action(&a)? || self.sheet_action(&a)? {
+            if self.gallery_action(&a)? || self.code_action(&a)? || self.still_action(&a)? {
                 continue;
             }
             match a.kind {
@@ -80,18 +80,21 @@ impl CameraApp {
         }
     }
 
-    /// Whether a dialog lies over the window: the question about a web address, the text of a
-    /// sheet.
+    /// Whether something else has the window: the question about a web address, the text on a
+    /// still picture.
     pub(crate) fn asks(&self) -> bool {
-        self.live.ask || self.doc.sheet.open
+        self.live.ask || self.doc.sheet.open()
     }
 
     /// Keys the tree did not take: Space and Enter are the round button, + and - the zoom,
     /// Escape stops the self-timer or leaves the gallery.
     pub fn key(&mut self, event: Event, wall: u64, now: Instant) -> Result<(), UiError> {
-        let Event::Key { key, .. } = event else {
+        let Event::Key { key, modifiers } = event else {
             return Ok(());
         };
+        if self.doc.sheet.open() {
+            return self.still_key(key, modifiers);
+        }
         if self.shots.open {
             // nothing is taken while the gallery shows
             return match key {
@@ -123,14 +126,19 @@ impl CameraApp {
         Some(((px, py), per))
     }
 
-    /// The wheel over the picture: a step of the zoom for every [`LINES`].
-    fn wheel(&mut self, pos: Point, lines: f32) -> Result<(), UiError> {
+    /// Whether `pos` is on the picture.
+    pub(crate) fn over_picture(&mut self, pos: Point) -> bool {
         let Some((x, y, w, h)) = self.place() else {
-            return Ok(());
+            return false;
         };
         let scale = self.ui.env().scale;
         let (w, h) = (w as f32 / scale, h as f32 / scale);
-        if !(x..x + w).contains(&pos.x) || !(y..y + h).contains(&pos.y) {
+        (x..x + w).contains(&pos.x) && (y..y + h).contains(&pos.y)
+    }
+
+    /// The wheel over the picture: a step of the zoom for every [`LINES`].
+    fn wheel(&mut self, pos: Point, lines: f32) -> Result<(), UiError> {
+        if !self.over_picture(pos) {
             return Ok(());
         }
         self.live.wheel += lines;
@@ -145,7 +153,14 @@ impl CameraApp {
 
     /// A finger on the window: one is the pointer, two change the zoom.
     pub fn touch(&mut self, event: Event) -> Result<(), UiError> {
-        match self.live.fingers.touch(event) {
+        let did = self.live.fingers.touch(event);
+        if self.doc.sheet.open() {
+            return match did {
+                Some(Did::Pointer(event)) => self.still_pointer(event, true),
+                _ => Ok(()),
+            };
+        }
+        match did {
             Some(Did::Pointer(event)) => self.pointer(event),
             Some(Did::Zoom(closer)) => self.set_zoom(self.set.zoom.step(closer)),
             None => Ok(()),
@@ -156,6 +171,9 @@ impl CameraApp {
     /// corner of the outline is grabbed and dragged.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
         let button = PointerButton::Primary;
+        if self.doc.sheet.open() {
+            return self.still_pointer(event, false);
+        }
         match event {
             _ if self.asks() => Ok(()),
             Event::Scroll { pos, lines } => self.wheel(pos, lines),

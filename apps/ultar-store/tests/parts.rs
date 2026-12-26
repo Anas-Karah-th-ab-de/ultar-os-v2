@@ -170,7 +170,7 @@ fn a_refused_update_is_said_on_the_updates_page() {
         id: "media".into(),
         version: "1.0.0".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     }]));
     s.store.act(StoreAction::Area(Area::Updates));
     s.rebuild();

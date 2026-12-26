@@ -25,8 +25,9 @@
 //! `launcher.files`); `file_offer_arm` – "the person asked to hand over" – is the shell's
 //! and the helper's by the bus policy. The file broker ([`crate::places`], OFFEN-PLAN 9.5):
 //! `place_*`, `share_list` and `share_remove` need `launcher.places` (the Files window),
-//! `share_add` also `launcher.choice`; `peer_list` and `peer_ticket` need `launcher.files`
-//! (the device mesh, for a paired device that asks what is shared with it).
+//! `share_add` also `launcher.choice`; `peer_list`, `peer_ticket` and `peer_gone` need
+//! `launcher.files` (the device mesh: a paired device asks what is shared with it, or is none
+//! any more).
 
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
@@ -37,7 +38,7 @@ use std::time::Duration;
 use ultar_bus::messages::filepick::{with_places, Picked};
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
-    Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply,
+    About, Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply,
     JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Rests,
     ShowFile, Start, StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD,
     FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, PEOPLE_METHOD, PLACES_METHOD, SERVICE,
@@ -188,7 +189,7 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
         "job_run" | "job_stop" => admins.allows_jobs(caller),
         "person_front" | "person_end" | "person_none" => admins.holds(caller, SESSION_METHOD),
         "person_remove" => admins.holds(caller, PEOPLE_METHOD),
-        "file_send" | "file_receive" | "file_keep" | "peer_list" | "peer_ticket" => {
+        "file_send" | "file_receive" | "file_keep" | "peer_list" | "peer_ticket" | "peer_gone" => {
             admins.allows_files(caller)
         }
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
@@ -364,8 +365,8 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
-/// `list`, `resolve`, `candidates`, `rests`: what is installed, which app opens what, which
-/// app sleeps.
+/// `list`, `resolve`, `candidates`, `rests`, `about`: what is installed, which app opens what,
+/// which app sleeps, what an app is called.
 fn answer_query(request: IncomingRequest, launcher: &Launcher) -> Result<(), ultar_bus::BusError> {
     match request.method() {
         "list" => request.respond::<List>(|_| {
@@ -384,6 +385,7 @@ fn answer_query(request: IncomingRequest, launcher: &Launcher) -> Result<(), ult
             })
         }),
         "rests" => request.respond::<Rests>(|_| Ok(launcher.rests())),
+        "about" => request.respond::<About>(|a| Ok(launcher.about(&a.lang))),
         _ => request.fail(ErrorCode::UnknownMethod),
     }
 }
@@ -464,7 +466,7 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
         return crate::askright::answer(request, launcher, for_any);
     }
     let _ = match request.method() {
-        "list" | "resolve" | "candidates" | "rests" => answer_query(request, launcher),
+        "list" | "resolve" | "candidates" | "rests" | "about" => answer_query(request, launcher),
         "history" => request.respond::<History>(|h| launcher.history(&h.app).map_err(code)),
         "rollback" => crate::record::rollback(request, launcher, None),
         "start" => start(request, launcher),
@@ -476,7 +478,8 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
         | "pick_place" | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin"
         | "save_end" => return answer_files(request, launcher),
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
-        | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {
+        | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket"
+        | "peer_gone" => {
             return crate::places::answer(request, launcher);
         }
         "show_file" => show_file(request, launcher),

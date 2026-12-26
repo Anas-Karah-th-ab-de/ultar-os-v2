@@ -32,6 +32,7 @@ impl CameraApp {
     /// person's hand, the pictures and the film do not.
     pub fn poll(&mut self, now: Instant) -> Result<(), UiError> {
         self.hear();
+        self.still_rests(now)?;
         if !self.ui.is_busy() {
             self.show_news()?;
             self.mic_answered(now)?;

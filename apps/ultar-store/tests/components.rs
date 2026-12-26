@@ -190,7 +190,7 @@ fn the_installed_state_is_what_the_service_says() {
         id: "doc".into(),
         version: "1.0.0".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     }]));
     assert!(s.is_installed(WINDOWS) && s.is_installed("doc"));
     assert_eq!(s.installed.len(), 1);
@@ -426,7 +426,7 @@ fn components_never_join_update_all_or_the_automatic_updates() {
         id: "doc".into(),
         version: "0.9.0".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     }]));
     assert!(s.update_available(LINUX) && s.update_available("doc"));
     let cmds = s.act(StoreAction::UpdateAll);

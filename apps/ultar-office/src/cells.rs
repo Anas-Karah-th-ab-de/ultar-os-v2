@@ -11,6 +11,39 @@ pub type At = (u32, u32);
 /// Cells of a full block.
 const MOST: usize = 256;
 
+/// How many cells this thread looked at so far, one by one or in a row – in a debug build; a
+/// release build counts nothing and says 0. A test holds a picture to it: unlike its time, that
+/// is the same on a busy computer.
+pub fn looked_at() -> u64 {
+    count::so_far()
+}
+
+#[cfg(debug_assertions)]
+mod count {
+    use std::cell::Cell;
+
+    thread_local! {
+        static SO_FAR: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(super) fn one() {
+        SO_FAR.set(SO_FAR.get() + 1);
+    }
+
+    pub(super) fn so_far() -> u64 {
+        SO_FAR.get()
+    }
+}
+
+#[cfg(not(debug_assertions))]
+mod count {
+    pub(super) fn one() {}
+
+    pub(super) fn so_far() -> u64 {
+        0
+    }
+}
+
 #[derive(Clone)]
 struct Block<T> {
     /// None of its cells stands before this place, and every cell of the block before does.
@@ -62,6 +95,7 @@ impl<T> Cells<T> {
 
     /// What stands at a place.
     pub fn get(&self, at: &At) -> Option<&T> {
+        count::one();
         let block = self.blocks.get(self.block(*at))?;
         let held = block.cells.binary_search_by_key(at, |c| c.0).ok()?;
         Some(&block.cells[held].1)
@@ -209,6 +243,7 @@ impl<'a, T> Iterator for Iter<'a, T> {
     fn next(&mut self) -> Option<Self::Item> {
         loop {
             if let Some((at, value)) = self.cells.next() {
+                count::one();
                 return Some((at, value));
             }
             self.cells = self.blocks.next()?.cells.iter();

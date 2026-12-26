@@ -17,8 +17,8 @@ use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, DayCell, DayGrid, EmptyState, IconButton, InfoBar, Label, List,
-    ListItem, Menu, MenuItem, Scroll, Text, Tone,
+    BarEdge, Button, ButtonVariant, Card, DayCell, DayGrid, EmptyState, IconButton, InfoBar, Label,
+    List, ListItem, Menu, MenuItem, Scroll, Text, Tone,
 };
 
 /// Menu item: read a file.
@@ -234,7 +234,7 @@ impl CalendarApp {
         let row = self.ui.add(parent, row)?;
         let names = self.ui.add_sized(row, Flex::column(), Sizing::grow(1))?;
         let title = Label::data(&month.title(self.ui.translator()));
-        self.ui.add(names, heading(title, TypeSize::S20))?;
+        self.ui.add(names, heading(title, TypeSize::S17))?;
         if ultar_i18n::session::reading().hijri {
             let hijri = Label::data(&month.hijri(self.ui.translator()));
             self.ui.add(names, small(hijri))?;
@@ -267,9 +267,8 @@ impl CalendarApp {
     fn head(&mut self, parent: NodeId) -> Result<(), UiError> {
         let row = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
         let row = self.ui.add(parent, row)?;
-        let tr = self.ui.translator();
-        let day = days::heading(self.day, self.now.today, tr);
-        let day = heading(Label::data(&day), TypeSize::S17);
+        let day = days::near(self.day, self.now.today, self.ui.translator());
+        let day = heading(Label::data(&day), TypeSize::S20);
         self.ui.add_sized(row, day, Sizing::grow(1))?;
         let new = Button::new(Label::key("calendar.new"));
         let new = new.variant(ButtonVariant::Primary).icon(IconId::Plus);
@@ -310,7 +309,7 @@ impl CalendarApp {
             self.ui
                 .add(parent, none.message(Label::key("calendar.none.text")))?;
         }
-        self.rows(parent, self.day, &own)?;
+        self.day_card(parent, self.day, &own)?;
         let end = days::shift(self.heard.from, 62).unwrap_or(self.day);
         let (mut day, mut rows) = (self.day, own.len());
         while let Some(next) = days::shift(day, 1).filter(|d| *d < end && rows < MOST) {
@@ -322,10 +321,7 @@ impl CalendarApp {
                 continue;
             }
             rows += begins.len();
-            let words = days::heading(day, self.now.today, self.ui.translator());
-            self.ui
-                .add(parent, heading(Label::data(&words), TypeSize::S15))?;
-            self.rows(parent, day, &begins)?;
+            self.day_card(parent, day, &begins)?;
         }
         if self.heard.reply.as_ref().is_some_and(|r| r.more) || rows >= MOST {
             self.ui
@@ -334,29 +330,38 @@ impl CalendarApp {
         Ok(())
     }
 
-    /// The events `which` of the answer as rows below the heading of `day`.
-    fn rows(&mut self, parent: NodeId, day: Date, which: &[usize]) -> Result<(), UiError> {
-        if which.is_empty() {
+    /// A day as a card (board *Calendar*): its name, and below it the events `which` of the
+    /// answer with the time in front.
+    fn day_card(&mut self, parent: NodeId, day: Date, which: &[usize]) -> Result<(), UiError> {
+        let Some(last) = which.last() else {
             return Ok(());
-        }
+        };
+        let card = self.ui.add(parent, Card::new())?;
+        let words = days::heading(day, self.now.today, self.ui.translator());
+        let space = Padding::symmetric(Space::S16, Space::S12);
+        let head = self.ui.add(card, Flex::column().padding(space))?;
+        self.ui
+            .add(head, heading(Label::data(&words), TypeSize::S15))?;
+        let rows = self.ui.add(card, Card::rule(BarEdge::Top))?;
         let name = days::long(day, self.ui.translator());
-        let list = self.ui.add(parent, List::new().name(Label::data(&name)))?;
+        let list = self.ui.add(rows, List::new().name(Label::data(&name)))?;
         for i in which {
             let Some(o) = self.events().get(*i).cloned() else {
                 continue;
             };
-            let tr = self.ui.translator();
-            let mut words = days::when(&o, day, tr);
+            let when = days::when(&o, day, self.ui.translator());
+            let mut item = ListItem::new(Label::data(&o.title)).lead(Label::data(&when));
             if !o.place.is_empty() {
-                words = format!("{words} · {}", o.place);
+                item = item.sublabel(Label::data(&o.place));
             }
-            let icon = if o.series {
-                IconId::Reload
-            } else {
-                IconId::Clock
-            };
-            let item = ListItem::new(Label::data(&o.title)).sublabel(Label::data(&words));
-            let item = self.ui.add(list, item.icon(icon).chevron())?;
+            if i != last {
+                item = item.separator();
+            }
+            let item = self.ui.add(list, item)?;
+            // the time has a column of its own: a reader is told it with the title
+            let spoken = [("when", when.as_str()), ("title", o.title.as_str())];
+            let spoken = Label::key_with("calendar.spoken", &spoken);
+            self.ui.set_accessible_name(item, Some(spoken))?;
             self.nodes.mark(item, Target::Event(*i));
         }
         Ok(())

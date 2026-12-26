@@ -6,18 +6,21 @@
 #                                            abgelegt, wie der Starter sie nach einem Update ablegt (die App muss beendet sein)
 #   sh geraet-store.sh offen <Kennung>       nach dem Zurückgehen im Store: das Update zählt wieder als neu (der Store hält es
 #                                            sonst zurück) – für die Update-Mitteilung
-#   sh geraet-store.sh voll [freie MiB]      füllt die Datenplatte bis auf so viel (Vorgabe 48; rund 600 MiB/s) und legt einer
-#                                            ruhenden App 200 MiB Zwischenablage hin: das bietet der Store zum Freigeben an
-#                                            (ein weiterer Aufruf füllt weiter: große Platten in Stücken, erst „voll 20000“)
+#   sh geraet-store.sh voll [freie MiB]      belegt die Datenplatte bis auf so viel (Vorgabe 48) und legt einer ruhenden App
+#                                            200 MiB Zwischenablage hin: das bietet der Store zum Freigeben an. Die Blöcke
+#                                            gehören danach wirklich Dateien, geschrieben werden sie nicht (`fallocate`: Sekunden,
+#                                            gleich wie groß die Platte ist). Kerne vor dem 26.12.2026 können das nicht: dort
+#                                            schreibt es Nullen (850 GB am G1: 100 Minuten)
 #   sh geraet-store.sh lage                  freier Platz, Zwischenablagen, aufgehobene Fassungen
 #   sh geraet-store.sh leer                  Füllung und Zwischenablage weg (die Fassung nimmt der Store selbst)
 # Jeder Aufruf endet mit „geraet-store: … OK“ oder „… FEHLER“. Nach „voll“ immer „leer“: ohne Platz kann kein Dienst schreiben.
-D=${DATEN:-/data}; L=$D/ultar/launcher; P=$D/ultar/programs; A=$D/ultar/appdata; F=$D/geraet-store-voll
+D=${DATEN:-/data}; U=${ULTAR_DATEN:-$D/ultar}; L=$U/launcher; P=$U/programs; A=$U/appdata; F=$D/geraet-store-voll
 sag() { echo "geraet-store: $*"; }
 nein() { sag "$* FEHLER"; exit 1; }
 [ -r "$L/apps.state" ] || nein "kein $L/apps.state (kein root, kein Ultar?)"
 frei() { df -m "$D" | awk 'END {print $(NF-2)}'; }
 apps() { awk '$1 == "app" && $5 == 1 {print $2, $6, $4}' "$L/apps.state"; }
+ruht() { ! grep -qs "^Uid:[[:space:]]*$(stat -c %u "$A/$1")[[:space:]]" /proc/[0-9]*/status; }   # kein Programm ihrer Kennung läuft
 lage() {
   echo "        frei: $(frei) MiB"
   for c in "$A"/*/.cache; do [ -d "$c" ] && echo "        Zwischenablage: $(basename "$(dirname "$c")") $(du -sm "$c" | cut -f1) MiB"; done
@@ -43,15 +46,18 @@ case ${1:-} in
     H=$L/history/${2:?Kennung}; tail -n 1 "$H" 2>/dev/null | grep -q " rolled-back " || nein "$2 ging zuletzt nicht zurück"
     sed '$d' "$H" > "$H.neu"; chown "$(stat -c %u:%g "$H")" "$H.neu"; chmod 600 "$H.neu"; mv "$H.neu" "$H"; sag "$2: Update wieder offen OK" ;;
   voll)
-    rest=${2:-48}; id=$(apps | awk '$3 == "app.system" {print $1; exit}'); c=$A/$id/.cache
-    [ -d "$A/$id" ] && mkdir -p "$c" && dd if=/dev/zero of="$c/geraet-store" bs=1M count=200 2>/dev/null && chown -R "$(stat -c %u:%g "$A/$id")" "$c"
+    # eine App, die ruht: Läuft etwas von ihr, auch nur ihr Dienst wie bei „Datensicherung“, gibt der Starter ihre Ablage nicht frei
+    rest=${2:-48}; for id in $(apps | awk '$3 == "app.system" {print $1}') ""; do [ -n "$id" ] && [ -d "$A/$id" ] && ruht "$id" && break; done
+    [ -n "$id" ] || nein "keine ruhende App mit eigenen Daten in $A"; c=$A/$id/.cache
+    mkdir -p "$c" && dd if=/dev/zero of="$c/geraet-store" bs=1M count=200 2>/dev/null && chown -R "$(stat -c %u:%g "$A/$id")" "$c" || nein "Zwischenablage bei $id"
     mkdir -p "$F"; i=$(ls "$F" | wc -l)
     while n=$(($(frei) - rest)); [ "$n" -gt 0 ]; do
-      [ "$n" -gt 4096 ] && n=4096; i=$((i + 1)); dd if=/dev/zero of="$F/$i" bs=1M count="$n" 2>/dev/null || break
+      [ "$n" -gt 16384 ] && n=16384; i=$((i + 1))
+      fallocate -l $((n * 1048576)) "$F/$i" 2>/dev/null || dd if=/dev/zero of="$F/$i" bs=1M count="$n" 2>/dev/null || break
     done
     sync; lage; [ "$(frei)" -le $((rest + 16)) ] || nein "noch $(frei) MiB frei"
     sag "voll, Zwischenablage bei $id OK" ;;
   lage) lage; sag "Lage OK" ;;
   leer) rm -rf "$F"; rm -f "$A"/*/.cache/geraet-store; sync; lage; sag "leer OK" ;;
-  *) sed -n '4,14p' "$0"; exit 2 ;;
+  *) sed -n '4,16p' "$0"; exit 2 ;;
 esac

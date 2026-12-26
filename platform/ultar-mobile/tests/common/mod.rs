@@ -6,9 +6,12 @@ use ultar_mobile::model::quick::Toggle;
 use ultar_mobile::model::time::LocalTime;
 use ultar_mobile::model::{Mobile, Note, Status};
 use ultar_mobile::{Effect, Look, MobileApp};
+use ultar_ui::audit;
 use ultar_ui::event::{Event, PointerButton};
 use ultar_ui::geom::{Point, Size};
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::{NodeId, Ui};
+use ultar_ui::widgets::Widget;
 use ultar_ui::Lang;
 
 /// The old phone's screen in points (720 × 1520 pixels at scale 2).
@@ -174,4 +177,23 @@ pub fn tap_card(a: &mut MobileApp, i: usize) -> Vec<Effect> {
     cards.sort_by(|x, y| x.rect.y.total_cmp(&y.rect.y));
     let pos = cards[i].rect.center();
     tap_at(a, pos)
+}
+
+/// All nodes of the tree with what they are, from the top.
+pub fn nodes(ui: &Ui) -> Vec<(NodeId, Widget)> {
+    let mut found = Vec::new();
+    let mut open = vec![ui.root()];
+    while let Some(id) = open.pop() {
+        found.extend(ui.widget(id).map(|widget| (id, widget.clone())));
+        open.extend(ui.children(id).iter().rev());
+    }
+    found
+}
+
+/// What is painted on the screen, all of it whole.
+pub fn drawn(ui: &mut Ui) -> audit::Recording {
+    let (_, drawn) = audit::record(|| ultar_ui::snapshot::render(ui).unwrap());
+    let problems = audit::problems(&drawn);
+    assert!(problems.is_empty(), "{problems:?}");
+    drawn
 }
