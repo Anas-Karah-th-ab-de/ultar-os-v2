@@ -87,6 +87,8 @@ if part fremd; then
     "${root[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
   fi
   cp "${AREA_TAR:-$AREA}/mousepad.deb" "$WORK/apptest/daten/downloads/"
+  # FREMD_MEHR=<files>: packages for the steps APPS_ONLY names (dialog-windows, dialog-android)
+  for f in ${FREMD_MEHR:-}; do cp "$f" "$WORK/apptest/daten/downloads/"; done
   # a program that asks for a file with the toolkit's own dialog (step "dialog"): GTK 4 is in every area
   P="$WORK/dateidialog"; mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/applications"
   gcc -O2 -Wall -Wextra -s -o "$P/usr/bin/dateidialog" tools/kern-test/dateidialog.c

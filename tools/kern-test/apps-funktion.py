@@ -1741,22 +1741,23 @@ def foreign_script(m, package="mousepad.deb", app=PAD):
     return " / ".join(x.strip() for x in said())
 
 
-def foreign_dialog(m):
-    """A Linux program asks for a file as today's programs do (dateidialog.c, GTK 4): the system's file window comes, not the
-    toolkit's own, which sees an empty folder (9.6d: on the kernel no program had it until 26.12.2026). Cancelled, the
-    program goes on; the file chosen then is read, and what the program writes reaches the person's file."""
-    foreign_script(m, "dateidialog.deb", DIALOG)
+def foreign_dialog(m, package, app, words, ask, then):
+    """A program of another system asks for a file: the system's file window comes, not the toolkit's own, which sees an
+    empty folder (9.6d: on the kernel no Linux and no Windows program had it until 26.12.2026). Cancelled, the program goes
+    on (GTK 4 hung for good); the file chosen then is read. `ask`: a key, or words to press; `then`: what stands in it."""
+    foreign_script(m, package, app)
     letter = f"{AREAS}/documents/auswahl.txt"
     m.must(f"sh printf 'gewaehlt 4711\\n' > {letter} && chown 805:836 {letter} && chmod 660 {letter}")
-    m.start(DIALOG)
+    question = lambda name: m.click_text(name, ask) if " " in ask else m.key(ask)
     try:
-        m.says("dialog-fenster", ["Press to open"], 60)
-        m.key("ret")
+        m.start(app)
+        m.says("dialog-fenster", words, 900 if app.startswith("foreign.exe") else 90)
+        question("dialog-fenster")
         picker(m, "dialog-abbruch", ["Choose a file in", "gets only the file chosen"])
         press(m, "dialog-abbruch", 1)
         picker_gone(m, "cancelled")
-        m.says("dialog-abgebrochen", ["cancelled"], 20)
-        m.key("ret")
+        m.pump(2)
+        question("dialog-weiter")
         picker(m, "dialog-oeffnen", ["Choose a file in"])
         m.key("ctrl+2")
         m.pump(0.5)
@@ -1764,16 +1765,21 @@ def foreign_dialog(m):
         m.pump(0.5)
         press(m, "dialog-gewaehlt", 0)
         picker_gone(m, "chosen")
-        m.says("dialog-gelesen", ["read gewaehlt 4711"], 20)
-        m.wait(f"not written: {cat(m, letter)!r}", lambda: "written by the program" in cat(m, letter), 20)
+        m.says("dialog-gelesen", [then], 30)
+        if app == DIALOG:  # (it writes a line into the file)
+            m.wait(f"not written: {cat(m, letter)!r}", lambda: "written by the program" in cat(m, letter), 20)
     except Fehler as e:
-        said = [x for x in m.ask(f"ausgabe {DIALOG}")[2] if "DATEIDIALOG" in x]
-        raise Fehler(f"{e} (the program: {' / '.join(said[-4:])})") from e
-    return "a GTK 4 program asks: the system's file window, cancelled – it goes on; chosen, read, written back into the file"
+        said = [x for x in m.ask(f"ausgabe {app}")[2] if "DATEIDIALOG" in x or "ultar-wayland" in x]
+        raise Fehler(f"{e} (the program: {' / '.join(said[-6:])})") from e
+    return f"{app} asks: the system's file window; cancelled, it goes on; the chosen file is read"
 
 
+# Programs that ask for a file (FREMD_MEHR brings the packages beside the first; APPS_ONLY names the step)
+ASKING = {"dialog": ("dateidialog.deb", DIALOG, ["Press to open"], "ret", "read gewaehlt 4711"),
+          "dialog-windows": ("notepad.exe", "foreign.exe-notepad", ["File", "Edit", "Search"], "ctrl+o", "gewaehlt 4711"),
+          "dialog-android": ("dateiprobe.apk", "foreign.apk-dateiprobe", ["Open file", "Save file"], "Open file", "gewaehlt 4711")}
 FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings, "skript": foreign_script,
-           "dialog": foreign_dialog}
+           **{name: (lambda m, what=what: foreign_dialog(m, *what)) for name, what in ASKING.items()}}
 
 
 def foreign(m, run):
@@ -2158,9 +2164,9 @@ def main():
             latin(m)
             m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
             for name, run in FOREIGN.items():
-                if not ONLY or name in ONLY:
+                if name in (ONLY or [n for n in FOREIGN if n == "dialog" or n not in ASKING]):
                     verdict(m, "fremd", name, lambda: foreign(m, run))
-                for app in ("files", "settings", PAD, DIALOG):
+                for app in ("files", "settings", PAD, *(what[1] for what in ASKING.values())):
                     m.ask(f"stop {app}")
 
         machine("fremd", WORK_FOREIGN, "/apptest", others, " --fremd", own=os.environ["FREMD_DISK"])
