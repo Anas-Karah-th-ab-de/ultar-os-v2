@@ -6,13 +6,14 @@
 mod common;
 
 use common::gallery::{file_menu, gallery};
-use common::{center, click, key, press, release};
+use common::{center, click, key, press, release, shift_tab};
 use std::collections::HashSet;
 use ultar_ui::event::{ActionKind, Event, Key, Modifiers, PointerButton, Response};
 use ultar_ui::tokens::{size, ThemeKind};
-use ultar_ui::ui::{NodeId, Role, Ui, UiError};
+use ultar_ui::ui::{A11yNode, NodeId, Role, Ui, UiError};
 use ultar_ui::widgets::{
-    Button, Label, List, ListItem, Select, Table, TextField, Toast, Tone, Tree, TreeItem, Widget,
+    Button, Dialog, Label, List, ListItem, Select, Table, TextField, Toast, Tone, Tree, TreeItem,
+    Widget,
 };
 use ultar_ui::{Lang, Point, Size};
 
@@ -357,48 +358,125 @@ fn removing_a_focused_branch_moves_the_focus_on_and_forgets_the_nodes() {
     assert!(ui.move_child(root, 0, 5).is_err());
 }
 
-#[test]
-fn the_show_password_button_is_a_tab_stop_and_space_toggles_it() {
-    let mut ui = ui(Lang::En);
+fn password_fields(lang: Lang) -> (Ui, NodeId, NodeId) {
+    let mut ui = ui(lang);
     let root = ui.root();
-    let field = ui
-        .add(
-            root,
-            TextField::password(Label::key("demo.password")).text("sesame"),
-        )
-        .expect("f");
-    let next = ui
-        .add(root, Button::new(Label::key("demo.save")))
-        .expect("b");
+    let field = || TextField::password(Label::key("demo.password"));
+    let first = ui.add(root, field()).expect("first");
+    let again = ui.add(root, field()).expect("again");
+    (ui, first, again)
+}
+
+fn typed(ui: &mut Ui, text: &str) {
+    for ch in text.chars() {
+        key(ui, Key::Char(ch));
+    }
+}
+
+/// The show-password button of `field`, as a screen reader finds it.
+fn eye(ui: &mut Ui, field: NodeId) -> A11yNode {
+    let mut all = ui.a11y_tree().into_iter();
+    all.find(|n| n.id == field && n.part == Some(1))
+        .expect("eye")
+}
+
+/// (2026-12-26, "Set a password for the stick": the repeated password went, as dots, behind the
+/// first one, because Tab stopped on the eye.)
+#[test]
+fn a_password_tab_and_the_password_again_fill_both_fields() {
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        let (mut ui, first, again) = password_fields(lang);
+        key(&mut ui, Key::Tab);
+        typed(&mut ui, "sesame");
+        key(&mut ui, Key::Tab);
+        assert_eq!(ui.focused(), Some(again), "{lang:?}");
+        typed(&mut ui, "sesame");
+        assert_eq!(ui.text(first), Ok("sesame"), "{lang:?}");
+        assert_eq!(ui.text(again), Ok("sesame"), "{lang:?}");
+    }
+}
+
+#[test]
+fn shift_tab_stops_on_the_show_password_button_and_typing_there_writes_nothing() {
+    let names = [
+        (Lang::Ar, "إظهار كلمة المرور"),
+        (Lang::De, "Kennwort zeigen"),
+        (Lang::En, "show password"),
+    ];
+    for (lang, name) in names {
+        let (mut ui, first, again) = password_fields(lang);
+        key(&mut ui, Key::Tab);
+        typed(&mut ui, "sesame");
+        key(&mut ui, Key::Tab);
+        shift_tab(&mut ui);
+        assert_eq!(ui.focused(), Some(first));
+        let button = eye(&mut ui, first);
+        assert!(button.state.focused && button.focusable, "{lang:?}");
+        let said = button.name.expect("name");
+        assert_eq!(said.resolve(ui.translator()), name);
+        typed(&mut ui, "x");
+        ui.handle(Event::Key {
+            key: Key::Char('v'),
+            modifiers: CTRL,
+        });
+        key(&mut ui, Key::Backspace);
+        assert_eq!(ui.text(first), Ok("sesame"), "{lang:?}");
+        assert!(eye(&mut ui, first).state.focused, "it keeps the keyboard");
+        for shown in [true, false] {
+            key(&mut ui, Key::Space);
+            assert_eq!(eye(&mut ui, first).state.pressed, shown);
+            key(&mut ui, Key::Enter);
+            assert_eq!(eye(&mut ui, first).state.pressed, !shown);
+            key(&mut ui, Key::Enter);
+        }
+        key(&mut ui, Key::Space);
+        key(&mut ui, Key::Tab);
+        assert_eq!(ui.focused(), Some(again));
+        assert!(
+            !eye(&mut ui, first).state.pressed,
+            "leaving the field hides the password"
+        );
+        // back: the button, then the text, where typing goes on
+        shift_tab(&mut ui);
+        shift_tab(&mut ui);
+        assert_eq!(ui.focused(), Some(first));
+        assert!(!eye(&mut ui, first).state.focused);
+        typed(&mut ui, "!");
+        assert_eq!(ui.text(first), Ok("sesame!"));
+        assert!(!format!("{:?}", ui.widget(first)).contains("sesame"));
+    }
+}
+
+#[test]
+fn the_show_password_button_of_the_only_field_is_reached_and_enter_there_answers_nothing() {
+    let mut ui = ui(Lang::De);
+    let root = ui.root();
+    let password = TextField::password(Label::key("demo.password"));
+    let alone = ui.add(root, password).expect("alone");
     key(&mut ui, Key::Tab);
-    assert_eq!(ui.focused(), Some(field));
+    shift_tab(&mut ui);
+    assert!(eye(&mut ui, alone).state.focused);
     key(&mut ui, Key::Tab);
-    assert_eq!(ui.focused(), Some(field), "the eye button is the next stop");
-    let eye = |ui: &mut Ui| {
-        ui.a11y_tree()
-            .into_iter()
-            .find(|n| n.id == field && n.part == Some(1))
-            .expect("eye")
-    };
-    assert!(eye(&mut ui).state.focused);
-    key(&mut ui, Key::Space);
-    assert!(eye(&mut ui).state.pressed, "shown");
-    key(&mut ui, Key::Space);
-    assert!(!eye(&mut ui).state.pressed, "hidden again");
-    key(&mut ui, Key::Space);
-    key(&mut ui, Key::Tab);
-    assert_eq!(ui.focused(), Some(next));
-    assert!(
-        !eye(&mut ui).state.pressed,
-        "leaving the field hides the password"
-    );
-    // Shift+Tab comes back to the eye button first.
-    ui.handle(Event::Key {
-        key: Key::Tab,
-        modifiers: Modifiers::SHIFT,
-    });
-    assert!(eye(&mut ui).state.focused);
-    assert!(!format!("{:?}", ui.widget(field)).contains("sesame"));
+    assert_eq!(ui.focused(), Some(alone));
+    assert!(!eye(&mut ui, alone).state.focused, "in the text again");
+    // in a dialog Enter in the field answers it, Enter on the button only shows the password
+    let title = Label::key("demo.dialog.title");
+    let dialog = ui.add(root, Dialog::new(title)).expect("dialog");
+    let password = TextField::password(Label::key("demo.password"));
+    let field = ui.add(dialog, password).expect("field");
+    let ok = Button::new(Label::key("demo.save"));
+    let ok = ui.add(dialog, ok).expect("ok");
+    ui.set_default_action(dialog, Some(ok)).expect("default");
+    let answers = |r: &Response| r.actions.iter().any(|a| a.node == ok);
+    ui.focus(field).expect("focus");
+    shift_tab(&mut ui);
+    while !eye(&mut ui, field).state.focused {
+        shift_tab(&mut ui);
+    }
+    let on_the_button = key(&mut ui, Key::Enter);
+    assert!(eye(&mut ui, field).state.pressed && !answers(&on_the_button));
+    shift_tab(&mut ui);
+    assert!(answers(&key(&mut ui, Key::Enter)));
 }
 
 fn assert_unique(ui: &mut Ui, state: &str) {
