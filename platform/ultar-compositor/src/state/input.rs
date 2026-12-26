@@ -286,22 +286,24 @@ impl State {
         let Some(img) = s.image.as_ref() else {
             return false;
         };
-        let c = placed.content;
+        let c = self.whole(placed);
         let ix = (x - f64::from(c.x)) * f64::from(img.width()) / f64::from(c.w.max(1));
         let iy = (y - f64::from(c.y)) * f64::from(img.height()) / f64::from(c.h.max(1));
         img.pixel(ix.floor() as i32, iy.floor() as i32)
             .is_some_and(|p| p >> 24 >= HIT_ALPHA)
     }
 
-    pub(super) fn surface_point(&self, key: SurfaceKey) -> Option<(i32, i32)> {
-        let content = match self.window_index(key) {
+    /// The point of a surface's content that is drawn at a logical point ([`State::whole`]).
+    pub(super) fn point_on(&self, key: SurfaceKey, (x, y): (f64, f64)) -> Option<(i32, i32)> {
+        let whole = match self.window_index(key) {
             Some(i) => self.windows[i].content(),
-            None => self.layer_rect(key)?,
+            None => self.layer_whole(key)?,
         };
-        Some((
-            fixed(self.pointer.x - f64::from(content.x)),
-            fixed(self.pointer.y - f64::from(content.y)),
-        ))
+        Some((fixed(x - f64::from(whole.x)), fixed(y - f64::from(whole.y))))
+    }
+
+    pub(super) fn surface_point(&self, key: SurfaceKey) -> Option<(i32, i32)> {
+        self.point_on(key, (self.pointer.x, self.pointer.y))
     }
 
     pub(super) fn damage_cursor(&mut self) {
