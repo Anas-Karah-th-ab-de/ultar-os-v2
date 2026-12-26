@@ -152,7 +152,10 @@ fn the_history_opens_from_its_menu_and_stands_under_its_days() {
             Lang::Ar => close.x - all.x,
             _ => all.right() - close.right(),
         };
-        assert!((from_end - inset).abs() < 1.5, "{lang:?}: {from_end}, {inset}");
+        assert!(
+            (from_end - inset).abs() < 1.5,
+            "{lang:?}: {from_end}, {inset}"
+        );
     }
 }
 

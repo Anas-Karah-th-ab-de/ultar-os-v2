@@ -7,8 +7,8 @@ mod common;
 
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::geom::PixelRect;
-use ultar_ui::tokens::ThemeKind;
 use ultar_ui::layout::Sizing;
+use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{Role, UiError};
 use ultar_ui::widgets::{Button, Dialog, Label, Select, Table, TextField};
 use ultar_ui::{Color, Lang, Rect, Size};
@@ -112,5 +112,8 @@ fn the_line_of_an_error_is_measured_for_the_width_the_field_gets() {
     assert_eq!(high(sentence, None), one_line, "a column stretches it");
     assert_eq!(high(sentence, Some(320.0)), one_line, "a width of its own");
     let narrow = high(sentence, Some(120.0));
-    assert!(narrow[0] > one_line[0] && narrow[1] > one_line[1], "{narrow:?}");
+    assert!(
+        narrow[0] > one_line[0] && narrow[1] > one_line[1],
+        "{narrow:?}"
+    );
 }
