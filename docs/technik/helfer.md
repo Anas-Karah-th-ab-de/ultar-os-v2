@@ -168,6 +168,16 @@ JSON-Feldes weiter, bis die Zeit ablief (18 von 28 richtig). In einem Schlüssel
   Allein in den Regeln am Anfang ging es dem kleinen Modell verloren. Gemessen mit Qwen3 1,7B (Linux, 25.12.2026, 46 Anfragen): Von sechs
   Antworten, die die Person anreden, duzen vier statt zwei; richtig sind 38 statt 37 von 46.
 
+### Vom Installations-Stick
+
+Liegt auf dem Stick ein Modellpaket, das zum Gerät passt, bietet die Installation es an („Vom Installations-Stick“) und schlägt die Größe
+vor. Sie kopiert nichts, sondern merkt sich die Wahl (`[models]` in `/data/ultar/install/selection.toml`): Der Modelldienst baut das Paket
+beim ersten Start vom Stick ein, ohne noch einmal zu fragen (`ultar-modeld`, `choice.rs`), und prüft Unterschrift und jedes Teil. Der Stick
+muss deshalb nach der Installation noch einmal stecken; die letzte Seite sagt es. Geht das Gerät mittendrin aus, macht der nächste Start
+weiter. Erledigt ist die Wahl, wenn das Paket eingebaut oder gescheitert ist (`/data/ultar/models/.installer-choice`); danach richtet man es
+unter Einstellungen › Assistent ein. In einer Installation ohne Bildschirm (`ultar-fern.conf`) nimmt die Zeile `assistant = stick` das größte
+passende Paket; passt keines, endet sie, bevor sie etwas schreibt.
+
 ### Einlesen auf der Grafikeinheit
 
 `ultar-infer` rechnet einen Prompt in Blöcken zu 256 Token, den Rest in einem Block (`gpu/model/wide.rs`, auch für Qwen4). In breiten
@@ -266,6 +276,15 @@ auf Deutsch). Beide bestehen aus zwei Dateien, die nebeneinander in `/data/ultar
 
 Ein signiertes Paket gibt es dafür noch nicht, gemessen ist keines am Gerät. Der Helfer wartet auf die Beschreibung so lange wie auf
 jede andere Antwort, das Laden eingerechnet; ohne Bild-Modell sagt er nur, was als Text im Fenster steht. Probe: Abschnitt 5.2a-c.
+
+### Modell vom Installations-Stick am Gerät
+
+`vorbereiten.py installieren --modell <datei.gguf oder paket>` (`tools/geraet-lebenszyklus`) hängt an den Prüfstick eine Partition
+`ULTAR-MODELLE` mit dem Modell und stellt den Installer auf `assistant = stick`; aus einer `.gguf` wird dabei ein Paket. „erststart“ und
+„abschluss“ urteilen: „Installer wählte das Modell … vom Stick“ und „Modell vom Stick eingebaut: …, jede Datei wie im Paket“. Unterschrieben
+ist es mit einem Wegwerfschlüssel, den `paket.sh` für jedes Prüfpaket erzeugt und nur dessen Abbildern mitgibt. In einem anderen Abbild
+hält ihn das Tor am fertigen Abbild auf: `tools/vm/programme-pruefen.py` lässt in `/etc/ultar/trusted-keys` und `update-keys` nur die
+Schlüssel des Repositorys zu.
 
 ### Einrichten ohne den Schlüssel des Stores
 

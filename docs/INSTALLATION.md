@@ -30,7 +30,8 @@ Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Anwender, 
 5. Datenträger wählen.
 6. Verschlüsselung einrichten: mit TPM eine PIN, sonst eine Passphrase. Wiederherstellungsschlüssel notieren.
 7. Konto anlegen und Zusammenfassung prüfen. **Erst nach dieser Bestätigung wird geschrieben.**
-8. Stick entfernen und neu starten.
+8. Stick entfernen und neu starten. Kommt das Modell des Helfers vom Stick, ihn nach dem Start noch einmal anstecken: Es wird dann von
+   selbst eingebaut (die letzte Seite der Installation erinnert daran).
 
 ## Nach der Installation
 

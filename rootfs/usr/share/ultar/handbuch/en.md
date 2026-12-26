@@ -35,7 +35,7 @@ Start the computer from the installation medium and follow the steps: language, 
 6. Encryption: your data is always encrypted. If the computer has a device chip (TPM), you choose a PIN of 6 to 16 characters; the key then lies in the chip and is handed only to this device with an unchanged Ultar start. The installer also shows a recovery key of 48 digits: write it down and keep it apart from the device. Without a device chip, or if you prefer, a passphrase is used.
 7. Account: user name of small Latin letters, digits and "-"; the password needs at least 8 characters.
 8. In the summary tick the erase line, then "Install". Do not switch the device off meanwhile.
-9. At the end remove the medium and choose "Restart".
+9. At the end remove the medium and choose "Restart". If the helper's model comes from the medium, plug it in once more after the start: the model sets itself up.
 
 A network is not needed. The Ultar Store shows the components you chose after the first start with the badge "Chosen at installation"; you install each from its page, with its permissions.
 
