@@ -85,6 +85,22 @@ neu = 'self.silent.is_some_and(|t| now < t)'
 rot = 'FAIL  iwl-pcie unit tests'
 
 [[probe]]
+tor = ["KISTEN"]
+fehler = "every packet of a USB sound card is queued a second time when the ring was empty for a moment"
+datei = "drivers/kernel/uac/src/slots.rs"
+alt = '!core::mem::take(&mut self.moves)'
+neu = '!core::mem::take(&mut self.moves) || self.next > 0'
+rot = 'FAIL  uac unit tests'
+
+[[probe]]
+tor = ["KISTEN"]
+fehler = "a packet of a USB sound card that ended without a word never comes back"
+datei = "drivers/kernel/uac/src/slots.rs"
+alt = 'self.at[i].0 != 0 && self.at[i].1 <= own'
+neu = 'self.at[i].0 != 0 && self.at[i].1 == own'
+rot = 'FAIL  uac unit tests'
+
+[[probe]]
 tor = ["RINGE-FUZZ"]
 fehler = "the driver believes a virtio device that reports more used entries than the ring has"
 datei = "drivers/kernel/ringe/src/virtq.rs"
