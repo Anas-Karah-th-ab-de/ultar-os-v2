@@ -320,8 +320,8 @@ pub fn power_menu(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), U
 /// Most apps named in the question before signing out.
 const MAX_NAMED: usize = 6;
 
-/// "Sign out?" in the power menu's place: the apps that end, then the answer (draft of wave 4,
-/// the owner's approval is open).
+/// "Sign out?" in the power menu's place: the apps that end, then the answer (board
+/// CompactSignOut).
 fn sign_out(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     let column = Flex::column().gap(Space::S12);
     let title = Label::key("mobile.power.sign_out.title");

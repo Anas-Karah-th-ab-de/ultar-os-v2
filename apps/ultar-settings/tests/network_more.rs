@@ -1,6 +1,6 @@
-//! Settings › Network beside the connection itself (drafts of wave 4): the rules per network
-//! (OFFEN-PLAN 8.2b), an app's networks and the question for a right (3.18), the VPN, sharing the
-//! internet (8.1). The sign-in (802.1X) is in `sign_in.rs`.
+//! Settings › Network beside the connection itself: the rules per network (OFFEN-PLAN 8.2b), an
+//! app's networks and the question for a right (3.18), the VPN, sharing the internet (8.1). The
+//! sign-in (802.1X) is in `sign_in.rs`.
 mod common;
 mod groups_world;
 mod pages_world;

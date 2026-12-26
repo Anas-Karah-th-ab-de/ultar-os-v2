@@ -73,7 +73,7 @@ class Theme:
         self.focus = d[_st['focus_ring']]                       # state.focus_ring names the colour role of the ring
 THEMES = {'dark': Theme('dark'), 'light': Theme('light')}
 class _Cx:
-    name = ''; rtl = True; lang = 'ar'; theme = THEMES['dark']; uid = 0
+    name = ''; rtl = True; lang = 'ar'; theme = THEMES['dark']; uid = 0; place = ('', 0)
 cx = _Cx()
 class _T:
     def __getattr__(self, k):
@@ -103,6 +103,10 @@ def act(a, name):
     assert a in ACTIONS, 'undefined action: ' + a
     CLICKS.setdefault(cx.name, []).append((plain(name), a))
     return ' data-act="%s"' % a
+def click_section(name):
+    """A board of the click list (docs/referenz/CLICKS.md), as lines."""
+    lines = ['## %s (%d)' % (name.replace('.dc.html', ''), len(CLICKS[name])), '', '| # | Element (accessible name) | Action | What it does | Ref |', '|---|---|---|---|---|']
+    return lines + ['| %d | %s | `%s` | %s | %s |' % (i, label.replace('|', '/'), a, *ACTIONS[a]) for i, (label, a) in enumerate(CLICKS[name], 1)] + ['']
 def uid(p='i'):
     cx.uid += 1
     return '%s%d' % (p, cx.uid)
@@ -180,6 +184,24 @@ def out(title, w, h, body, canvas_title, row):
     os.makedirs(ROOT, exist_ok=True)
     open(os.path.join(ROOT, cx.name), 'w', encoding='utf-8').write(page(title, W, H, body))
     boards[cx.name] = dict(w=W, h=H, title=canvas_title, row=row, theme=cx.theme.name, rtl=cx.rtl); order.append(cx.name)
+# One function per board (b17 and later). A draft (design/entwuerfe) has the same form: once it is approved, its function moves here as it is.
+def boards_of(row):
+    """The `@board('11.2')` of a script: draws the board of a function, under the function's name, where it is defined. `row`: the
+    row of the canvas; '11.2': its lines of docs/OFFEN-PLAN.md, kept in the canvas title."""
+    def board(rows):
+        def draw(f):
+            cx.place = rows, row
+            f()
+            assert cx.name == f.__name__ + '.dc.html', f.__name__
+            return f
+        return draw
+    return board
+def begin_(name, theme='dark', rtl=True):
+    begin(name + '.dc.html', theme, rtl)
+def done_(title, w, h, body, text):
+    rows, row = cx.place
+    out(title, w, h, body, '%s (OFFEN-PLAN %s)' % (text, rows), row)
+    boards[cx.name].update(rows=rows, text=text)
 
 # ---------- building blocks (the bricks of ultar-ui, section 3) ----------
 FOCUS = lambda: 'outline: %s solid %s; outline-offset: %s' % (RING, t.focus, RING)

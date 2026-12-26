@@ -1,6 +1,6 @@
 //! The clicks of Settings › Network beside the connection itself: the rules per network, the
 //! sign-in (802.1X), the VPN, sharing the internet – and an app's networks on the Apps page
-//! (part of [`super::Act`]; draft boards of wave 4).
+//! (part of [`super::Act`]).
 
 use crate::state::net::KeyFile;
 

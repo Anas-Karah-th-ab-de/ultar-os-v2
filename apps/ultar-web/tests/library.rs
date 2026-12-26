@@ -1,4 +1,4 @@
-//! The library of the browser (draft board *BrowserLibrary*, OFFEN-PLAN 11.8): bookmarks and
+//! The library of the browser (board *BrowserLibrary*, OFFEN-PLAN 11.8): bookmarks and
 //! history managed in one sheet – found, opened, renamed, removed, forgotten for the last hour or
 //! today –, by pointer and by keyboard, and written at once. Through the real window over the
 //! test engine.

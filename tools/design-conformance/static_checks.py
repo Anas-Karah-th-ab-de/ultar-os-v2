@@ -106,7 +106,7 @@ def clicks_table(repo):
             continue
         if line.startswith("## "):
             board = None
-        m = re.match(r"^\| (\d+) \| (.*?) \| `([a-z._]+)` \|", line)
+        m = re.match(r"^\| (\d+) \| (.*?) \| `([a-z0-9._]+)` \|", line)
         if board and m:
             out[board].append((int(m.group(1)), html.unescape(m.group(2)), m.group(3)))
     return out

@@ -1,4 +1,4 @@
-//! The part of Settings › Sound beyond the output and the microphone in use (draft board
+//! The part of Settings › Sound beyond the output and the microphone in use (board
 //! *SettingsSoundRoutes*, OFFEN-PLAN 8.2c T2): the devices of calls (a headset while the music
 //! stays in the speakers), and the output an app was given. Shown only where there is something
 //! to choose; a device that is unplugged keeps its place in the choice and says so.

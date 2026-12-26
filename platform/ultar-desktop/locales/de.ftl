@@ -831,9 +831,9 @@ desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
 desk.reader.no_voice = Bildschirmleser ohne Stimme
 desk.reader.no_voice.body = Der Bildschirmleser ist an, aber die Sprachausgabe (Paket espeak-ng) ist auf diesem Gerät nicht installiert. Es ist nichts zu hören.
 
-# The free half beside a docked window (draft of wave 4)
+# The free half beside a docked window
 desk.beside.title = Ein Fenster für die andere Hälfte
-# Verlauf der Zwischenablage (Super+V, Entwurf Welle 4)
+# Verlauf der Zwischenablage (Super+V)
 desk.clips.title = Zwischenablage
 desk.clips.clear = Leeren
 desk.clips.nothing = Hier ist nichts zu leeren. Angeheftetes bleibt, bis du es löst.
