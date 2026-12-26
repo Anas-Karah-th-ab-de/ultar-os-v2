@@ -425,7 +425,7 @@ fn place(
         .collect();
     let chosen = !names.is_empty();
     let shown = match chosen {
-        true => Label::data(&names.join(" · ")),
+        true => Label::line(&names),
         false => k("app.settings.place.none"),
     };
     // a row holds one control: the three parts share a line
