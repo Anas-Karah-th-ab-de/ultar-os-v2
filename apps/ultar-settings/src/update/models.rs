@@ -48,17 +48,18 @@ fn done(c: &mut Ctl<'_>, result: PortResult<()>, said: &str) -> Outcome {
 
 /// Handles a click.
 pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
+    let lang = c.ui.env().lang;
     match (act, kind) {
         (Act::ModelInstall(i), ActionKind::Activated) => match shown(c.state).get(i) {
             Some(pack) => {
-                let result = c.ports.assistant.models.install(&pack.id);
+                let result = c.ports.assistant.models.install(&pack.id, lang);
                 done(c, result, "app.settings.models.asked")
             }
             None => Outcome::default(),
         },
         (Act::ModelRemove(i), ActionKind::Activated) => match shown(c.state).get(i) {
             Some(pack) if pack.installed => {
-                let result = c.ports.assistant.models.remove(&pack.id);
+                let result = c.ports.assistant.models.remove(&pack.id, lang);
                 done(c, result, "app.settings.models.remove.asked")
             }
             _ => Outcome::default(),

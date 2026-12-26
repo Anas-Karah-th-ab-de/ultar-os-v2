@@ -21,7 +21,7 @@ de = "Was auf dem Gerät läuft und wie ausgelastet es ist: Prozesse, Dienste, A
 [app.description]
 ar = "يعرض العمليات وصاحبها والمعالج والذاكرة والرسوميات والشبكة والتخزين. يُنهي التطبيقات بعد السؤال؛ وتغيير خدمات النظام يؤكّده المسؤول في حوار النظام، والخدمات الأساسية محمية."
 en = "Shows processes and who they belong to, processor, memory, graphics, network and storage. Ends apps after asking; changing a system service is confirmed by an administrator in the system dialog, and the core services are protected."
-de = "Zeigt Prozesse und wem sie gehören, Prozessor, Arbeitsspeicher, Grafik, Netz und Speicher. Beendet Apps nach einer Frage; einen Systemdienst zu ändern bestätigt ein Administrator im Systemdialog, die Kerndienste sind geschützt."
+de = "Zeigt Prozesse und wem sie gehören, Prozessor, Arbeitsspeicher, Grafik, Netz und Speicher. Beendet Apps nach einer Frage; einen Systemdienst zu ändern bestätigt ein Verwalter im Systemdialog, die Kerndienste sind geschützt."
 [[app.permissions]]
 id = "files"
 [app.permissions.reason]

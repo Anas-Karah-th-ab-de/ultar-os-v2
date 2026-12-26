@@ -12,9 +12,14 @@
 //! | old | a part, or all | – | empties `linux.new` ([`tidy`]) |
 //! | – | all | old | gives the old area its name back ([`recover`]), then the same |
 //! | new | – | old | empties `linux.old` |
+//!
+//! What an aborted unpacking left goes at once, else at the next start and before the next one,
+//! first of all: it takes the room that one needs ([`make_room`]). An area that does not go is
+//! moved out of the way (`linux.left-<n>`) and never keeps a new one out.
 
-use super::{fetch, free, Found};
-use crate::cellrun::{self, CellJob, Mode, INBOX_IN_CELL};
+use super::{fetch, Found};
+use crate::cellrun::{self, CellJob, Mode, INBOX_IN_CELL, OLD_IN_AREA};
+use crate::fault::{Cause, Fault};
 use crate::jobs::Ctx;
 use crate::layout::{area_ok, field_in, Layout};
 use std::path::{Path, PathBuf};
@@ -26,17 +31,23 @@ use ultar_bus::messages::foreign::{Failure, Step};
 const NEW: &str = "linux.new";
 /// The area it replaced.
 const OLD: &str = "linux.old";
-/// With less room than this left, what failed failed for want of it (a cell needs folders of its
-/// own).
-const FULL: u64 = 1 << 20;
+/// An area that did not go; so many places there are for such.
+const LEFT: &str = "linux.left-";
+const PLACES: u32 = 8;
 /// Longest wait for the unpacking cell.
 const UNPACK_LIMIT: Duration = Duration::from_secs(90 * 60);
 /// Longest wait for the cell that empties an area.
 const CLEAR_LIMIT: Duration = Duration::from_secs(30 * 60);
 
-/// Empties an area in a cell (its files belong to root of a cell) and removes it.
-pub fn clear(ctx: &Ctx, area: &Path) -> Result<(), Failure> {
-    if std::fs::symlink_metadata(area).is_err() {
+/// Whether there is an entry of this name (a link is one, too).
+fn there(at: &Path) -> bool {
+    std::fs::symlink_metadata(at).is_ok()
+}
+
+/// Empties an area in a cell (its files belong to root of a cell) and removes it; the system log
+/// says why one does not go.
+fn clear(ctx: &Ctx, area: &Path) -> Result<(), Fault> {
+    if !there(area) {
         return Ok(());
     }
     // a `linux.new` the service made itself and left 0700 (before 17.12.2026): the cell's root
@@ -48,15 +59,47 @@ pub fn clear(ctx: &Ctx, area: &Path) -> Result<(), Failure> {
     let cell = CellJob {
         mode: Mode::Clear,
         runtime: area.to_owned(),
-        inbox: None,
+        inbox: Some(ctx.layout.inbox()),
         net: false,
         program: vec!["/".into()],
     };
-    match cellrun::run(&ctx.helper, &cell, CLEAR_LIMIT) {
-        Ok(r) if r.code == Some(0) => {}
-        _ => return Err(Failure::Internal),
+    let gone = Fault::of_cell(&cellrun::run(&ctx.helper, &cell, CLEAR_LIMIT))
+        .and_then(|()| std::fs::remove_dir(area).map_err(|e| Fault::writing(&e)));
+    match &gone {
+        // the room it took can be written to when the journal with its end is on the medium
+        Ok(()) => drop(on_medium(&ctx.layout.root)),
+        Err(fault) => {
+            let _ = fault.report(&ctx.layout.root, &format!("{} stays", area.display()));
+        }
     }
-    std::fs::remove_dir(area).map_err(|_| Failure::Internal)
+    gone
+}
+
+/// The places for areas that did not go.
+fn lefts(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+    (0..PLACES).map(|n| root.join(format!("{LEFT}{n}")))
+}
+
+/// Makes the place `name` free: what lies there goes, or is moved out of the way.
+fn vacate(ctx: &Ctx, name: &str) -> Result<(), Failure> {
+    let root = &ctx.layout.root;
+    let at = root.join(name);
+    if clear(ctx, &at).is_ok() {
+        return Ok(());
+    }
+    lefts(root)
+        .find(|to| !there(to))
+        .ok_or_else(|| Fault::new(Cause::Cell, "no place is free"))
+        .and_then(|to| std::fs::rename(&at, to).map_err(|e| Fault::writing(&e)))
+        .map_err(|fault| fault.report(root, &format!("{name} is in the way")))
+}
+
+/// Removes what aborted unpackings left (not the replaced area: an app of it may still run).
+pub(super) fn make_room(ctx: &Ctx) {
+    let root = &ctx.layout.root;
+    for area in std::iter::once(root.join(NEW)).chain(lefts(root)) {
+        let _ = clear(ctx, &area);
+    }
 }
 
 /// Copies, checks and unpacks the archive of `found` (the administrator confirmed) and puts
@@ -67,38 +110,51 @@ pub fn put_in_place(
     dir: &Path,
     progress: &dyn Fn(Step, u8),
 ) -> Result<String, Failure> {
+    let root = &ctx.layout.root;
+    let new = root.join(NEW);
+    vacate(ctx, NEW)?;
     let archive = dir.join("runtime.tar.gz");
     let _ = std::fs::remove_file(&archive);
-    if let Err(failure) = fetch(ctx, found, &archive, progress) {
-        let _ = std::fs::remove_file(&archive);
-        return Err(failure);
-    }
-    progress(Step::Install, 35);
-    let new = ctx.layout.root.join(NEW);
-    clear(ctx, &new)?;
-    let unpacked = unpack_beside(ctx, found, dir, &new);
-    let _ = std::fs::remove_file(&archive);
+    let unpacked = fetch(ctx, found, &archive, progress).and_then(|()| {
+        progress(Step::Install, 35);
+        unpack_beside(ctx, found, dir, &new)
+    });
+    let unpacked = unpacked.map_err(|fault| fault.report(root, "the component was not unpacked"));
     let done = unpacked.and_then(|()| {
         progress(Step::Install, 95);
-        clear(ctx, &ctx.layout.root.join(OLD))?;
+        vacate(ctx, OLD)?;
         exchange(&ctx.layout, &on_medium)
+            .map_err(|fault| fault.report(root, "the new area did not take its place"))
     });
+    // only now: how much room is left tells a full disk from one that refuses
+    let _ = std::fs::remove_file(&archive);
     if let Err(failure) = done {
-        // (nothing of it stays, and the archive's room is free again already)
         let _ = clear(ctx, &new);
         return Err(failure);
     }
     Ok(found.manifest.version.clone())
 }
 
-/// Unpacks the archive of the job into the folder `new` and looks at what came out.
-fn unpack_beside(ctx: &Ctx, found: &Found, dir: &Path, new: &Path) -> Result<(), Failure> {
+/// A folder open to the cell's root whatever the service's umask (it would leave 0700).
+fn open_folder(at: &Path) -> Result<(), Fault> {
     use std::os::unix::fs::PermissionsExt;
-    let part = &found.manifest.component;
-    // the cell's root unpacks into it (the service's umask would leave 0700)
-    std::fs::create_dir(new)
-        .and_then(|()| std::fs::set_permissions(new, std::fs::Permissions::from_mode(0o755)))
-        .map_err(|e| told(&e))?;
+    std::fs::create_dir(at)
+        .and_then(|()| std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o755)))
+        .map_err(|e| Fault::writing(&e))
+}
+
+/// Unpacks the archive of the job into the folder `new` and looks at what came out.
+fn unpack_beside(ctx: &Ctx, found: &Found, dir: &Path, new: &Path) -> Result<(), Fault> {
+    // the places of the cell's mounts are made here: a disk that takes no new entry says why
+    let inside = |p: &str| new.join(p.trim_start_matches('/'));
+    for at in [
+        new.to_path_buf(),
+        inside("/run"),
+        inside(INBOX_IN_CELL),
+        inside(OLD_IN_AREA),
+    ] {
+        open_folder(&at)?;
+    }
     let cell = CellJob {
         mode: Mode::Unpack,
         runtime: new.to_owned(),
@@ -106,38 +162,15 @@ fn unpack_beside(ctx: &Ctx, found: &Found, dir: &Path, new: &Path) -> Result<(),
         net: false,
         program: vec![format!("{INBOX_IN_CELL}/runtime.tar.gz")],
     };
-    let unpacked = cellrun::run(&ctx.helper, &cell, UNPACK_LIMIT);
-    let fresh = area_ok(new);
-    let ok = matches!(unpacked, Ok(ref r) if r.code == Some(0))
-        && fresh
-        && field_in(new, "version") == found.manifest.version
-        && field_in(new, "components") == part.components
-        && field_in(new, "android") == part.android;
-    if !ok {
-        refused(&unpacked, fresh, new);
-        return Err(failure_of(&unpacked, free(&ctx.layout.root)));
+    Fault::of_cell(&cellrun::run(&ctx.helper, &cell, UNPACK_LIMIT))?;
+    let part = &found.manifest.component;
+    let says = ["version", "components", "android"].map(|key| field_in(new, key));
+    let signed = [&found.manifest.version, &part.components, &part.android];
+    if area_ok(new) && says.iter().eq(signed) {
+        return Ok(());
     }
-    Ok(())
-}
-
-/// What the person is told about an area that was not taken: the device has no room (`room`: the
-/// bytes left), the archive holds no area, or something else (a disk that refuses, a cell that did
-/// not start) – never that a sound file is damaged.
-fn failure_of(unpacked: &std::io::Result<cellrun::Ran>, room: u64) -> Failure {
-    match unpacked.as_ref().ok().and_then(|r| r.code) {
-        Some(cellrun::NO_ROOM) => Failure::Space,
-        Some(0 | cellrun::BAD_ARCHIVE) => Failure::Damaged,
-        _ if room < FULL => Failure::Space,
-        _ => Failure::Internal,
-    }
-}
-
-/// The same for an error of the service's own steps.
-fn told(e: &std::io::Error) -> Failure {
-    match e.kind() {
-        std::io::ErrorKind::StorageFull => Failure::Space,
-        _ => Failure::Internal,
-    }
+    let said = format!("not the signed area: it says {says:?}, signed is {signed:?}");
+    Err(Fault::new(Cause::Source, &said))
 }
 
 /// Everything changed so far on the file system of `dir` is on its medium: data and journal
@@ -150,26 +183,25 @@ fn on_medium(dir: &Path) -> std::io::Result<()> {
 /// The whole area `linux.new` takes the place of `linux`, which becomes `linux.old`. `sync`
 /// ([`on_medium`]) comes before the first rename and after the last one; what it cannot bring to
 /// the medium gets no name.
-fn exchange(layout: &Layout, sync: &dyn Fn(&Path) -> std::io::Result<()>) -> Result<(), Failure> {
+fn exchange(layout: &Layout, sync: &dyn Fn(&Path) -> std::io::Result<()>) -> Result<(), Fault> {
     let (new, current, old) = (
         layout.root.join(NEW),
         layout.runtime(),
         layout.root.join(OLD),
     );
     let refused = |what: &str, e: std::io::Error| {
-        eprintln!("foreign: the new area {what}: {:?}: {e}", e.kind());
-        told(&e)
+        let fault = Fault::writing(&e);
+        Fault::new(fault.cause, &format!("{what}: {}", fault.said))
     };
-    sync(&new).map_err(|e| refused("did not reach the disk", e))?;
-    let replaces = std::fs::symlink_metadata(&current).is_ok();
-    if replaces {
-        std::fs::rename(&current, &old).map_err(|e| refused("found the old one stuck", e))?;
+    sync(&new).map_err(|e| refused("it did not reach the disk", e))?;
+    if there(&current) {
+        std::fs::rename(&current, &old).map_err(|e| refused("the old one is stuck", e))?;
     }
     if let Err(e) = std::fs::rename(&new, &current) {
         recover(layout);
-        return Err(refused("did not get its name", e));
+        return Err(refused("it did not get its name", e));
     }
-    sync(&layout.root).map_err(|e| refused("has a name the disk refused", e))
+    sync(&layout.root).map_err(|e| refused("the disk refused its name", e))
 }
 
 /// Gives the old area its name back when none has it: a power cut, or an error, came between the
@@ -185,46 +217,22 @@ pub fn recover(layout: &Layout) -> bool {
     }
     let back = std::fs::rename(&old, &current);
     if let Err(e) = &back {
-        eprintln!(
-            "foreign: the old area did not get its name back: {:?}: {e}",
-            e.kind()
-        );
+        let _ = Fault::writing(e).report(&layout.root, "the old area did not get its name back");
     }
     back.is_ok()
-}
-
-/// Why an unpacked area was refused, for the system log (the service's standard error).
-fn refused(unpacked: &std::io::Result<cellrun::Ran>, fresh: bool, new: &Path) {
-    let (code, said) = match unpacked {
-        Ok(r) => (
-            r.code,
-            String::from_utf8_lossy(&r.output)
-                .chars()
-                .take(300)
-                .collect(),
-        ),
-        Err(e) => (None, format!("cell not started: {:?}", e.kind())),
-    };
-    eprintln!(
-        "foreign: component refused: cell code {code:?}, area {fresh}, version {:?}, \
-         components {:?}; {}",
-        field_in(new, "version"),
-        field_in(new, "components"),
-        said.trim()
-    );
 }
 
 /// What an earlier replacement, or one that a power cut ended, left behind: areas, and copies in
 /// the inbox. (At the start of the service: later the inbox holds what jobs work on.)
 pub fn leftovers(layout: &Layout) -> Vec<PathBuf> {
     let areas = [OLD, NEW].map(|name| layout.root.join(name));
+    let areas = areas.into_iter().chain(lefts(&layout.root));
     let copies = std::fs::read_dir(layout.inbox())
         .into_iter()
         .flatten()
         .flatten();
     areas
-        .into_iter()
-        .filter(|at| std::fs::symlink_metadata(at).is_ok())
+        .filter(|at| there(at))
         .chain(copies.map(|e| e.path()))
         .collect()
 }

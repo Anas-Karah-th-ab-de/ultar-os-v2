@@ -75,7 +75,7 @@ pub fn entries(list: &MemoryList) -> Vec<Shown> {
 }
 
 /// "Kept on …" / "due on …": the moment as the person reads it (data).
-fn when(secs: u64, tr: &Translator) -> String {
+pub(super) fn when(secs: u64, tr: &Translator) -> String {
     moment(i64::try_from(secs).unwrap_or(i64::MAX), tr)
 }
 

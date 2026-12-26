@@ -3,7 +3,7 @@
 use std::path::Path;
 use ultar_bus::messages::model::{self as bus, Pack, Place, MAX_PACKS};
 use ultar_modelpack::source::{find, Found};
-use ultar_modelpack::store::Store;
+use ultar_modelpack::store::{Installed, Store};
 use ultar_modelpack::{choose, Device, Fit, Manifest};
 
 /// What one look at the drives found.
@@ -34,22 +34,15 @@ pub fn installable(fit: bus::Fit) -> bool {
     matches!(fit, bus::Fit::Fits | bus::Fit::Best)
 }
 
-/// The licences of a pack's files, once each.
-fn licences(m: &Manifest) -> String {
-    let mut all: Vec<&str> = m.files.iter().map(|f| f.licence.as_str()).collect();
-    all.dedup();
-    all.join(", ")
-}
-
 /// One pack of the state.
 pub fn pack_of(m: &Manifest, fit: Fit, installed: bool) -> Pack {
     Pack {
         id: m.id.clone(),
         version: m.version.clone(),
-        name: m.name_in("en").to_owned(),
+        names: m.name.clone(),
         tier: m.tier.id().to_owned(),
         size: m.total_size(),
-        licence: licences(m),
+        licence: m.licences(),
         ram_mb: m.needs.ram_mb,
         fit: if installed {
             bus::Fit::Fits
@@ -61,8 +54,24 @@ pub fn pack_of(m: &Manifest, fit: Fit, installed: bool) -> Pack {
     }
 }
 
+/// An installed pack that is on no drive, as the record of the store keeps it.
+fn kept(p: Installed) -> Pack {
+    Pack {
+        id: p.id,
+        version: p.version,
+        names: p.names,
+        tier: p.tier,
+        size: p.size,
+        licence: p.licence,
+        ram_mb: p.ram_mb,
+        fit: bus::Fit::Fits,
+        place: Place::Installed,
+        installed: true,
+    }
+}
+
 /// Looks at the drives below `media` (packs signed by a key in `trusted`) and at the record
-/// of `store`; installed packs that are on no drive are listed too (without a manifest).
+/// of `store`; installed packs that are on no drive are listed too ([`kept`]).
 /// `online`: the signed packs the server offered when it was last asked.
 pub fn look(
     media: &Path,
@@ -89,17 +98,10 @@ pub fn look(
             pack.place = Place::Server;
         }
     }
-    for (id, version) in store.record() {
-        let listed = packs.iter().any(|p| p.id == id && p.version == version);
-        if !listed && packs.len() < MAX_PACKS {
-            packs.push(Pack {
-                id,
-                version,
-                fit: bus::Fit::Fits,
-                place: Place::Installed,
-                installed: true,
-                ..Pack::default()
-            });
+    for own in store.record() {
+        let same = |p: &Pack| p.id == own.id && p.version == own.version;
+        if !packs.iter().any(same) && packs.len() < MAX_PACKS {
+            packs.push(kept(own));
         }
     }
     let refused = u32::try_from(bad.len()).unwrap_or(u32::MAX);

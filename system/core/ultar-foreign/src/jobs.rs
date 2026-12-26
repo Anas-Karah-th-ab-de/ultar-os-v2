@@ -19,6 +19,7 @@
 //! are removed, the copy is deleted.
 
 use crate::cellrun::{self, CellJob, Mode, INBOX_IN_CELL};
+use crate::copy;
 use crate::desktop;
 use crate::detect;
 use crate::harvest;
@@ -75,36 +76,17 @@ pub(crate) fn copy_in(
     source: &mut std::fs::File,
     job: u64,
     file: &str,
-) -> std::io::Result<PathBuf> {
-    use std::io::Read;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+) -> Result<PathBuf, Failure> {
     let dir = ctx.layout.inbox().join(job.to_string());
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir(&dir)?;
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755))?;
-    let mut out = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o644)
-        .open(dir.join(file))?;
-    // no more than the limit, even if the original grows while it is copied
-    let copied = std::io::copy(&mut source.take(detect::MAX_FILE + 1), &mut out)?;
-    if copied > detect::MAX_FILE {
-        let _ = std::fs::remove_dir_all(&dir);
-        return Err(std::io::Error::from(std::io::ErrorKind::FileTooLarge));
-    }
-    out.sync_all()?;
-    std::fs::set_permissions(dir.join(file), std::fs::Permissions::from_mode(0o644))?;
+    copy::into_fresh(source, &dir, file)
+        .map_err(|fault| fault.report(&ctx.layout.root, "a file did not get into the inbox"))?;
     Ok(dir)
 }
 
 /// Reads the fields of the opened `.deb` in the inspection cell.
 fn read_deb(ctx: &Ctx, mut opened: detect::Opened, job: u64) -> Result<Copied, Failure> {
     let file = "package.deb".to_owned();
-    let dir = copy_in(ctx, &mut opened.file, job, &file).map_err(|e| {
-        eprintln!("foreign: inspect: copy into the inbox: {:?}: {e}", e.kind());
-        Failure::Space
-    })?;
+    let dir = copy_in(ctx, &mut opened.file, job, &file)?;
     let cell = CellJob {
         mode: Mode::Inspect,
         runtime: ctx.layout.runtime(),

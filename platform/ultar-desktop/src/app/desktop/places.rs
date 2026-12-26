@@ -29,8 +29,10 @@ const DOCKS: [(Dock, Spot); 6] = [
 
 /// What somebody asked the shell for.
 enum Asked {
-    /// Something the compositor knows or does.
-    Places(PlacesRequest),
+    /// Where the windows stand.
+    Places,
+    /// Windows to put somewhere (`None`: a place that is none is among them).
+    Put(IncomingRequest, Option<Vec<WindowPlace>>),
     /// How large a background may be.
     Room(IncomingRequest),
     /// A background for the person in front.
@@ -93,7 +95,7 @@ impl Door {
         for request in asked {
             if request.decode::<Places>().is_ok() {
                 if self.waiting.is_empty() {
-                    out.push(Asked::Places(PlacesRequest::Ask));
+                    out.push(Asked::Places);
                 }
                 self.waiting.push(request);
             } else if request.decode::<WallpaperRoom>().is_ok() {
@@ -103,9 +105,8 @@ impl Door {
             } else if let Ok(arrange) = request.decode::<Arrange>() {
                 let fits = arrange.windows.len() <= MAX_PLACES;
                 let ok = fits && arrange.windows.iter().all(AppPlace::is_valid);
-                let places = arrange.windows.iter().filter(|_| ok).filter_map(wanted);
-                out.push(Asked::Places(PlacesRequest::Put(places.collect())));
-                let _ = request.reply(&ArrangeReply { ok });
+                let places = arrange.windows.iter().filter_map(wanted).collect();
+                out.push(Asked::Put(request, ok.then_some(places)));
             } else {
                 let _ = request.fail(ErrorCode::UnknownMethod);
             }
@@ -137,8 +138,15 @@ impl DesktopApp {
         for request in door.take(asked) {
             match request {
                 // (not sent: the caller's own time runs out, as with a compositor that is gone)
-                Asked::Places(places) => {
-                    let _ = self.host.client.send(&Request::Places(places));
+                Asked::Places => {
+                    let ask = Request::Places(PlacesRequest::Ask);
+                    let _ = self.host.client.send(&ask);
+                }
+                // the compositor has them before the caller hears of it, who starts the apps next
+                Asked::Put(request, places) => {
+                    let put = places.map(|p| Request::Places(PlacesRequest::Put(p)));
+                    let ok = put.is_some_and(|put| self.host.client.send(&put).is_ok());
+                    let _ = request.reply(&ArrangeReply { ok });
                 }
                 Asked::Room(request) => self.say_wallpaper_room(request),
                 Asked::Wallpaper(request, size) => self.take_wallpaper(request, size),

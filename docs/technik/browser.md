@@ -1,6 +1,6 @@
 # Browser
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Sicherheitsprüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -28,7 +28,7 @@ Liegt eine Adresse auf diesem Gerät oder im Heimnetz, lädt der Browser sie nic
 `BrowserRefused`, `BrowserLocalOffer`). Das gilt für getippte und angeklickte Adressen und für Weiterleitungen. Ebenso, wenn erst das Tor merkt,
 dass ein Name ins Heimnetz zeigt oder die Seite nicht antwortet (Tafel `BrowserUnreachable`): Es merkt sich je Seite, ob es sie erreicht hat
 (`gate_sites.rs`), und das Fenster fragt danach, sobald das Laden endet. WebKit zeigte dort nur eine leere Seite.
-Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen (OFFEN-PLAN 2.10b).
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen.
 
 Ohne Verschlüsselung (`http`) fragt die Engine wie bei einem Proxy (`GET http://…`). Das Tor schreibt jede Anfrage in die Form für Server um
 und führt je Verbindung genau eine (`gate_once.rs`): Die Antwort sagt der Engine, dass die Verbindung endet, und was dahinter kommt, geht
@@ -83,8 +83,7 @@ sie eintippt, öffnet es sich ohne Frage.
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/local.rs`; mit dem echten WebKit `tools/release/web-check.sh`: Eine Internet-Seite versucht es
 vor und nach der Freigabe mit Bild, `fetch`, Rahmen, Formular, WebSocket, Weiterleitung und umgebogenem Namen, und weder im Heimnetz noch an
 diesem Gerät kommt etwas an); QEMU mit dem Gerätepaket, 25.12.2026 (`tools/geraet-oberflaeche/ablaeufe/browser.txt`: Karte, Frage im
-Systemdialog, Ablehnen, einmal, immer, selbst ausgestelltes Zertifikat; öffentliche IPv6-Adressen dort noch nicht); am Gerät offen
-(OFFEN-PLAN 2.10b).
+Systemdialog, Ablehnen, einmal, immer, selbst ausgestelltes Zertifikat; öffentliche IPv6-Adressen dort noch nicht); am Gerät offen.
 
 ## Tracking-Schutz
 
@@ -96,7 +95,7 @@ bevor die erste Seite lädt. Passt die Übersetzung nicht zur Liste, übersetzt 
 vorbereitet“. Wie die Listen ins Bündel kommen: [Lieferung](../LIEFERUNG.md#browser-bündel).
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/protection.rs`; mit dem echten WebKit `web-check.sh`: Von drei Trackern einer Seite wird mit
 Liste keiner gefragt, ohne Schutz jeder); QEMU mit dem Gerätepaket, 25.12.2026 (`browser.txt`: Von fünf Bildern einer Seite kommt nur das
-gewöhnliche an, ohne Schutz alle fünf); am Gerät offen (OFFEN-PLAN 2.10b).
+gewöhnliche an, ohne Schutz alle fünf); am Gerät offen.
 
 ## Die Sprache der Person bleibt im Fenster
 
@@ -133,7 +132,7 @@ jedes 44 Punkte hoch. Vorwärts, Neu laden, Downloads und der Schutz der Seite s
 
 Beleg: Linux, 25. und 26.12.2026 (`apps/ultar-web/tests/`: `compact.rs` und `narrow_sheets.rs` bei 320, 360, 480 und 720 Punkten, auch von rechts
 nach links; `page_ui.rs`, `many_tabs.rs`, `remote_engine.rs`; `anything.rs` mischt Tasten, Zeiger, Fenstergrößen und Ereignisse der Engine in
-zufälliger Folge); am Gerät offen (OFFEN-PLAN 2.10b).
+zufälliger Folge); am Gerät offen.
 Die Tafeln sind Entwürfe (`design/entwuerfe/ober_schmal.py`); die Freigabe des Inhabers steht aus.
 
 ## Bekannte Lücken
@@ -141,7 +140,7 @@ Die Tafeln sind Entwürfe (`design/entwuerfe/ober_schmal.py`); die Freigabe des 
 | Lücke | Nummer |
 |---|---|
 | Hat ein Haushalt mehrere IPv6-Teilnetze (Gastnetz, zweiter Router), gilt das andere weiter als Internet | OFFEN-PLAN 8.6 |
-| Am Gerät fehlen ein echter Router und die Probeseite (Auswahl, Dialoge, zwei Dateien, Rechtsklick) | OFFEN-PLAN 2.10b |
+| Am Gerät liefen Seiten aus dem Internet, Lesezeichen, Verlauf, Kennwörter und die Probeseite (Auswahl, Dialoge, zwei Dateien, Rechtsklick, Einfügen: 8 von 8, 25.12.2026). Offen sind dort Zertifikate, Formulare, Tracking-Schutz und ein echter Router | OFFEN-PLAN 2.25, 2.26, 2.27 |
 
 ## Prüfen
 

@@ -112,8 +112,14 @@ impl BusPorts {
     pub(super) fn model(&self, call: &Call) -> Result<Answer, PortError> {
         use ultar_bus::messages::model::{Install, Remove};
         let started = match call {
-            Call::ModelInstall(id) => self.mesh_ask(&Install { id: id.clone() })?,
-            Call::ModelRemove(id) => self.mesh_ask(&Remove { id: id.clone() })?,
+            Call::ModelInstall(id, lang) => self.mesh_ask(&Install {
+                id: id.clone(),
+                lang: lang.code().to_owned(),
+            })?,
+            Call::ModelRemove(id, lang) => self.mesh_ask(&Remove {
+                id: id.clone(),
+                lang: lang.code().to_owned(),
+            })?,
             _ => return Ok(Answer::NotDone),
         };
         Ok(if started.ok {

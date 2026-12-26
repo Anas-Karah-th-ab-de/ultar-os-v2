@@ -163,7 +163,7 @@ def check_i18n(repo, findings):
         for k, v in ar.items():
             v2 = re.sub(r"\{[^}]*\}", "", v)
             words = re.findall(r"[A-Za-z]{4,}", v2)
-            latin_ok = {"Ultar", "Store", "Firefox", "Linux", "Wayland", "Hz", "HDR", "USB", "VPN", "Office", "Mesh", "Ctrl", "Shift", "Super", "Enter", "Space", "Bluetooth"}
+            latin_ok = {"Ultar", "Store", "Firefox", "Linux", "Wayland", "Hz", "HDR", "USB", "VPN", "Office", "Mesh", "Ctrl", "Shift", "Super", "Enter", "Space", "Bluetooth", "DisplayPort"}
             bad = [w for w in words if w not in latin_ok and not w.isupper()]
             if bad and not re.search(r"[؀-ۿ]", v2):
                 findings.append(f"i18n: {rel}: Arabic `{k}` is not Arabic: {v[:50]!r}")

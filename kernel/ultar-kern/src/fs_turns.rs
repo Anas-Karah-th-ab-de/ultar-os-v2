@@ -94,9 +94,9 @@ impl<T> Turns<T> {
     /// rest of the system during a long call (`proc::between`). Call it without this lock and without one of a
     /// device, of the heap or of the processes.
     pub fn give_way(&self) {
+        self.pausing.fetch_add(1, Ordering::SeqCst);
         crate::proc::between::pieces();
         let start = crate::arch::uptime_ns();
-        self.pausing.fetch_add(1, Ordering::SeqCst);
         loop {
             let now = crate::arch::uptime_ns();
             let coming = now.saturating_sub(self.last.load(Ordering::Relaxed)) < QUIET_NS;

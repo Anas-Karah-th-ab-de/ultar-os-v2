@@ -6,7 +6,7 @@
 //! order it is drawn (visual order for right-to-left lines).
 
 use crate::layout::{build, Geo, Layout, ParaCache, Piece};
-use crate::picture::{decode_png, is_png};
+use crate::picture::{is_png, Reader};
 use crate::state::Doc;
 use ultar_office::doc::{Block, Document, Style};
 use ultar_printing::ink::Ink;
@@ -30,6 +30,7 @@ fn rgb(c: Option<[u8; 3]>) -> [u8; 3] {
 
 struct Writer {
     ink: Ink,
+    reader: Reader,
 }
 
 impl Writer {
@@ -66,17 +67,16 @@ impl Writer {
         let Some(Block::Picture(src)) = document.blocks.get(pic.block) else {
             return;
         };
-        let id = if is_png(&src.bytes) {
-            decode_png(&src.bytes).and_then(|d| {
-                let rgb: Vec<u8> = d
-                    .xrgb
-                    .chunks_exact(4)
-                    .flat_map(|p| [p[2], p[1], p[0]])
-                    .collect();
+        let id = match self.reader.read(&src.bytes) {
+            Ok(Some(d)) if is_png(&src.bytes) => {
+                let pixels = d.xrgb.chunks_exact(4);
+                let rgb: Vec<u8> = pixels.flat_map(|p| [p[2], p[1], p[0]]).collect();
                 self.ink.pdf.add_rgb(d.w, d.h, rgb).ok()
-            })
-        } else {
-            self.ink.pdf.add_jpeg(&src.bytes).ok()
+            }
+            // (as it is in the file, also one this app cannot show)
+            Ok(_) => self.ink.pdf.add_jpeg(&src.bytes).ok(),
+            // whoever prints the pages would read it again
+            Err(_) => None,
         };
         let Some(pg) = self.ink.page(page) else {
             return;
@@ -108,6 +108,7 @@ pub fn pages(document: &Document, title: &str) -> Result<Vec<u8>, ExportError> {
     let lay = build(document, &geo, &mut eng, &mut ParaCache::default());
     let mut w = Writer {
         ink: Ink::new(title),
+        reader: Reader::default(),
     };
     for pg in &lay.pages {
         let i = w.ink.add_page((pg.w, pg.h));

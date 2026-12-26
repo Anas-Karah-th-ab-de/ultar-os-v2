@@ -198,6 +198,12 @@ pub(crate) fn no_space_panel(
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
     let body = column(ui, parent, Space::S12, Sizing::grow(1))?;
+    // a catalogue without the installed size: the number is the least, and says so
+    let least = no_space_app(store).is_some_and(|app| store.needs_more(app));
+    let sizes = match store.free.required {
+        Some(_) if least => "store.nospace.sizes.least",
+        _ => "store.nospace.sizes",
+    };
     ui.add(
         body,
         InfoBar::new(
@@ -208,7 +214,7 @@ pub(crate) fn no_space_panel(
             ),
         )
         .message(Label::key_with(
-            "store.nospace.sizes",
+            sizes,
             &[
                 ("required", &size_text(store.free.required, ui)),
                 ("available", &size_text(store.free.available, ui)),

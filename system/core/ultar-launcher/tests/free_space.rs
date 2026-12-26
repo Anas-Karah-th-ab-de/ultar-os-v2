@@ -60,6 +60,15 @@ fn an_installation_without_room_says_so_and_leaves_nothing() {
     assert_eq!(refused, LaunchError::Package(PackageError::NoSpace));
     assert_eq!(refused.code(), ERROR_NO_SPACE);
     assert_eq!(refused.to_string(), "launcher.error.no_space");
+    // nobody is asked for a password for it
+    let asked = std::cell::Cell::new(false);
+    let ask = |_: &_| {
+        asked.set(true);
+        true
+    };
+    let refused = launcher.install_asking(&package, &ask).unwrap_err();
+    assert_eq!(refused, LaunchError::Package(PackageError::NoSpace));
+    assert!(!asked.get(), "refused before the question");
     assert!(launcher.list().is_empty(), "nothing is installed");
     assert_eq!(names(&world.path("programs")), Vec::<String>::new());
     assert!(!world.path("appdata/store.tool").exists());

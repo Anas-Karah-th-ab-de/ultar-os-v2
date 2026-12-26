@@ -3,6 +3,10 @@
 use crate::args::{Mode, Request};
 use crate::name::NameError;
 use crate::place::{Entry, FsError, Kind, Loc};
+use ultar_bus::messages::volumes::VolumesState;
+
+/// The area whose folders are the drives.
+pub const DRIVES: &str = "removable";
 
 /// How the dialog ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,6 +102,8 @@ pub struct State {
     pub selected: Vec<String>,
     /// Name and format of `save`.
     pub naming: Naming,
+    /// What the drive service tells of the drives: their folders have the kernel's names.
+    pub drives: VolumesState,
     /// Set when the dialog is done.
     pub outcome: Option<Outcome>,
 }
@@ -120,8 +126,20 @@ impl State {
                 name,
                 ..Naming::default()
             },
+            drives: VolumesState::default(),
             outcome: None,
         }
+    }
+
+    /// Whether the folder shown is in the area of the drives.
+    pub fn on_drives(&self) -> bool {
+        let area = self.folder.as_ref().and_then(|f| self.places.get(f.root));
+        area.is_some_and(|area| area == DRIVES)
+    }
+
+    /// Whether the folder shown is the list of the drives itself.
+    pub fn lists_drives(&self) -> bool {
+        self.on_drives() && self.folder.as_ref().is_some_and(|f| f.parts.is_empty())
     }
 
     /// The entry called `name`.

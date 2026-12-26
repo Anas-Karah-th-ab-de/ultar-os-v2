@@ -4,7 +4,8 @@
  *          fsync returns (extent trees of depth 1); then a file larger than the free space: fsync
  *          and close must fail with ENOSPC (nothing kept in memory as if it were stored); statvfs
  *          shows the ext4's own counts, and the 64 MiB file can still be changed although the free
- *          space holds no second copy of it (its own blocks are reused).
+ *          space holds no second copy of it (its own blocks are reused). On a full disk what is removed
+ *          is room for the next file at once.
  *          Prints "EXT4TEST: GESCHRIEBEN"; the machine is then stopped hard.
  *  verify: after the restart both files read back byte for byte: "EXT4TEST: ALLES OK". */
 #define _GNU_SOURCE
@@ -112,6 +113,25 @@ static void moved_and_linked_after(const char *dir) {
           && s1.st_nlink == 2, "moved directory and hard link intact after the hard stop");
 }
 
+// Fills the disk with files of 4 MiB, then puts a new one in the place of each: the blocks of the old one are not to be had
+// before its removal is on the medium, and with nothing else left the kernel brings it there first (journal.rs, make_room).
+static void room_again(const char *dir) {
+    char p[160], msg[120];
+    int n = 0, again = 0;
+    do snprintf(p, sizeof p, "%s/voll%d", dir, n);
+    while (write_file(p, 4 * MIB, 10 + n) == 0 && ++n < 64);
+    int full = errno == ENOSPC;
+    unlink(p);
+    for (int k = 0; k < n; k++) {
+        snprintf(p, sizeof p, "%s/voll%d", dir, k);
+        if (unlink(p) != 0 || write_file(p, 4 * MIB, 80 + k) != 0) break;
+        again += same(p, 4 * MIB, 80 + k);
+    }
+    snprintf(msg, sizeof msg, "full disk (%d files of 4 MiB): %d removed and written again at once (%s)", n, again, again == n ? "ok" : strerror(errno));
+    check(full && n > 2 && again == n, msg);
+    for (int k = 0; k < n; k++) snprintf(p, sizeof p, "%s/voll%d", dir, k), unlink(p);
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     const char *dir = argc > 2 ? argv[2] : "/data";
@@ -144,6 +164,7 @@ int main(int argc, char **argv) {
         free(b);
         check(done, "64 MiB file changed although the free space holds no second copy of it");
         check(same(big, 64 * MIB, 1), "the changed 64 MiB file reads back");
+        room_again(dir);
         // a directory in an indexed (HTree) directory: made on the disk or refused – never kept in memory
         char sub[160];
         snprintf(sub, sizeof sub, "%s/bigdir/neu", dir);

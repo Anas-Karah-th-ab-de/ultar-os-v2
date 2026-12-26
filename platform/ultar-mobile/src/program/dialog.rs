@@ -156,7 +156,12 @@ impl DialogProgram {
             self.look.put(&mut self.env, &mut self.tr);
             self.shown_as = None;
         }
-        let incoming = link.poll();
+        let mut incoming = link.poll();
+        if let Some(told) = incoming.drives.take() {
+            if self.dialogs.drives_are(told) {
+                self.shown_as = None;
+            }
+        }
         // the person who was asked has left: nobody answers for them
         for user in incoming.persons {
             let effects = self.dialogs.person(user);

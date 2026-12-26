@@ -307,6 +307,19 @@ impl Store {
         entry.size_installed.map(InstalledSize::Catalogue)
     }
 
+    /// The bytes that installing `id` takes at least: the installed size by the signed
+    /// catalogue. Where it names none, the weight of the package – that much must lie on the
+    /// disk before anything is unpacked ([`Self::needs_more`]).
+    pub fn needs(&self, id: &str) -> Option<u64> {
+        let entry = self.entry(id)?;
+        entry.size_installed.or(entry.size_download)
+    }
+
+    /// Whether [`Self::needs`] is only the least: the catalogue names no installed size.
+    pub fn needs_more(&self, id: &str) -> bool {
+        self.entry(id).is_some_and(|e| e.size_installed.is_none())
+    }
+
     /// True when the catalogue offers a newer version than the installed one – and, for an app
     /// the person took back to the version before, a newer one than the version they left.
     pub fn update_available(&self, id: &str) -> bool {

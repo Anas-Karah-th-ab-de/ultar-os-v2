@@ -62,6 +62,8 @@ void check(int ok, const char *what) {
     if (!ok) failures++;
 }
 
+int failed(void) { return failures; }
+
 // the call returned `r` and must have failed with exactly `want`
 static void fails(long r, int want, const char *who, const char *what) {
     int e = errno;
@@ -574,6 +576,9 @@ int main(int argc, char **argv) {
     umask(0);
     if (argc > 2 && !strcmp(argv[1], "datei"))
         return files(argv[2]), times(argv[2]), late(argv[2]), watched(argv[2]), passed_on(argv[2]), verdict();
+    if (argc > 2 && !strcmp(argv[1], "dosen")) return sockets_in(argv[2]), verdict();
+    if (argc > 2 && !strcmp(argv[1], "nurlesen")) return read_only_place(argv[2]), verdict();
+    if (argc > 2 && !strcmp(argv[1], "namen")) return kept_names(argv[2], argc > 3), verdict();
     if (argc > 2 && !strcmp(argv[1], "zeit")) return times(argv[2]), verdict();
     if (argc > 2 && !strncmp(argv[1], "zeit-", 5)) return times_kept(argv[2], !strcmp(argv[1], "zeit-pruefen")), verdict();
     snprintf(dir, sizeof dir, "/tmp/fdtest-%d", (int)getpid());

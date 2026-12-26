@@ -37,6 +37,11 @@ impl Rows {
         self.settle = settle;
     }
 
+    /// How long a row has to stand where it is before such a button in it counts.
+    pub fn settle(&self) -> Duration {
+        self.settle
+    }
+
     /// The rows shown from `now` on, top to bottom.
     pub fn show(&mut self, rows: Vec<String>, now: Instant) {
         let mut before = std::mem::take(&mut self.rows).into_iter();

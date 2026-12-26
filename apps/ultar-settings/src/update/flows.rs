@@ -12,6 +12,7 @@ use crate::state::{DialogPurpose, State, SubPage};
 use ultar_bus::messages::agent_flows::{FlowPut, FlowPutOutcome, FlowTrigger};
 use ultar_bus::messages::filepick::{Picked, Purpose};
 use ultar_bus::{Text, TextArg};
+use ultar_dialog_core::named::on_a_drive;
 use ultar_ui::event::ActionKind;
 use ultar_ui::widgets::Tone;
 
@@ -128,6 +129,11 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         (Act::FlowOpen(n), ActionKind::Activated)
             if n < c.state.status.helper.flows.flows().len() =>
         {
+            let flow = c.state.status.helper.flows.flows().get(n);
+            // a step on a drive is shown by the drive's name
+            if flow.is_some_and(|f| on_a_drive(&f.steps)) {
+                c.state.more.drives = c.ports.system.drives().unwrap_or_default();
+            }
             ask(c.state, DialogPurpose::FlowOpen(n))
         }
         (Act::FlowTrigger, ActionKind::Selected(i)) => {

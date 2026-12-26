@@ -273,6 +273,14 @@ to = "system-core"
 # ultar-camstream: the camera service's stream protocol and reader (the one way to the camera)
 crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-profile", "system/core/ultar-brand", "system/core/ultar-mjpeg", "system/core/ultar-camstream"]
 
+# platform/ultar-dialog-core: only its words (`named`, `shown`): Settings names the steps of a routine and the drives in
+# them exactly as the system dialog did when the person agreed (OFFEN-PLAN 5.10). The crate has no view, no process and
+# gives no right: who may ask and answer a dialog is decided by the bus.
+[[allow]]
+from = "apps"
+to = "platform"
+crates = ["platform/ultar-dialog-core"]
+
 # The Store and the shell's overview search share one catalogue data model, parser and
 # signature check (system/core/ultar-catalog); the shell may not depend on the apps area,
 # so the catalogue lives in system/core and both use it (docs/archiv/integration/settings-wiring.md).
@@ -385,14 +393,14 @@ from = "apps"
 to = "apps"
 crates = ["apps/ultar-textscan"]
 
-# Hostile input that may ask for endless work or is best kept away from the app's rights is read in a
-# process apart (the app's own program once more, without rights): every picture file in the picture
-# viewer, thumbnails in Files, every document in the PDF reader. One library, no window
-# (docs/technik/apps.md, "Bilder", "PDF").
+# Hostile input that may ask for endless work or is best kept away from a program's rights is read in
+# a process apart (the program itself once more, without rights): picture files, PDF documents, the
+# other side's picture in a call. One library for apps and services, no window (docs/SICHERHEIT.md,
+# "Fremde Dateien").
 [[allow]]
 from = "apps"
-to = "apps"
-crates = ["apps/ultar-apart"]
+to = "system-core"
+crates = ["system/core/ultar-apart"]
 
 # The Code-Werkstatt's tests hand a project it built to the App-Builder's own check (the
 # App-Builder packs and signs what the workshop builds; WERKSTATT-PLAN W3). Test only.

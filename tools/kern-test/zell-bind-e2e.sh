@@ -2,7 +2,8 @@
 # Single files in a cell's view and chown inside a cell on the Ultar kernel (docs/archiv/integration/zell-chown.md),
 # with zellbind (kernel/ultar-kern/user/zellbind.c): bind mounts of device nodes (null, zero, urandom, tty), of a
 # host file read-only and writable and of a host Unix socket's node onto files; the kind must match (ENOTDIR);
-# remount and umount of a file mount point; a mount point cannot be removed or renamed (EBUSY). The right
+# remount and umount of a file mount point; a mount point cannot be removed or renamed (EBUSY); a running cell sees the
+# new file that the host puts in the place of an old one in a bound folder (the name servers, N-164). The right
 # CELL_CHOWN: cell root without FILE_ADMIN changes owners on the cell's own writable mounts only – not through
 # the copied host tree, not on a read-only mount, not through a descriptor of an outside entry, not outside a
 # cell, not without the right (CAP_CHOWN takes it along); set-id bits never appear in a cell.

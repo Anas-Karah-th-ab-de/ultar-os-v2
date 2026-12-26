@@ -1,5 +1,6 @@
 //! The cells of the foreign service without a cell: arguments, mount points, the filter.
 
+use super::view::mount_point;
 use super::*;
 
 #[test]

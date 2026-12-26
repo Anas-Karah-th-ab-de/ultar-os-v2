@@ -16,6 +16,15 @@ impl Ext4 {
         if matches!(name, "." | "..") {
             return Ok(None);
         }
+        if let Some(known) = self.name_known(dir.no, name) {
+            return Ok(known);
+        }
+        let found = self.search(dir, name)?;
+        self.name_is(dir.no, name, found);
+        Ok(found)
+    }
+
+    fn search(&self, dir: &Inode, name: &str) -> WResult<Option<u64>> {
         // a name that is no UTF-8 is known to programs as `entries` shows it
         let shown = name.contains(char::REPLACEMENT_CHARACTER);
         let is = |n: &[u8]| n == name.as_bytes() || (shown && String::from_utf8_lossy(n) == name);
@@ -23,31 +32,39 @@ impl Ext4 {
         if u64::from(dir.flags) & INLINE != 0 {
             return Ok(dir.inline_parts().ok_or(READ_FAILED)?.into_iter().find_map(look));
         }
+        Ok(self.first_with(dir, look)?.map(|(_, ino)| ino))
+    }
+
+    /// The first block of the folder `dir` (not one in its inode) in which `look` finds something: its number on the
+    /// disk, and what that is. A change looks here too for the block it needs, and reads only that one from the disk
+    /// (a new file beside 10 000 others read all of the folder from there: 8 ms, 25.12.2026).
+    pub(super) fn first_with<R>(&self, dir: &Inode, look: impl Fn(&[u8]) -> Option<R>) -> WResult<Option<(u64, R)>> {
         let blocks = dir.size.div_ceil(self.bs);
         for Extent { file_block, disk_block, blocks: len, uninit } in self.mapped(dir).ok_or(READ_FAILED)? {
             let len = if uninit { 0 } else { len.min(blocks.saturating_sub(file_block)) };
-            if let Some(ino) = self.find_in(disk_block, len, dir.size, look)? {
-                return Ok(Some(ino));
+            if let Some(found) = self.find_in(disk_block, len, dir.size, &look)? {
+                return Ok(Some(found));
             }
         }
         Ok(None)
     }
 
-    /// What `look` finds first in the `len` blocks from `start` on of a folder of `size` bytes. Blocks in memory are
+    /// [`Ext4::first_with`] in the `len` blocks from `start` on of a folder of `size` bytes. Blocks in memory are
     /// looked at there; the others are read a few at once, and kept unless the folder would push out everything else.
-    fn find_in(&self, start: u64, len: u64, size: u64, look: impl Fn(&[u8]) -> Option<u64>) -> WResult<Option<u64>> {
+    fn find_in<R>(&self, start: u64, len: u64, size: u64, look: impl Fn(&[u8]) -> Option<R>) -> WResult<Option<(u64, R)>> {
         let mut k = 0;
         while k < len {
             if let Some(found) = self.in_memory(start + k, &look) {
-                if found.is_some() {
-                    return Ok(found);
+                if let Some(found) = found {
+                    return Ok(Some((start + k, found)));
                 }
                 k += 1;
                 continue;
             }
             let n = (len - k).min((FORCED_MAX as u64 / self.bs).max(1));
             let read = if size > CACHE_RUN_MAX as u64 { self.read_blocks(start + k, n) } else { self.meta_blocks(start + k, n) };
-            let found = read.ok_or(READ_FAILED)?.chunks_exact(self.bs as usize).find_map(&look);
+            let read = read.ok_or(READ_FAILED)?;
+            let found = read.chunks_exact(self.bs as usize).zip(start + k..).find_map(|(blk, b)| Some((b, look(blk)?)));
             if found.is_some() {
                 return Ok(found);
             }

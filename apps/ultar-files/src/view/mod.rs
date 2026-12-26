@@ -160,10 +160,11 @@ pub fn drive_label(drive: &crate::model::Drive) -> Label {
 /// their place in the sidebar, never that of the folder (`usb0-2048`) or the device's id.
 pub fn area_label(s: &crate::model::State, area: &AreaId) -> Label {
     match area {
-        AreaId::Drive(folder) => {
-            let drive = s.drives.iter().find(|d| d.area == *area);
-            Label::data(drive.map_or(folder, |d| &d.name))
-        }
+        // (one that was pulled out is just a drive: its folder says nothing)
+        AreaId::Drive(_) => match s.drives.iter().find(|d| d.area == *area) {
+            Some(drive) => Label::data(&drive.name),
+            None => Label::key(area.label_key()),
+        },
         AreaId::Separate(app) => Label::data(&crate::outer::app_name(app)),
         AreaId::Peer(id) => match s.outside.devices.iter().find(|d| d.id == *id) {
             Some(device) => Label::data(&device.name),
@@ -230,5 +231,8 @@ mod drive_tests {
         let mut s = crate::model::State::new(vec![AreaId::Home], false, folder);
         s.drives = vec![drive(DriveKind::Disk, true)];
         assert_eq!(area_label(&s, &s.drives[0].area), Label::data("home"));
+        // nor is it shown of a drive that was pulled out (a file used last on it)
+        let gone = area_label(&s, &AreaId::Drive("usb0-2048".into()));
+        assert_eq!(gone.key_name(), Some("files.place.drive"));
     }
 }

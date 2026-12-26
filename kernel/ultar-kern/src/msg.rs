@@ -47,6 +47,10 @@ pub fn ext4_journal_replayed(disk: usize, blocks: u64) -> alloc::string::String 
 pub fn ext4_journal_broken(disk: usize) -> alloc::string::String {
     alloc::format!("Datenträger {disk}: Journal nicht schreibbar – ab jetzt nur lesen")
 }
+/// A block that a search for a free place needs cannot be read: its group is passed over until the next mount.
+pub fn ext4_block_skipped(disk: usize, block: u64) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Block {block} nicht lesbar – dort kommt nichts Neues hin")
+}
 /// The session is not running: what the keys do (also on the serial line, `startseite::ende`).
 pub const SESSION_END_KEYS: &str = "[sitzung] keine Sitzung: 1 = neu starten, 2 = ausschalten";
 /// PID 1 ended while its services still ran: they are ended too, the session starts again.
@@ -63,7 +67,7 @@ pub fn session_given_up(max: u32) -> alloc::string::String {
 /// Boot line: the second low window belongs to processes.
 pub const WINDOW_OPEN: &str = "[speicher] Fenster 0x7c000000-0x80000000 für feste Adressen (Wine, Windows-Programme): frei";
 /// Boot line: firmware data, the framebuffer or device memory keeps the window closed.
-pub const WINDOW_CLOSED: &str = "[speicher] Fenster 0x7c000000-0x80000000: Firmware oder Bildspeicher liegt dort – Programme mit festen Adressen dort (Wine) starten nicht";
+pub const WINDOW_CLOSED: &str = "[speicher] Fenster 0x7c000000-0x80000000: Firmware oder Bildspeicher liegt dort – wer diese Adressen verlangt (Wine), bekommt sie in einer eigenen Sicht";
 /// Status line: the third low window (room below 2 GiB for the Android runtime).
 pub fn big_window(open: bool, low_mb: u64) -> alloc::string::String {
     let state = if open { "frei" } else { "zu (unter 4 GiB Speicher oder belegt)" };

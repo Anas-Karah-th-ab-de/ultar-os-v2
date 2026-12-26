@@ -2,6 +2,7 @@
 //! name conflicts, a busy drive, failures (permission errors said plainly) and the install
 //! sheet for apps from other systems ([`super::foreign`]).
 
+use super::overview::where_of;
 use super::Built;
 use crate::action::Target;
 use crate::fs::{Fs, Kind, Loc};
@@ -236,7 +237,7 @@ fn properties(ui: &mut Ui, dialog: NodeId, fs: &Fs, loc: &Loc, s: &State) -> Res
     };
     let date = super::items::date(e.modified, s.outside.date_order, tr);
     let place = match loc.parent() {
-        Some(p) => crate::uri::of_loc(&p),
+        Some(_) => where_of(ui, s, loc),
         None => String::new(),
     };
     let mode = mode_text(e.mode);
@@ -253,7 +254,7 @@ fn properties(ui: &mut Ui, dialog: NodeId, fs: &Fs, loc: &Loc, s: &State) -> Res
         .find(|i| Some(i.entry.name.as_str()) == loc.name())
         .and_then(|i| i.trashed.as_ref())
     {
-        rows.push(("files.prop.origin", crate::uri::of_loc(&t.origin)));
+        rows.push(("files.prop.origin", where_of(ui, s, &t.origin)));
     }
     for (key, value) in rows.into_iter().filter(|(_, v)| !v.is_empty()) {
         ui.add(

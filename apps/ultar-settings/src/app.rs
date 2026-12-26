@@ -6,6 +6,7 @@ use crate::service::Ports;
 use crate::state::{State, SubPage};
 use crate::update::{self, Ctl, Outcome};
 use crate::view::{self, View};
+use std::time::Instant;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_i18n::session::{self, Reading};
 use ultar_look::keys;
@@ -15,6 +16,8 @@ use ultar_ui::ui::Ui;
 use ultar_ui::widgets::Toast;
 
 mod address;
+mod places;
+mod turn;
 
 /// The window speaks the system language (`region.language`) and changes it at once.
 const LANG_KEY: &str = "region.language";
@@ -48,6 +51,8 @@ pub struct App {
     large: bool,
     /// The page shown (area, sub-page): another page starts at its top.
     shown: (usize, SubPage),
+    /// What its turns leave behind ([`App::turn`]).
+    turns: turn::Turns,
 }
 
 impl std::fmt::Debug for App {
@@ -79,6 +84,7 @@ impl App {
             font,
             large: false,
             shown: (usize::MAX, SubPage::None),
+            turns: turn::Turns::default(),
         };
         app.built_width = app.ui.size().w;
         app.state.area = area.min(crate::areas::AREAS.len() - 1);
@@ -283,6 +289,11 @@ impl App {
     /// Handles actions the toolkit emitted (also clock actions from `Ui::take_actions`).
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), AppError> {
         for action in actions {
+            if !self.meant(&action, Instant::now()) {
+                // (a switch has gone over already)
+                self.refresh_rows()?;
+                continue;
+            }
             let outcome = {
                 let mut c = Ctl {
                     state: &mut self.state,
@@ -347,14 +358,8 @@ impl App {
         Ok(())
     }
 
-    /// Follows the services: settings changed elsewhere (a revert after 15 s, quick
-    /// settings), new displays, update progress. Rebuilds only when what is shown changed.
-    pub fn poll(&mut self) -> Result<(), AppError> {
-        // the person clicks on the page they see: it stays until the control is let go and the
-        // open list or menu is closed
-        if self.ui.is_busy() {
-            return Ok(());
-        }
+    /// What the services tell, into the page ([`App::poll`]).
+    fn follow_services(&mut self) -> Result<(), AppError> {
         let before = (
             self.state.display.clone(),
             self.state.drivers.firmware.clone(),
@@ -366,7 +371,7 @@ impl App {
         if lists {
             update::load_page_light(&mut self.state, &mut self.ports);
         }
-        if let Some(out) = update::poll_pairing(&mut self.state, std::time::Instant::now()) {
+        if let Some(out) = update::poll_pairing(&mut self.state, Instant::now()) {
             self.apply(out)?;
         }
         if let Some(out) = update::poll_picker(&mut self.state, &mut self.ports) {

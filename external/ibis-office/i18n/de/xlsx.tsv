@@ -148,7 +148,7 @@ _xlsx.average	Mittelwert
 _xlsx.count-numbers	Zahlen zählen
 _xlsx.max	Max
 _xlsx.cannot-paste-here	Hier kann nicht eingefügt werden
-_xlsx.copy-cells-first-to-use-paste-special	Kopieren Sie zuerst Zellen, um Inhalte einfügen zu können
+_xlsx.copy-cells-first-to-use-paste-special	Kopiere zuerst Zellen, um Inhalte einfügen zu können
 _xlsx.resolved	Gelöst
 _xlsx.less-than	Kleiner als
 _xlsx.less-than-or-equal-to	Kleiner oder gleich
@@ -160,8 +160,8 @@ _xlsx.between	Zwischen
 _xlsx.not-between	Nicht zwischen
 _xlsx.comparison-value-or-formula-e-g-10-a1-0	Vergleichswert oder Formel (z. B. 10, A1>0)
 _xlsx.second-comparison-value-or-formula	Zweiter Vergleichswert oder zweite Formel
-_xlsx.the-sheet-or-rule-has-changed-reopen-it	Das Blatt oder die Regel wurde geändert. Öffnen Sie sie erneut.
-_xlsx.enter-a-valid-range-or-formula-and-a-6-digit-fil	Geben Sie einen gültigen Bereich oder eine gültige Formel und eine 6-stellige Füllfarbe ein.
+_xlsx.the-sheet-or-rule-has-changed-reopen-it	Das Blatt oder die Regel wurde geändert. Öffne sie erneut.
+_xlsx.enter-a-valid-range-or-formula-and-a-6-digit-fil	Gib einen gültigen Bereich oder eine gültige Formel und eine 6-stellige Füllfarbe ein.
 _xlsx.update-rule	Regel aktualisieren
 _xlsx.add-rule	Regel hinzufügen
 _xlsx.add-as-copy	Als Kopie hinzufügen
@@ -169,10 +169,10 @@ _xlsx.delete-rules-in-selection	Regeln in Auswahl löschen
 _xlsx.stop-on	Anhalten: Ein
 _xlsx.stop-off	Anhalten: Aus
 _xlsx.number-format-custom	Zahlenformat (benutzerdefiniert)
-_xlsx.the-sheet-has-changed-reopen-it	Das Blatt wurde geändert. Öffnen Sie es erneut.
-_xlsx.enter-a-valid-cell-range	Geben Sie einen gültigen Zellbereich ein.
-_xlsx.select-at-least-one-column	Wählen Sie mindestens eine Spalte aus.
-_xlsx.check-the-range-and-headers	Überprüfen Sie den Bereich und die Überschriften.
+_xlsx.the-sheet-has-changed-reopen-it	Das Blatt wurde geändert. Öffne es erneut.
+_xlsx.enter-a-valid-cell-range	Gib einen gültigen Zellbereich ein.
+_xlsx.select-at-least-one-column	Wähle mindestens eine Spalte aus.
+_xlsx.check-the-range-and-headers	Überprüfe den Bereich und die Überschriften.
 _xlsx.no-duplicate-values-were-found	Es wurden keine doppelten Werte gefunden.
 _xlsx.copy-cells	Zellen kopieren
 _xlsx.fill-series	Datenreihe ausfüllen
@@ -217,10 +217,10 @@ _xlsx.last-year	Letztes Jahr
 _xlsx.year-to-date	Seit Jahresbeginn
 _xlsx.blanks	(Leerzellen)
 _xlsx.search	Suchen
-_xlsx.enter-a-date-such-as-10-7-2026	Geben Sie ein Datum wie 07.10.2026 ein.
-_xlsx.enter-a-value	Geben Sie einen Wert ein.
-_xlsx.enter-a-number-from-1-to-100	Geben Sie eine Zahl von 1 bis 100 ein.
-_xlsx.enter-a-number-from-1-to-500	Geben Sie eine Zahl von 1 bis 500 ein.
+_xlsx.enter-a-date-such-as-10-7-2026	Gib ein Datum wie 07.10.2026 ein.
+_xlsx.enter-a-value	Gib einen Wert ein.
+_xlsx.enter-a-number-from-1-to-100	Gib eine Zahl von 1 bis 100 ein.
+_xlsx.enter-a-number-from-1-to-500	Gib eine Zahl von 1 bis 500 ein.
 _xlsx.sort-ascending	Aufsteigend sortieren
 _xlsx.sort-descending	Absteigend sortieren
 _xlsx.text-filters	Textfilter
@@ -257,7 +257,7 @@ _xlsx.all-dates-in-the-period-2	Alle Datumsangaben im Zeitraum ▸
 _xlsx.custom-filter	Benutzerdefinierter Filter…
 _xlsx.autofilter-options	AutoFilter-Optionen
 _xlsx.none	(Keine)
-_xlsx.use-to-represent-any-single-character-use-to-rep	Verwenden Sie ? als Platzhalter für ein einzelnes Zeichen. Verwenden Sie * als Platzhalter für eine beliebige Zeichenfolge.
+_xlsx.use-to-represent-any-single-character-use-to-rep	Verwende ? als Platzhalter für ein einzelnes Zeichen. Verwende * als Platzhalter für eine beliebige Zeichenfolge.
 _xlsx.top-10-autofilter	Top-10-AutoFilter
 _xlsx.top	Oben ▾
 _xlsx.bottom	Unten ▾
@@ -298,7 +298,7 @@ _xlsx.the-reference-is-not-valid	Der Bezug ist ungültig.
 _xlsx.go-to	Gehe zu
 _xlsx.reference	Bezug
 _xlsx.column-a-b	Spalte (A, B…)
-_xlsx.specify-column-names-within-the-range-each-colum	Geben Sie Spaltennamen innerhalb des Bereichs an. Jede Spalte und jeder Schlüssel kann nur einmal angegeben werden.
+_xlsx.specify-column-names-within-the-range-each-colum	Gib Spaltennamen innerhalb des Bereichs an. Jede Spalte und jeder Schlüssel kann nur einmal angegeben werden.
 _xlsx.range-to-sort	Zu sortierender Bereich
 _xlsx.select-column	Spalte auswählen
 _xlsx.cell-values	Zellwerte
@@ -314,8 +314,8 @@ _xlsx.there-is-no-sheet	Es ist kein Blatt vorhanden.
 _xlsx.a-range-containing-merged-cells-cannot-be-made-i	Ein Bereich mit verbundenen Zellen kann nicht in eine Tabelle umgewandelt werden.
 _xlsx.the-cell-just-below-the-range-is-not-empty-so-a	Die Zelle direkt unterhalb des Bereichs ist nicht leer, daher kann keine Kopfzeile hinzugefügt werden.
 _xlsx.create-table	Tabelle erstellen
-_xlsx.specify-the-data-range-to-convert-to-a-table	Geben Sie den Datenbereich an, der in eine Tabelle umgewandelt werden soll
-_xlsx.specify-the-new-data-range-for-your-table	Geben Sie den neuen Datenbereich für Ihre Tabelle an
+_xlsx.specify-the-data-range-to-convert-to-a-table	Gib den Datenbereich an, der in eine Tabelle umgewandelt werden soll
+_xlsx.specify-the-new-data-range-for-your-table	Gib den neuen Datenbereich für deine Tabelle an
 _xlsx.my-table-has-headers	Tabelle hat Überschriften
 _xlsx.text	Text
 _xlsx.light-orange	Hellorange
@@ -393,7 +393,7 @@ _xlsx.exported-to-path	Exportiert nach {path}
 _xlsx.this-operation-can-t-be-done-err	Dieser Vorgang kann nicht ausgeführt werden ({err})
 _xlsx.chart-title	Diagrammtitel
 _xlsx.format-chart	Diagramm formatieren
-_xlsx.select-a-chart	Wählen Sie ein Diagramm aus.
+_xlsx.select-a-chart	Wähle ein Diagramm aus.
 _xlsx.sheet-name	Blattname
 _xlsx.cell-color-color	Zellfarbe {color}
 _xlsx.rows-to-repeat-at-top	Wiederholungszeilen oben
@@ -406,14 +406,14 @@ _xlsx.font-color-color	Schriftfarbe {color}
 _xlsx.level-n	Ebene {n}
 _xlsx.column-name	Spalte {name}
 _xlsx.column-n	Spalte{n}
-_xlsx.a-different-chart-is-selected-open-format-chart	Ein anderes Diagramm ist ausgewählt. Öffnen Sie „Diagramm formatieren“ erneut.
+_xlsx.a-different-chart-is-selected-open-format-chart	Ein anderes Diagramm ist ausgewählt. Öffne „Diagramm formatieren“ erneut.
 _xlsx.print-area-range	Druckbereich: {range}
 _xlsx.average-average-count-count-sum-sum	Mittelwert: {average}   Anzahl: {count}   Summe: {sum}
 _xlsx.show-rows-where-name	Zeilen anzeigen, in denen: {name}
 _xlsx.couldn-t-export-error	Export nicht möglich: {error}
 _xlsx.html-export-too-large	Das Blatt ist zu groß, um es als Webseite zu exportieren
 _xlsx.the-minimum-must-be-less-than-the-maximum	Das Minimum muss kleiner als das Maximum sein.
-_xlsx.enter-numbers-for-the-minimum-maximum-and-major	Geben Sie Zahlen für Minimum, Maximum und Hauptintervall ein (leer für Automatisch).
+_xlsx.enter-numbers-for-the-minimum-maximum-and-major	Gib Zahlen für Minimum, Maximum und Hauptintervall ein (leer für Automatisch).
 _xlsx.gridlines	Gitternetzlinien
 _xlsx.major-unit	Hauptintervall
 _xlsx.the-major-unit-must-be-greater-than-0	Das Hauptintervall muss größer als 0 sein.
@@ -423,7 +423,7 @@ _xlsx.sort-by-color	Nach Farbe sortieren
 _xlsx.filter-by-color	Nach Farbe filtern
 _xlsx.show	Anzeigen
 _xlsx.use-selected-rows	Markierte Zeilen verwenden
-_xlsx.select-a-cell-in-a-table	Wählen Sie eine Zelle in einer Tabelle aus.
+_xlsx.select-a-cell-in-a-table	Wähle eine Zelle in einer Tabelle aus.
 xlsx.chart-axis-min	Minimum
 xlsx.chart-axis-max	Maximum
 xlsx.text-direction	Ausrichtung
@@ -456,7 +456,7 @@ _xlsx.thin-horizontal-crosshatch	Horizontales feines Gitter
 _xlsx.thin-diagonal-crosshatch	Diagonales feines Gitter
 xlsx.pivot-refresh	PivotTable aktualisieren
 xlsx.pivot-refresh-all	Alle aktualisieren
-_xlsx.select-a-cell-in-a-pivottable	Wählen Sie eine Zelle in einer PivotTable aus.
+_xlsx.select-a-cell-in-a-pivottable	Wähle eine Zelle in einer PivotTable aus.
 xlsx.pivot-insert	PivotTable…
 xlsx.pivot-fields	PivotTable-Felder
 xlsx.pivot-value-settings	Wertfeldeinstellungen…
@@ -471,14 +471,14 @@ _xlsx.calculated-field-deleted	Berechnetes Feld gelöscht
 _xlsx.name	Name
 _xlsx.formula	Formel
 _xlsx.fields	Felder
-_xlsx.please-enter-a-field-name	Bitte geben Sie einen Feldnamen ein
-_xlsx.please-enter-a-formula	Bitte geben Sie eine Formel ein
+_xlsx.please-enter-a-field-name	Bitte gib einen Feldnamen ein
+_xlsx.please-enter-a-formula	Bitte gib eine Formel ein
 _xlsx.insert-calculated-item	Berechnetes Element einfügen
 _xlsx.insert-item	Element einfügen
 _xlsx.calculated-item-added	Berechnetes Element hinzugefügt
 _xlsx.calculated-item-deleted	Berechnetes Element gelöscht
-_xlsx.please-enter-an-item-name	Bitte geben Sie einen Elementnamen ein
-_xlsx.please-enter-a-formula-2	Bitte geben Sie eine Formel ein
+_xlsx.please-enter-an-item-name	Bitte gib einen Elementnamen ein
+_xlsx.please-enter-a-formula-2	Bitte gib eine Formel ein
 _xlsx.items-2	Elemente
 _xlsx.no-fields-available	Keine Felder verfügbar
 xlsx.pivot-group	Gruppieren…
@@ -494,7 +494,7 @@ _xlsx.summarize	Zusammenfassen
 _xlsx.values-2	Σ Werte
 _xlsx.pivottable	PivotTable
 _xlsx.the-data-range-is-not-valid	Der Datenbereich ist ungültig.
-_xlsx.select-a-range-of-two-or-more-rows-with-a-headin	Wählen Sie einen Bereich aus mindestens zwei Zeilen mit einer Überschrift in jeder Spalte aus.
+_xlsx.select-a-range-of-two-or-more-rows-with-a-headin	Wähle einen Bereich aus mindestens zwei Zeilen mit einer Überschrift in jeder Spalte aus.
 _xlsx.the-location-is-not-valid	Die Position ist ungültig.
 _xlsx.count	Anzahl
 _xlsx.max-2	Max
@@ -547,7 +547,7 @@ _xlsx.apply-range	Bereich übernehmen
 _xlsx.switch-row-column	Zeile/Spalte vertauschen
 _xlsx.the-data-range-of-this-chart-cannot-be-changed	Der Datenbereich dieses Diagramms kann nicht geändert werden.
 _xlsx.cannot-read-the-data-range-example-sheet1-a-3-d	Der Datenbereich kann nicht gelesen werden (Beispiel: Sheet1!$A$3:$D$8).
-_xlsx.use-a-range-of-at-least-2-rows-and-2-columns-who	Verwenden Sie einen Bereich aus mindestens 2 Zeilen und 2 Spalten, dessen erste Zeile und erste Spalte Überschriften (Text) sind.
+_xlsx.use-a-range-of-at-least-2-rows-and-2-columns-who	Verwende einen Bereich aus mindestens 2 Zeilen und 2 Spalten, dessen erste Zeile und erste Spalte Überschriften (Text) sind.
 _xlsx.show-in-compact-form	In Kompaktform anzeigen
 _xlsx.show-in-outline-form	In Gliederungsform anzeigen
 _xlsx.show-in-tabular-form	In Tabellenformat anzeigen
@@ -569,7 +569,7 @@ _xlsx.by-changing-cell	Veränderbare Zelle
 _xlsx.run	Ausführen
 _xlsx.set-cell-must-be-a-single-cell-on-this-sheet	Die Zielzelle muss eine einzelne Zelle in diesem Blatt sein.
 _xlsx.by-changing-cell-must-be-a-single-cell-on-this-s	Die veränderbare Zelle muss eine einzelne Zelle in diesem Blatt sein.
-_xlsx.enter-a-number-for-to-value	Geben Sie eine Zahl für den Zielwert ein.
+_xlsx.enter-a-number-for-to-value	Gib eine Zahl für den Zielwert ein.
 _xlsx.by-changing-cell-must-be-a-number-cell-without-a	Die veränderbare Zelle muss eine Zahlenzelle ohne Formel sein.
 _xlsx.set-cell-must-be-a-cell-with-a-formula-that-retu	Die Zielzelle muss eine Zelle mit einer Formel sein, die eine Zahl zurückgibt.
 _xlsx.no-solution-was-found	Es wurde keine Lösung gefunden.
@@ -577,9 +577,9 @@ xlsx.data-table	Datentabelle…
 _xlsx.data-table	Datentabelle
 _xlsx.row-input-cell	Zeileneingabezelle
 _xlsx.column-input-cell	Spalteneingabezelle
-_xlsx.select-the-cells-of-the-data-table-including-the	Wählen Sie die Zellen der Datentabelle aus (einschließlich der Werte oben und links).
+_xlsx.select-the-cells-of-the-data-table-including-the	Wähle die Zellen der Datentabelle aus (einschließlich der Werte oben und links).
 _xlsx.an-input-cell-must-be-a-single-cell-on-this-shee	Eine Eingabezelle muss eine einzelne Zelle in diesem Blatt sein.
-_xlsx.specify-a-row-input-cell-a-column-input-cell-or	Geben Sie eine Zeileneingabezelle, eine Spalteneingabezelle oder beides an.
+_xlsx.specify-a-row-input-cell-a-column-input-cell-or	Gib eine Zeileneingabezelle, eine Spalteneingabezelle oder beides an.
 xlsx.advanced-filter	Spezialfilter…
 xlsx.consolidate	Konsolidieren…
 xlsx.subtotal	Teilergebnis…
@@ -653,7 +653,7 @@ _xlsx.windows	Fenster
 _xlsx.protect-workbook	Arbeitsmappe schützen
 _xlsx.unprotect-workbook	Arbeitsmappenschutz aufheben
 _xlsx.protect-workbook-2	Arbeitsmappe schützen
-_xlsx.select-at-least-one-element-to-protect	Wählen Sie mindestens ein Element zum Schützen aus.
+_xlsx.select-at-least-one-element-to-protect	Wähle mindestens ein Element zum Schützen aus.
 _xlsx.workbook-is-protected-and-cannot-be-changed	Die Arbeitsmappe ist geschützt und kann nicht geändert werden.
 xlsx.paste-validation	Überprüfung
 xlsx.allow-edit-ranges	Benutzer zum Bearbeiten von Bereichen zulassen…
@@ -687,12 +687,12 @@ xlsx.eval.restart	Neu starten
 _xlsx.the-cell-currently-being-evaluated-does-not-cont	Die aktuell ausgewertete Zelle enthält keine Formel.
 _xlsx.add-watch	Überwachung hinzufügen
 _xlsx.delete-all	Alle löschen
-_xlsx.no-watch-cells-yet-click-add-watch-to-add	Noch keine überwachten Zellen. Klicken Sie auf „Überwachung hinzufügen“, um eine hinzuzufügen.
+_xlsx.no-watch-cells-yet-click-add-watch-to-add	Noch keine überwachten Zellen. Klicke auf „Überwachung hinzufügen“, um eine hinzuzufügen.
 _xlsx.sort-by-value	Nach Wert sortieren
 xlsx.alt-text	Alternativtext…
 xlsx.alt-text.title	Titel
 xlsx.alt-text.description	Beschreibung
-xlsx.alt-text.hint	Geben Sie eine Beschreibung des Bilds oder der Form ein, die von Screenreadern vorgelesen wird.
+xlsx.alt-text.hint	Gib eine Beschreibung des Bilds oder der Form ein, die von Screenreadern vorgelesen wird.
 xlsx.alt-text.apply	Übernehmen
 xlsx.delete-comment	Kommentar löschen
 xlsx.export-xltx	Excel-Vorlage (.xltx)
@@ -959,13 +959,13 @@ _xlsx.all-levels	Alle Ebenen
 _xlsx.no-matching-objects-found	Keine passenden Objekte gefunden.
 xlsx.move-chart	Diagramm verschieben…
 _xlsx.move-chart	Diagramm verschieben
-_xlsx.choose-where-you-want-the-chart-to-be-placed	Wählen Sie aus, wo das Diagramm platziert werden soll
+_xlsx.choose-where-you-want-the-chart-to-be-placed	Wähle aus, wo das Diagramm platziert werden soll
 _xlsx.new-sheet	Neues Blatt
 _xlsx.object-in	Objekt in
 _xlsx.cannot-create-a-new-sheet-because-the-workbook-s	Es kann kein neues Blatt erstellt werden, da die Arbeitsmappenstruktur geschützt ist.
 _xlsx.invalid-sheet-name	Ungültiger Blattname.
 _xlsx.a-sheet-with-this-name-already-exists	Ein Blatt mit diesem Namen ist bereits vorhanden.
-_xlsx.please-select-a-destination-sheet	Bitte wählen Sie ein Zielblatt aus.
+_xlsx.please-select-a-destination-sheet	Bitte wähle ein Zielblatt aus.
 xlsx.chart-radar-style	Netzformat
 xlsx.chart-3d-rotation	3D-Drehung
 xlsx.chart-3d-x-rotation	X-Drehung
@@ -986,9 +986,9 @@ _xlsx.choose-file	Datei auswählen…
 _xlsx.start-at-row	Beginnen in Zeile
 _xlsx.column-data-format-click-to-change	Datenformat der Spalte (zum Ändern klicken)
 _xlsx.make-all-columns-text	Alle Spalten als Text festlegen
-_xlsx.choose-a-file-to-load	Wählen Sie eine Datei zum Laden aus.
+_xlsx.choose-a-file-to-load	Wähle eine Datei zum Laden aus.
 _xlsx.there-is-no-data-to-load	Es sind keine Daten zum Laden vorhanden.
-_xlsx.there-is-already-data-here-press-load-again-to-r	Hier sind bereits Daten vorhanden. Klicken Sie erneut auf Laden, um sie zu ersetzen.
+_xlsx.there-is-already-data-here-press-load-again-to-r	Hier sind bereits Daten vorhanden. Klicke erneut auf Laden, um sie zu ersetzen.
 _xlsx.do-not-import	Nicht importieren
 _xlsx.date-ymd	Datum: JMT
 _xlsx.date-mdy	Datum: MTJ
@@ -1023,7 +1023,7 @@ _xlsx.protect-sheet	Blatt schützen…
 _xlsx.group-select-all	Alle Blätter auswählen
 _xlsx.group-ungroup	Gruppierung der Blätter aufheben
 _xlsx.group-title	- Gruppe
-_xlsx.group-blocked	Dieser Befehl kann nicht auf mehrere ausgewählte Blätter angewendet werden. Wählen Sie ein einzelnes Blatt aus, und versuchen Sie es erneut.
+_xlsx.group-blocked	Dieser Befehl kann nicht auf mehrere ausgewählte Blätter angewendet werden. Wähle ein einzelnes Blatt aus, und versuche es erneut.
 _xlsx.the-number-in-this-cell-is-formatted-as-text	Die Zahl in dieser Zelle ist als Text formatiert
 _xlsx.the-formula-in-this-cell-results-in-an-error	Die Formel in dieser Zelle führt zu einem Fehler
 _xlsx.this-formula-differs-from-the-formulas-around-it	Diese Formel weicht von den umliegenden Formeln ab
@@ -1033,7 +1033,7 @@ _xlsx.edit-in-formula-bar	In Bearbeitungsleiste bearbeiten
 _xlsx.pick-from-drop-down-list	Aus Dropdownliste auswählen…
 _xlsx.filter-by-selected-cell-s-color	Nach Farbe der ausgewählten Zelle filtern
 _xlsx.filter-by-selected-cell-s-font-color	Nach Schriftfarbe der ausgewählten Zelle filtern
-xlsx.chart.no-data	Es sind keine Daten für ein Diagramm vorhanden. Wählen Sie Zellen mit einer Überschriftenzeile und -spalte aus.
+xlsx.chart.no-data	Es sind keine Daten für ein Diagramm vorhanden. Wähle Zellen mit einer Überschriftenzeile und -spalte aus.
 xlsx.fill-down	Nach unten ausfüllen
 xlsx.fill-right	Nach rechts ausfüllen
 _xlsx.indent	Einzug
@@ -1114,17 +1114,17 @@ _xlsx.sort-smallest-to-largest-2	Nach Größe aufsteigend sortieren
 _xlsx.sort-largest-to-smallest-2	Nach Größe absteigend sortieren
 _xlsx.pick-from-drop-down-list-2	Aus Dropdownliste auswählen…
 _xlsx.sheet-name-default-sheet-name	{sheet_name}: Standardblattname
-_xlsx.consider-renaming-the-sheet-to-a-specific-name-t	Erwägen Sie, das Blatt mit einem spezifischen Namen umzubenennen, der seinen Inhalt beschreibt.
+_xlsx.consider-renaming-the-sheet-to-a-specific-name-t	Benenne das Blatt am besten um: Ein genauer Name beschreibt seinen Inhalt.
 _xlsx.object	Objekt
 _xlsx.sheet-name-missing-alternative-text-shape-name	{sheet_name}: Alternativtext fehlt ({shape_name})
-_xlsx.add-alternative-text-so-screen-reader-users-can	Fügen Sie Alternativtext hinzu, damit Benutzer von Screenreadern Bilder und Diagramme verstehen können.
-_xlsx.add-alternative-text-to-the-shape-or-mark-it-as	Fügen Sie der Form Alternativtext hinzu, oder markieren Sie sie als dekorativ.
-_xlsx.add-alternative-text-to-the-text-box-or-mark-it	Fügen Sie dem Textfeld Alternativtext hinzu, oder markieren Sie es als dekorativ.
+_xlsx.add-alternative-text-so-screen-reader-users-can	Füge Alternativtext hinzu, damit Benutzer von Screenreadern Bilder und Diagramme verstehen können.
+_xlsx.add-alternative-text-to-the-shape-or-mark-it-as	Füge der Form Alternativtext hinzu, oder markiere sie als dekorativ.
+_xlsx.add-alternative-text-to-the-text-box-or-mark-it	Füge dem Textfeld Alternativtext hinzu, oder markiere es als dekorativ.
 _xlsx.table	Tabelle
 _xlsx.sheet-name-table-tbl-name-has-no-header-row	{sheet_name}: Die Tabelle "{tbl_name}" hat keine Kopfzeile
-_xlsx.set-a-header-row-so-screen-readers-can-correctly	Legen Sie eine Kopfzeile fest, damit Screenreader die Spaltenstruktur der Tabelle richtig erkennen können.
+_xlsx.set-a-header-row-so-screen-readers-can-correctly	Lege eine Kopfzeile fest, damit Screenreader die Spaltenstruktur der Tabelle richtig erkennen können.
 _xlsx.sheet-name-cell-ref-unclear-hyperlink-text	{sheet_name}!{cell_ref}: Unklarer Linktext
-_xlsx.use-descriptive-text-that-explains-what-the-link	Verwenden Sie beschreibenden Text, der erklärt, wohin der Link führt.
+_xlsx.use-descriptive-text-that-explains-what-the-link	Verwende beschreibenden Text, der erklärt, wohin der Link führt.
 _xlsx.workbook-protection	Arbeitsmappenschutz
 _xlsx.range-n	Bereich {n}
 _xlsx.recovered-file-name	[Wiederhergestellt] {file_name}
@@ -1174,7 +1174,7 @@ _xlsx.double-accounting	Doppelt (Buchhaltung)
 _xlsx.formulas	Formeln
 _xlsx.pasted-the-image	Bild eingefügt
 _xlsx.can-t-paste-here	Hier kann nicht eingefügt werden
-_xlsx.to-use-paste-special-copy-cells-first	Kopieren Sie zuerst Zellen, um Inhalte einfügen zu können
+_xlsx.to-use-paste-special-copy-cells-first	Kopiere zuerst Zellen, um Inhalte einfügen zu können
 _xlsx.count-numbers-2	Zahlen zählen
 _xlsx.stddevp-2	StdDevp
 _xlsx.var-2	Var
@@ -1203,15 +1203,15 @@ _xlsx.columns	Spalten
 _xlsx.trend	Trend
 _xlsx.count-2	Anzahl
 _xlsx.min-2	Min.
-_xlsx.please-enter-a-date-such-as-2026-10-7	Geben Sie ein Datum ein, z. B. 2026/10/7.
-_xlsx.please-enter-a-value	Geben Sie einen Wert ein.
-_xlsx.please-enter-a-number-from-1-to-100	Geben Sie eine Zahl von 1 bis 100 ein.
-_xlsx.please-enter-a-number-from-1-to-500	Geben Sie eine Zahl von 1 bis 500 ein.
+_xlsx.please-enter-a-date-such-as-2026-10-7	Gib ein Datum ein, z. B. 2026/10/7.
+_xlsx.please-enter-a-value	Gib einen Wert ein.
+_xlsx.please-enter-a-number-from-1-to-100	Gib eine Zahl von 1 bis 100 ein.
+_xlsx.please-enter-a-number-from-1-to-500	Gib eine Zahl von 1 bis 500 ein.
 _xlsx.sort-a-to-z	Von A bis Z sortieren
 _xlsx.sort-z-to-a	Von Z bis A sortieren
 _xlsx.sort-by-conditional-formatting-icon	Nach Symbol der bedingten Formatierung sortieren
 _xlsx.filter-by-conditional-formatting-icon	Nach Symbol der bedingten Formatierung filtern
-_xlsx.enter-a-valid-range-or-formula-and-a-six-digit-f	Geben Sie einen gültigen Bereich oder eine gültige Formel und eine sechsstellige Füllfarbe ein.
+_xlsx.enter-a-valid-range-or-formula-and-a-six-digit-f	Gib einen gültigen Bereich oder eine gültige Formel und eine sechsstellige Füllfarbe ein.
 _xlsx.formula-is-true-2	Formel ist wahr
 _xlsx.inside-base	Innen, Basis
 _xlsx.inside-end	Innen, Ende
@@ -1238,9 +1238,9 @@ _xlsx.header-page-of	&CSeite &P von &N
 _xlsx.header-options	Kopfzeilenoptionen
 _xlsx.you-can-t-fill-here	Hier kann nicht gefüllt werden.
 _xlsx.copied-the-selection-as-a-picture	Auswahl als Bild kopiert
-_xlsx.select-a-cell-or-an-object-to-copy	Wählen Sie eine Zelle oder ein Objekt zum Kopieren aus.
+_xlsx.select-a-cell-or-an-object-to-copy	Wähle eine Zelle oder ein Objekt zum Kopieren aus.
 _xlsx.invalid-reference	Ungültiger Bezug.
-_xlsx.wordart-default-text	Ihr Text hier
+_xlsx.wordart-default-text	Dein Text hier
 _xlsx.sheet-count	Anzahl der Blätter
 _xlsx.data-cell-count	Anzahl der Datenzellen
 _xlsx.defined-names-count	Anzahl der definierten Namen
@@ -1263,7 +1263,7 @@ _xlsx.does-not-begin-with-2	Beginnt nicht mit…
 _xlsx.does-not-end-with-2	Endet nicht mit…
 _xlsx.not-between-2	Nicht zwischen…
 _xlsx.blank-2	(Leer)
-_xlsx.enter-a-number	Geben Sie eine Zahl ein.
+_xlsx.enter-a-number	Gib eine Zahl ein.
 _xlsx.label-filters	Beschriftungsfilter
 _xlsx.value-filters	Wertefilter
 _xlsx.percent-2	Prozent
@@ -1312,13 +1312,13 @@ _xlsx.column-2	Spalte
 _xlsx.win-loss	Gewinn/Verlust
 _xlsx.do-not-import-column-skip	Spalte nicht importieren (überspringen)
 _xlsx.import	Importieren
-_xlsx.enter-a-reference-range-or-formula	Geben Sie einen Bezugsbereich oder eine Formel ein
+_xlsx.enter-a-reference-range-or-formula	Gib einen Bezugsbereich oder eine Formel ein
 _xlsx.light-yellow	Hellgelb
 _xlsx.black	Schwarz
 _xlsx.the-filter-has-been-applied	Der Filter wurde angewendet.
 _xlsx.copy-to	Kopieren nach
 _xlsx.min-or-more-arguments	{min} oder mehr Argumente
-_xlsx.select-at-least-one-format	Wählen Sie mindestens ein Format aus.
+_xlsx.select-at-least-one-format	Wähle mindestens ein Format aus.
 _xlsx.axis-title	Achsentitel
 _xlsx.save-as-template	Als Vorlage speichern…
 _xlsx.horizontal-category-axis	Horizontale Achse (Rubrikenachse)
@@ -1332,11 +1332,11 @@ _xlsx.references	Verweise
 _xlsx.consolidate	Konsolidieren
 _xlsx.views	Ansichten
 _xlsx.hidden-rows-and-columns-and-filter-settings	Ausgeblendete Zeilen und Spalten sowie Filtereinstellungen
-_xlsx.enter-a-positive-number-for-the-height	Geben Sie eine positive Zahl für die Höhe ein.
-_xlsx.enter-a-number-for-the-vertical-position	Geben Sie eine Zahl für die vertikale Position ein.
+_xlsx.enter-a-positive-number-for-the-height	Gib eine positive Zahl für die Höhe ein.
+_xlsx.enter-a-number-for-the-vertical-position	Gib eine Zahl für die vertikale Position ein.
 _xlsx.name-custom-name	Name (benutzerdefinierter Name)
 _xlsx.subtotals	Teilergebnisse
-_xlsx.enter-a-number-greater-than-0	Geben Sie eine Zahl größer als 0 ein.
+_xlsx.enter-a-number-greater-than-0	Gib eine Zahl größer als 0 ein.
 _xlsx.and	und
 _xlsx.quarters	Quartale
 _xlsx.grand-total	Gesamtergebnis
@@ -1347,21 +1347,21 @@ _xlsx.refresh-data-when-opening-the-file	Daten beim Öffnen der Datei aktualisie
 _xlsx.footer-code	Fußzeile: {code}
 _xlsx.the-reference-cell-range-is-not-valid	Der Zellbereich des Verweises ist ungültig.
 _xlsx.line-n	Zeile {n}
-_xlsx.enter-a-data-range-and-a-location-range	Geben Sie einen Datenbereich und einen Positionsbereich ein.
+_xlsx.enter-a-data-range-and-a-location-range	Gib einen Datenbereich und einen Positionsbereich ein.
 _xlsx.edit-sparkline	Sparkline bearbeiten
 _xlsx.location-range	Positionsbereich
 _xlsx.last-point	Letzter Punkt
 _xlsx.show-empty-cells-as	Leere Zellen anzeigen als
-_xlsx.select-at-least-one-column-to-subtotal	Wählen Sie mindestens eine Spalte für das Teilergebnis aus.
+_xlsx.select-at-least-one-column-to-subtotal	Wähle mindestens eine Spalte für das Teilergebnis aus.
 _xlsx.add-subtotal-to	Teilergebnis hinzufügen zu
 _xlsx.subtotal	Teilergebnis
 _xlsx.unhide-workbook	Arbeitsmappe einblenden
-_xlsx.to-show-the-workbook-again-choose-unhide-window	Wählen Sie „Fenster einblenden“, um die Arbeitsmappe wieder anzuzeigen.
-_xlsx.enter-the-list-range-correctly-for-example-a1-c1	Geben Sie den Listenbereich richtig ein (zum Beispiel A1:C10).
+_xlsx.to-show-the-workbook-again-choose-unhide-window	Wähle „Fenster einblenden“, um die Arbeitsmappe wieder anzuzeigen.
+_xlsx.enter-the-list-range-correctly-for-example-a1-c1	Gib den Listenbereich richtig ein (zum Beispiel A1:C10).
 _xlsx.advanced	Erweitert
 _xlsx.min-to-max-arguments	{min} bis {max} Argumente
 _xlsx.style-name	Formatvorlagenname
-_xlsx.enter-a-whole-number-from-0-to-500-for-the-eleme	Geben Sie für den Elementabstand eine ganze Zahl von 0 bis 500 ein.
+_xlsx.enter-a-whole-number-from-0-to-500-for-the-eleme	Gib für den Elementabstand eine ganze Zahl von 0 bis 500 ein.
 _xlsx.apply-template	Vorlage anwenden…
 _xlsx.show-axis-title	Achsentitel anzeigen
 _xlsx.minor-gridlines	Sekundäre Gitternetzlinien
@@ -1369,13 +1369,13 @@ _xlsx.series-options	Datenreihenoptionen
 _xlsx.show-legend-keys	Legendenschlüssel anzeigen
 _xlsx.display-r-squared-value-on-chart	Bestimmtheitsmaß im Diagramm anzeigen
 _xlsx.end-cap	Endkappe
-_xlsx.please-add-a-source-range	Bitte fügen Sie einen Quellbereich hinzu.
+_xlsx.please-add-a-source-range	Bitte füge einen Quellbereich hinzu.
 _xlsx.all-references	Alle Verweise
 _xlsx.custom-views-can-t-be-used-because-the-workbook	Benutzerdefinierte Ansichten können nicht verwendet werden, da die Arbeitsmappe Tabellen enthält.
 _xlsx.no-views-have-been-added	(Es wurden keine Ansichten hinzugefügt)
 _xlsx.add-view	Ansicht hinzufügen
 _xlsx.custom-views	Benutzerdefinierte Ansichten
-_xlsx.enter-a-positive-number-for-the-width	Geben Sie eine positive Zahl für die Breite ein.
+_xlsx.enter-a-positive-number-for-the-width	Gib eine positive Zahl für die Breite ein.
 _xlsx.expanded-the-detail-data	Die Detaildaten wurden erweitert.
 _xlsx.summarize-values-by	Werte zusammenfassen nach
 _xlsx.show-subtotals	Teilergebnisse anzeigen
@@ -1387,7 +1387,7 @@ _xlsx.column-labels-caption	Beschriftung der Spaltenbeschriftungen
 _xlsx.pivottable-options	PivotTable-Optionen
 _xlsx.text-box-n	Textfeld {n}
 _xlsx.object-n	Objekt {n}
-_xlsx.enter-a-valid-data-range	Geben Sie einen gültigen Datenbereich ein.
+_xlsx.enter-a-valid-data-range	Gib einen gültigen Datenbereich ein.
 _xlsx.create-sparklines	Sparklines erstellen
 _xlsx.high-point	Hochpunkt
 _xlsx.show-axis	Achse anzeigen
@@ -1397,12 +1397,12 @@ _xlsx.replace-current-subtotals	Aktuelle Teilergebnisse ersetzen
 _xlsx.circle-invalid-data	Ungültige Daten einkreisen
 _xlsx.no-hidden-workbooks	(Keine ausgeblendeten Arbeitsmappen)
 _xlsx.unhide	Einblenden…
-_xlsx.enter-a-valid-criteria-range-for-example-e1-f2	Geben Sie einen gültigen Kriterienbereich ein (zum Beispiel E1:F2).
+_xlsx.enter-a-valid-criteria-range-for-example-e1-f2	Gib einen gültigen Kriterienbereich ein (zum Beispiel E1:F2).
 _xlsx.list-range	Listenbereich
-_xlsx.select-a-shape-or-chart	Wählen Sie eine Form oder ein Diagramm aus.
+_xlsx.select-a-shape-or-chart	Wähle eine Form oder ein Diagramm aus.
 _xlsx.argument-n	Argument {n}
 _xlsx.style-includes	Formatvorlage enthält
-_xlsx.enter-an-integer-from-100-to-100-for-series-over	Geben Sie für die Reihenüberlappung eine ganze Zahl von -100 bis 100 ein.
+_xlsx.enter-an-integer-from-100-to-100-for-series-over	Gib für die Reihenüberlappung eine ganze Zahl von -100 bis 100 ein.
 _xlsx.data-labels	Datenbeschriftungen
 _xlsx.axis-type	Achsentyp
 _xlsx.logarithmic-scale	Logarithmische Skalierung
@@ -1412,12 +1412,12 @@ _xlsx.show-error-bars	Fehlerindikatoren anzeigen
 _xlsx.hidden-and-empty-cells	Ausgeblendete und leere Zellen
 _xlsx.consolidation-complete	Konsolidierung abgeschlossen.
 _xlsx.no-ranges-have-been-added	(Es wurden keine Bereiche hinzugefügt)
-_xlsx.enter-a-name-for-the-view	Geben Sie einen Namen für die Ansicht ein.
+_xlsx.enter-a-name-for-the-view	Gib einen Namen für die Ansicht ein.
 _xlsx.include-print-settings	• Druckeinstellungen einschließen
 _xlsx.settings-to-include-in-view	In der Ansicht enthaltene Einstellungen
 _xlsx.failed-to-parse-the-formula	Die Formel konnte nicht analysiert werden.
-_xlsx.enter-the-rotation-as-a-number	Geben Sie die Drehung als Zahl ein.
-_xlsx.select-a-data-cell-in-the-pivottable	Wählen Sie eine Datenzelle in der PivotTable aus.
+_xlsx.enter-the-rotation-as-a-number	Gib die Drehung als Zahl ein.
+_xlsx.select-a-data-cell-in-the-pivottable	Wähle eine Datenzelle in der PivotTable aus.
 _xlsx.show-values-as	Werte anzeigen als
 _xlsx.show-subtotals-at-top-of-group	Teilergebnisse am Anfang der Gruppe anzeigen
 _xlsx.starting-at	Beginnend bei
@@ -1428,7 +1428,7 @@ _xlsx.header-code	Kopfzeile: {code}
 _xlsx.document-properties	Dokumenteigenschaften
 _xlsx.picture-n	Bild {n}
 _xlsx.there-are-no-shapes-or-pictures	Es sind keine Formen oder Bilder vorhanden.
-_xlsx.enter-a-valid-location-range	Geben Sie einen gültigen Positionsbereich ein.
+_xlsx.enter-a-valid-location-range	Gib einen gültigen Positionsbereich ein.
 _xlsx.line-color	Linienfarbe
 _xlsx.negative-points	Negative Punkte
 _xlsx.date-axis	Datumsachse
@@ -1437,10 +1437,10 @@ _xlsx.at-each-change-in	Bei jeder Änderung in
 _xlsx.page-break-between-groups	Seitenumbruch zwischen Gruppen
 _xlsx.clear-validation-circles	Gültigkeitskreise löschen
 _xlsx.unhide-window	Fenster einblenden
-_xlsx.enter-a-valid-extract-range-for-example-h1	Geben Sie einen gültigen Extraktbereich ein (zum Beispiel H1).
+_xlsx.enter-a-valid-extract-range-for-example-h1	Gib einen gültigen Extraktbereich ein (zum Beispiel H1).
 _xlsx.criteria-range	Kriterienbereich
 _xlsx.n-arguments	{n} Argumente
-_xlsx.enter-a-style-name	Geben Sie einen Formatvorlagennamen ein.
+_xlsx.enter-a-style-name	Gib einen Formatvorlagennamen ein.
 _xlsx.new-cell-style	Neue Zellenformatvorlage
 _xlsx.marker	Marker
 _xlsx.categories-in-reverse-order	Kategorien in umgekehrter Reihenfolge
@@ -1452,7 +1452,7 @@ _xlsx.use-labels-in	Beschriftungen verwenden in
 _xlsx.a-view-with-this-name-already-exists	Eine Ansicht mit diesem Namen ist bereits vorhanden.
 _xlsx.include-hidden-rows-columns-and-filter-settings	• Ausgeblendete Zeilen, Spalten und Filtereinstellungen einbeziehen
 _xlsx.print-settings	Druckeinstellungen
-_xlsx.enter-a-number-for-the-horizontal-position	Geben Sie eine Zahl für die horizontale Position ein.
+_xlsx.enter-a-number-for-the-horizontal-position	Gib eine Zahl für die horizontale Position ein.
 _xlsx.there-are-no-value-fields	Es sind keine Wertfelder vorhanden.
 _xlsx.calculation-type-show-values-as	Berechnungstyp (Werte anzeigen als)
 _xlsx.layout	Layout
@@ -1461,9 +1461,9 @@ _xlsx.ending-at	Endet bei
 _xlsx.pivottable-name	PivotTable-Name
 _xlsx.preserve-cell-formatting-on-update	Zellenformatierung beim Aktualisieren beibehalten
 _xlsx.grand-total-caption	Beschriftung des Gesamtergebnisses
-_xlsx.enter-a-title	Geben Sie einen Titel ein.
+_xlsx.enter-a-title	Gib einen Titel ein.
 _xlsx.chart-n	Diagramm {n}
-_xlsx.enter-a-number-in-the-first-cell	Geben Sie eine Zahl in die erste Zelle ein.
+_xlsx.enter-a-number-in-the-first-cell	Gib eine Zahl in die erste Zelle ein.
 _xlsx.the-data-range-and-the-destination-range-don-t-h	Datenbereich und Zielbereich haben nicht dieselbe Form.
 _xlsx.first-point	Erster Punkt
 _xlsx.date-range	Datumsbereich
@@ -1472,10 +1472,10 @@ _xlsx.use-function	Funktion verwenden
 _xlsx.summary-below-data	Zusammenfassung unter den Daten
 _xlsx.this-can-t-be-done-because-the-workbook-window-i	Dies ist nicht möglich, da das Arbeitsmappenfenster geschützt ist.
 _xlsx.the-workbook-is-hidden	Die Arbeitsmappe ist ausgeblendet.
-_xlsx.flash-fill-could-not-determine-values	Blitzvorschau konnte die Werte nicht bestimmen. Geben Sie Beispiele in die Spalte ein, und versuchen Sie es erneut.
-_xlsx.enter-a-scenario-name	Geben Sie einen Szenarionamen ein.
-_xlsx.specify-the-changing-cells	Geben Sie die veränderbaren Zellen an.
-_xlsx.specify-the-result-cells	Geben Sie die Ergebniszellen an.
+_xlsx.flash-fill-could-not-determine-values	Blitzvorschau konnte die Werte nicht bestimmen. Gib Beispiele in die Spalte ein, und versuche es erneut.
+_xlsx.enter-a-scenario-name	Gib einen Szenarionamen ein.
+_xlsx.specify-the-changing-cells	Gib die veränderbaren Zellen an.
+_xlsx.specify-the-result-cells	Gib die Ergebniszellen an.
 _xlsx.scenarios-colon	Szenarien
 _xlsx.no-scenarios-defined	(Keine Szenarien definiert)
 _xlsx.changing-cells-colon	Veränderbare Zellen
@@ -1489,12 +1489,12 @@ _xlsx.values-for-each-changing-cell-colon	Werte für jede veränderbare Zelle
 _xlsx.scenario-summary-report	Szenariobericht
 _xlsx.result-cells-colon	Ergebniszellen (durch Komma getrennt oder ein Bereich)
 _xlsx.merge-scenarios	Szenarien zusammenführen
-_xlsx.select-the-sheet-to-copy-scenarios-from	Wählen Sie das Blatt aus, aus dem Szenarien kopiert werden sollen
+_xlsx.select-the-sheet-to-copy-scenarios-from	Wähle das Blatt aus, aus dem Szenarien kopiert werden sollen
 _xlsx.no-other-sheets	(Keine anderen Blätter)
 _xlsx.scenario-manager	Szenario-Manager
 xlsx.format-pane.custom	Benutzerdefiniert
 xlsx.format-pane.border-inside	Innen
-xlsx.format-pane.border-hint	Klicken Sie im Beispiel auf eine Linie, um sie hinzuzufügen oder zu entfernen. Wählen Sie oben Linienart und Farbe.
+xlsx.format-pane.border-hint	Klicke im Beispiel auf eine Linie, um sie hinzuzufügen oder zu entfernen. Wähle oben Linienart und Farbe.
 xlsx.toolbar.function-item	{name} ({label})
 xlsx.currency.jpy	¥ Japanisch
 xlsx.currency.usd	$ Englisch (USA)
@@ -1668,19 +1668,19 @@ xlsx.analysis.flag.standard-residuals	Standardisierte Residuen
 xlsx.analysis.flag.standard-errors	Standardfehler
 xlsx.analysis.flag.inverse	Umkehrtransformation
 xlsx.analysis.flag.chart-output	Diagrammausgabe
-xlsx.analysis.message.bad-range	Geben Sie einen Zellbereich wie A1:C10 ein (nicht „{text}“).
+xlsx.analysis.message.bad-range	Gib einen Zellbereich wie A1:C10 ein (nicht „{text}“).
 xlsx.analysis.message.no-sheet	Es gibt kein Blatt mit dem Namen „{name}“.
 xlsx.analysis.message.no-data	Es sind keine Daten zum Analysieren vorhanden.
-xlsx.analysis.message.bad-number	Geben Sie eine Zahl für „{name}“ ein.
+xlsx.analysis.message.bad-number	Gib eine Zahl für „{name}“ ein.
 xlsx.analysis.message.regression	Die Regression kann nicht berechnet werden (zu wenige Zeilen, oder die X-Variablen sind voneinander abhängig).
 xlsx.analysis.message.paired-size	Die beiden Bereiche eines gepaarten Tests benötigen gleich viele Werte.
 xlsx.analysis.message.anova-blank	Der Eingabebereich enthält eine leere oder nicht numerische Zelle.
 xlsx.analysis.message.anova-size	Der Eingabebereich benötigt mindestens zwei Zeilen und zwei Spalten Daten.
 xlsx.analysis.message.rows-per-sample	Die Zeilen pro Stichprobe müssen die Datenzeilen ohne Rest teilen.
-xlsx.analysis.message.interval	Geben Sie für das Intervall eine ganze Zahl ab 1 ein.
+xlsx.analysis.message.interval	Gib für das Intervall eine ganze Zahl ab 1 ein.
 xlsx.analysis.message.damping	Der Dämpfungsfaktor muss zwischen 0 und 1 liegen.
-xlsx.analysis.message.sampling	Geben Sie entweder eine Periode oder eine Anzahl zufälliger Stichproben ein, nicht beides.
-xlsx.analysis.message.random-size	Geben Sie 1 bis 256 Variablen und 1 bis 100.000 Zahlen ein.
+xlsx.analysis.message.sampling	Gib entweder eine Periode oder eine Anzahl zufälliger Stichproben ein, nicht beides.
+xlsx.analysis.message.random-size	Gib 1 bis 256 Variablen und 1 bis 100.000 Zahlen ein.
 xlsx.analysis.message.random-parameters	Die Parameter der Verteilung sind ungültig.
 xlsx.analysis.message.discrete	Eine diskrete Verteilung benötigt Werte in der ersten Spalte und Wahrscheinlichkeiten in der zweiten.
 xlsx.analysis.message.fourier-blank	Die Fourier-Eingabe darf nur Zahlen enthalten.
@@ -1725,9 +1725,9 @@ xlsx.solver.answer-report	Antwortbericht
 xlsx.solver.sensitivity-report	Sensitivitätsbericht
 xlsx.solver.limits-report	Limitbericht
 xlsx.solver.bad-objective	Die Zielzelle muss eine einzelne Zelle sein.
-xlsx.solver.bad-variables	Geben Sie die Variablenzellen ein, zum Beispiel $B$1:$B$3.
+xlsx.solver.bad-variables	Gib die Variablenzellen ein, zum Beispiel $B$1:$B$3.
 xlsx.solver.bad-constraint	Eine Nebenbedingung benötigt einen Zellbezug und, für <=, = und >=, eine Zahl oder eine Zelle.
-xlsx.solver.bad-number	Geben Sie in den Optionen eine Zahl ein.
+xlsx.solver.bad-number	Gib in den Optionen eine Zahl ein.
 xlsx.solver.rel.le	<=
 xlsx.solver.rel.eq	=
 xlsx.solver.rel.ge	>=
@@ -1799,7 +1799,7 @@ xlsx.forecast.standard-error	Standardfehler
 xlsx.forecast.confidence-level	Konfidenzniveau
 xlsx.forecast.message.sizes	Zeitachse und Werte haben unterschiedlich viele Zellen.
 xlsx.forecast.message.not-numbers	Zeitachse und Werte müssen Zahlen (Datumsangaben) ohne Leerzellen oder Text sein.
-xlsx.forecast.message.end	Geben Sie ein Datum oder eine Zahl für das Prognoseende ein.
+xlsx.forecast.message.end	Gib ein Datum oder eine Zahl für das Prognoseende ein.
 xlsx.forecast.message.done	Das Blatt „{name}“ wurde erstellt.
 xlsx.forecast.error.too-few	Es sind mindestens 3 Datenpunkte erforderlich.
 xlsx.forecast.error.not-ascending	Die Zeitachse muss aufsteigend sortiert sein.
@@ -1822,8 +1822,8 @@ xlsx.forecast.agg-max	Max
 xlsx.forecast.agg-median	Median
 xlsx.forecast.agg-min	Min
 xlsx.forecast.agg-sum	Summe
-xlsx.forecast.message.start	Geben Sie ein Datum oder eine Zahl für den Prognosebeginn ein.
-xlsx.forecast.error.seasonality	Geben Sie für die Saisonalität eine ganze Zahl ab 0 ein.
+xlsx.forecast.message.start	Gib ein Datum oder eine Zahl für den Prognosebeginn ein.
+xlsx.forecast.error.seasonality	Gib für die Saisonalität eine ganze Zahl ab 0 ein.
 xlsx.forecast.error.start-after-end	Der Prognosebeginn muss vor dem Prognoseende liegen.
 xlsx.forecast.error.start-too-late	Der Prognosebeginn muss am oder vor dem letzten Datenpunkt liegen.
 xlsx.forecast.error.start-too-early	Der Prognosebeginn muss am oder nach dem ersten Datenpunkt liegen.
@@ -1876,24 +1876,24 @@ xlsx.ink.width-pt	{pt} pt
 xlsx.ink.mouse	Mit der Maus zeichnen (aus: nur Stift oder Touch)
 xlsx.ink.to-shape	Freihand in Form
 xlsx.ink.name	Freihand {n}
-xlsx.ink.message.no-ink	Wählen Sie zuerst einen Freihandstrich aus.
+xlsx.ink.message.no-ink	Wähle zuerst einen Freihandstrich aus.
 xlsx.ink.message.not-recognized	Der Strich sieht nicht wie eine Linie, ein Rechteck, eine Ellipse oder ein Dreieck aus.
 xlsx.ink.message.converted	Die Freihandzeichnung wurde in eine Form umgewandelt.
 xlsx.insert-slicer	Datenschnitt…
 xlsx.slicer-insert.title	Datenschnitte einfügen
-xlsx.slicer-insert.select-table	Wählen Sie zuerst eine Zelle in einer Tabelle oder PivotTable aus.
-xlsx.slicer-insert.choose	Aktivieren Sie mindestens ein Feld.
+xlsx.slicer-insert.select-table	Wähle zuerst eine Zelle in einer Tabelle oder PivotTable aus.
+xlsx.slicer-insert.choose	Aktiviere mindestens ein Feld.
 xlsx.slicer-insert.choose-fields	Felder, für die Datenschnitte erstellt werden
 xlsx.slicer-settings	Datenschnitteinstellungen…
 xlsx.slicer-settings.title	Datenschnitteinstellungen
-xlsx.slicer-settings.select	Wählen Sie zuerst einen Datenschnitt aus.
+xlsx.slicer-settings.select	Wähle zuerst einen Datenschnitt aus.
 xlsx.slicer-settings.caption	Kopfzeilenbeschriftung
 xlsx.slicer-settings.show-caption	Kopfzeile anzeigen
 xlsx.slicer-settings.columns	Anzahl der Spalten
 xlsx.slicer-settings.height	Schaltflächenhöhe
 xlsx.slicer-settings.connections	Berichtsverbindungen: PivotTables, die der Datenschnitt filtert
 xlsx.slicer-settings.bad-number	Spalten: eine ganze Zahl von 1 bis 20; Höhe: 5 bis 200 pt.
-xlsx.slicer-settings.connect-one	Verbinden Sie mindestens eine PivotTable.
+xlsx.slicer-settings.connect-one	Verbinde mindestens eine PivotTable.
 xlsx.links-banner.text	Sicherheitswarnung: Diese Arbeitsmappe ist mit {count} anderen Arbeitsmappe(n) verknüpft. Die Werte sind die zuletzt gespeicherten.
 xlsx.links-banner.update	Werte aktualisieren
 xlsx.links-banner.edit	Links bearbeiten...
@@ -1910,10 +1910,10 @@ xlsx.query-from-json-lines	Aus JSON-Lines-Datei
 xlsx.query-from-parquet	Aus Parquet-Datei
 xlsx.query-blank	Leere Abfrage…
 xlsx.queries	Abfragen und Verbindungen
-query.no-data	Wählen Sie eine Zelle mit Daten aus.
+query.no-data	Wähle eine Zelle mit Daten aus.
 query.default-name	Abfrage
 query.step-failed	Fehler in Schritt {step}: {error}
-query.fill-in	Füllen Sie „{field}“ aus.
+query.fill-in	Fülle „{field}“ aus.
 query.loaded	Das Ergebnis der Abfrage wurde geladen.
 query.none	Diese Arbeitsmappe enthält keine Abfragen.
 query.summary	Quelle: {source}   Schritte: {steps}
@@ -1929,14 +1929,14 @@ query.close-and-load	Schließen & laden
 query.cancel	Abbrechen
 query.advanced-editor	Erweiterter Editor
 query.manage-parameters	Parameter verwalten
-query.parameters-note	Schreiben Sie den Namen eines Parameters in geschweiften Klammern in den Text eines Filters oder einer Ersetzung, um seinen Wert zu verwenden.
+query.parameters-note	Schreibe den Namen eines Parameters in geschweiften Klammern in den Text eines Filters oder einer Ersetzung, um seinen Wert zu verwenden.
 query.code-apply	Übernehmen
-query.code-note	Bearbeiten Sie den Code, und klicken Sie auf Übernehmen, um die Schritte zu ändern. Es gelten die Funktionen, die die Schrittansichten schreiben.
+query.code-note	Bearbeite den Code, und klicke auf Übernehmen, um die Schritte zu ändern. Es gelten die Funktionen, die die Schrittansichten schreiben.
 query.code-error.syntax	Der Code kann nicht gelesen werden: {detail}
 query.code-error.source	Die Quelle kann nicht gelesen werden: {detail}
 query.code-error.function	Diese Funktion kann nicht verwendet werden: {detail}
 query.code-error.arguments	Die Argumente von {detail} können nicht gelesen werden (das erste muss der Name des vorherigen Schritts sein).
-query.code-error.result	Schreiben Sie den Namen des letzten Schritts nach „in“: {detail}
+query.code-error.result	Schreibe den Namen des letzten Schritts nach „in“: {detail}
 query.code-error.merge	Ein Zusammenführen wird als zwei Schritte geschrieben, Table.NestedJoin und danach Table.ExpandTableColumn der verschachtelten Spalte (benannt wie die zusammengeführte Abfrage, mit den neuen Namen Query.Column): {detail}
 query.code-error.at-line	Zeile {line}: {message}
 query.code-applied	Der Code wurde auf die Schritte angewendet.
@@ -1946,7 +1946,7 @@ query.applied-steps	Angewendete Schritte
 query.source	Quelle
 query.source-blank	Leere Abfrage
 query.ok	OK
-query.hint	Wählen Sie oben einen Vorgang aus. Markieren Sie zuerst Spalten anhand ihrer Überschriften, um sie zu verwenden.
+query.hint	Wähle oben einen Vorgang aus. Markiere zuerst Spalten anhand ihrer Überschriften, um sie zu verwenden.
 query.status	{columns} Spalten, {rows} Zeilen
 query.tab.home	Start
 query.tab.transform	Transformieren
@@ -2054,7 +2054,7 @@ query.parquet-pick-files	Alle Parquet-Dateien für diese Abfrage auswählen
 query.parquet-file-count	{count} Parquet-Dateien ausgewählt
 query.parquet-columns	Parquet-Spalten auswählen
 query.parquet-unsupported	Nicht unterstützt
-query.parquet-select-column	Wählen Sie mindestens eine unterstützte Spalte aus.
+query.parquet-select-column	Wähle mindestens eine unterstützte Spalte aus.
 query.type.any	Beliebig
 query.type.text	Text
 query.type.whole	Ganze Zahl
@@ -2170,8 +2170,8 @@ xlsx.timeline.date	{y}/{m}/{d}
 xlsx.timeline.range	{a} - {b}
 xlsx.insert-timeline	Zeitachse…
 xlsx.timeline-insert.title	Zeitachsen einfügen
-xlsx.timeline-insert.select-pivot	Wählen Sie zuerst eine Zelle in einer PivotTable oder Tabelle aus.
-xlsx.timeline-insert.choose	Aktivieren Sie mindestens ein Feld.
+xlsx.timeline-insert.select-pivot	Wähle zuerst eine Zelle in einer PivotTable oder Tabelle aus.
+xlsx.timeline-insert.choose	Aktiviere mindestens ein Feld.
 xlsx.timeline-insert.choose-fields	Felder, für die Zeitachsen erstellt werden
 xlsx.pivot-insert-timeline	Zeitachse einfügen…
 xlsx.get-data	Daten abrufen
@@ -2188,7 +2188,7 @@ xlsx.insert-control.groupbox	Gruppenfeld
 xlsx.insert-control.label	Bezeichnung
 xlsx.control-properties	Steuerelement formatieren…
 xlsx.control-properties.title	Steuerelement formatieren
-xlsx.control-properties.select	Wählen Sie zuerst ein Formularsteuerelement aus.
+xlsx.control-properties.select	Wähle zuerst ein Formularsteuerelement aus.
 xlsx.control-properties.text	Beschriftungstext
 xlsx.control-properties.link	Zellverknüpfung
 xlsx.control-properties.range	Eingabebereich
@@ -2208,7 +2208,7 @@ xlsx.view-code.no-code	Diesem Blatt ist kein VBA-Makrocode zugeordnet.
 xlsx.view-code.control-info	Steuerelement: {name} ({kind})
 xlsx.new-table-style	Neue Tabellenformatvorlage…
 xlsx.new-table-style.title	Neue Tabellenformatvorlage
-xlsx.new-table-style.select-table	Wählen Sie zuerst eine Zelle in einer Tabelle aus.
+xlsx.new-table-style.select-table	Wähle zuerst eine Zelle in einer Tabelle aus.
 xlsx.new-table-style.name	Name der Tabellenformatvorlage
 xlsx.xml-source	XML-Quelle…
 xlsx.xml-source.title	XML-Quelle
@@ -2217,7 +2217,7 @@ xlsx.xml-source.no-maps	In dieser Arbeitsmappe sind keine XML-Zuordnungen vorhan
 xlsx.xml-map-properties	Eigenschaften der XML-Zuordnung…
 xlsx.xml-map-properties.title	Eigenschaften der XML-Zuordnung
 xlsx.xml-map-properties.name	Name
-xlsx.xml-map-properties.name-required	Geben Sie einen Namen ein.
+xlsx.xml-map-properties.name-required	Gib einen Namen ein.
 xlsx.xml-map-properties.root-element	Stammelement
 xlsx.xml-map-properties.schema	Schema
 xlsx.xml-map-properties.validate	Daten für den Export anhand des Schemas überprüfen
@@ -2231,7 +2231,7 @@ xlsx.chart-ex.underflow	Unterlaufklasse (Werte kleiner oder gleich)
 xlsx.chart-ex.overflow	Überlaufklasse (Werte größer als)
 xlsx.chart-ex.closed-right	Rechtes Ende jedes Intervalls einschließen
 xlsx.chart-ex.apply	Klassen anwenden
-xlsx.chart-ex.bins-hint	Lassen Sie Breite und Anzahl leer, um automatische Klassen zu verwenden.
+xlsx.chart-ex.bins-hint	Lass Breite und Anzahl leer, um automatische Klassen zu verwenden.
 xlsx.chart-ex.box-whisker	Box-Whisker-Einstellungen
 xlsx.chart-ex.box-mean-marker	Mittelwertmarkierungen anzeigen
 xlsx.chart-ex.box-mean-line	Mittelwertlinien anzeigen
@@ -2378,7 +2378,7 @@ xlsx.pivot-drill-buttons-hidden	+/- Schaltflächen der PivotTable werden ausgebl
 xlsx.recommended-charts	Empfohlene Diagramme
 xlsx.recommended-chart-inserted	Empfohlenes Diagramm eingefügt
 xlsx.thesaurus	Thesaurus
-xlsx.thesaurus.select-word	Wählen Sie eine Zelle mit einem Wort aus
+xlsx.thesaurus.select-word	Wähle eine Zelle mit einem Wort aus
 xlsx.thesaurus.lookup	Synonyme für „{word}“ werden gesucht
 xlsx.chart-quick-layout	Schnelllayout
 xlsx.chart-quick-layout-1	Layout 1
@@ -2403,7 +2403,7 @@ _xlsx.column-width-chars	Spaltenbreite (Zeichen)
 _xlsx.presets	Voreinstellungen
 _xlsx.apply	Übernehmen
 _xlsx.applied	Übernommen
-_xlsx.enter-a-valid-number	Geben Sie eine gültige Zahl ein
+_xlsx.enter-a-valid-number	Gib eine gültige Zahl ein
 _xlsx.banded-rows-enabled	Gebänderte Zeilen aktiviert
 _xlsx.banded-rows-disabled	Gebänderte Zeilen deaktiviert
 _xlsx.banded-columns-enabled	Gebänderte Spalten aktiviert
@@ -2533,7 +2533,7 @@ xlsx.sheet-transfer.to-end	(ans Ende verschieben)
 xlsx.sheet-transfer.copy	Kopie erstellen
 xlsx.sheet-transfer.this-book	{name} (diese Mappe)
 xlsx.sheet-transfer.closed	Die Zielarbeitsmappe wurde geschlossen.
-xlsx.sheet-transfer.last-sheet	Eine Arbeitsmappe muss mindestens ein Blatt behalten, daher kann dieses nicht in eine andere Arbeitsmappe verschoben werden. Erstellen Sie eine Kopie oder fügen Sie zuerst ein Blatt hinzu.
+xlsx.sheet-transfer.last-sheet	Eine Arbeitsmappe muss mindestens ein Blatt behalten, daher kann dieses nicht in eine andere Arbeitsmappe verschoben werden. Erstelle eine Kopie oder füge zuerst ein Blatt hinzu.
 xlsx.sheet-transfer.failed	Das Blatt konnte nicht verschoben oder kopiert werden.
 xlsx.unhide-all-sheets	Alle Blätter einblenden
 xlsx.status-bar-summary	Zusammenfassung der Statusleiste
@@ -2672,7 +2672,7 @@ xlsx.view-mode	Ansichtsmodus
 xlsx.insert-cells-menu	Zellen einfügen
 xlsx.notes-comments-menu	Notizen/Kommentare
 xlsx.recommended-charts.empty	Keine numerischen Daten in der Auswahl; fügt ein Diagramm mit Beispieldaten ein.
-xlsx.range-field.pick	Wählen Sie einen Bereich im Blatt aus
+xlsx.range-field.pick	Wähle einen Bereich im Blatt aus
 chart.ui.add	Hinzufügen
 chart.ui.axes-legend	Achsen und Legende
 chart.ui.overall	Gesamt
@@ -2692,7 +2692,7 @@ chart.ui.order	Reihenfolge
 chart.ui.period	Periode
 chart.ui.error-value	Wert
 chart.ui.edit-series	Datenreihe bearbeiten
-chart.ui.invalid-series	Geben Sie gültige Blattbereiche, Linienstärke und Markierungsgröße ein.
+chart.ui.invalid-series	Gib gültige Blattbereiche, Linienstärke und Markierungsgröße ein.
 chart.ui.edit	Bearbeiten
 chart.ui.ok	OK
 chart.ui.type	Diagrammtyp
@@ -2743,7 +2743,7 @@ xlsx.sort.key.cell-color	Zellfarbe
 xlsx.sort.key.font-color	Schriftfarbe
 xlsx.sort.key.icon	Symbol
 xlsx.sparkline.low-point	Tiefpunkt
-xlsx.watch.invalid-cell	Geben Sie einen gültigen Zellbezug ein.
+xlsx.watch.invalid-cell	Gib einen gültigen Zellbezug ein.
 xlsx.shape-panel.height	Höhe
 xlsx.shape-panel.width	Breite
 xlsx.shape-panel.rotation	Drehung
@@ -2754,16 +2754,16 @@ xlsx.infobar.final.title	Als abgeschlossen gekennzeichnet
 xlsx.infobar.final.message	Ein Autor hat diese Arbeitsmappe als abgeschlossen gekennzeichnet, um Änderungen zu vermeiden.
 xlsx.infobar.final.edit-anyway	Trotzdem bearbeiten
 xlsx.infobar.legacy.title	[Kompatibilitätsmodus] (Excel 97-2003)
-xlsx.infobar.legacy.message	Diese Arbeitsmappe wurde im alten Format geöffnet (Kompatibilitätsmodus). Konvertieren Sie sie in das aktuelle Format, um alle neuen Funktionen zu nutzen.
+xlsx.infobar.legacy.message	Diese Arbeitsmappe wurde im alten Format geöffnet (Kompatibilitätsmodus). Konvertiere sie in das aktuelle Format, um alle neuen Funktionen zu nutzen.
 xlsx.infobar.legacy.convert	In neuestes Format konvertieren
 xlsx.print-panel.title	Drucken
-xlsx.print-panel.note	In dieser Umgebung erstellt Drucken eine PDF-Datei und öffnet sie in der Standard-App. Drucken Sie sie aus dieser App.
+xlsx.print-panel.note	In dieser Umgebung erstellt Drucken eine PDF-Datei und öffnet sie in der Standard-App. Drucke sie aus dieser App.
 xlsx.paste-names.title	Namenskonflikt
 xlsx.paste-names.title-duplicate	Doppelter Name
-xlsx.paste-names.exists	Der Name '{name}' ist bereits vorhanden. Klicken Sie auf Ja, um diesen Namen zu verwenden. Um '{name}' für diesen Einfügevorgang umzubenennen, klicken Sie auf Nein und geben Sie einen neuen Namen ein.
+xlsx.paste-names.exists	Der Name '{name}' ist bereits vorhanden. Klicke auf Ja, um diesen Namen zu verwenden. Um '{name}' für diesen Einfügevorgang umzubenennen, klicke auf Nein und gib einen neuen Namen ein.
 xlsx.paste-names.duplicate	Auf dem Zielblatt ist derselbe Name bereits vorhanden.
 xlsx.paste-names.new-name	Neuer Name
-xlsx.paste-names.invalid	Dieser Name kann nicht verwendet werden. Geben Sie einen Namen ein, der nicht verwendet wird.
+xlsx.paste-names.invalid	Dieser Name kann nicht verwendet werden. Gib einen Namen ein, der nicht verwendet wird.
 xlsx.paste-names.yes-to-all	Ja für alle
 xlsx.print-panel.scale-100	100%
 xlsx.status.mode-enter	Eingabe
@@ -2803,7 +2803,7 @@ xlsx.names.dialog.lambda-args	Parameter
 xlsx.names.dialog.arg-required	Erforderlich
 xlsx.names.dialog.arg-optional	Optional
 xlsx.names.dialog.length	{n} Zeichen
-xlsx.names.dialog.error-ref	Das referenzierte Blatt oder die referenzierte Zelle wurde gelöscht. Wählen Sie einen neuen Bezug.
+xlsx.names.dialog.error-ref	Das referenzierte Blatt oder die referenzierte Zelle wurde gelöscht. Wähle einen neuen Bezug.
 xlsx.names.action.add	Hinzufügen
 xlsx.names.action.update	Aktualisieren
 xlsx.names.action.cancel	Abbrechen
@@ -2822,7 +2822,7 @@ xlsx.names.err.first-char	Das erste Zeichen muss ein Buchstabe, _ oder ¥ sein
 xlsx.names.err.chars	Leerzeichen und andere Symbole als . und _ sind nicht zulässig
 xlsx.names.err.dupe-book	In der Arbeitsmappe ist bereits ein Name mit diesem Namen vorhanden
 xlsx.names.err.dupe-sheet	Im Blatt „{sheet}“ ist bereits ein Name vorhanden
-xlsx.names.err.ref-empty	Geben Sie einen Bezug oder eine Formel ein
+xlsx.names.err.ref-empty	Gib einen Bezug oder eine Formel ein
 xlsx.names.status.invalid-name	„{name}“ kann nicht als Name verwendet werden
 xlsx.names.toast.added	Name „{name}“ hinzugefügt
 xlsx.names.toast.updated	Name „{name}“ aktualisiert
@@ -2842,7 +2842,7 @@ xlsx.table-design.tab-commands	Befehle
 xlsx.pivot-fields.search-placeholder	Felder suchen
 xlsx.pivot-fields.count-all	{n} Felder
 xlsx.pivot-fields.count-found	{n} von {total} Feldern
-xlsx.pivot-fields.hint	Ziehen Sie ein Feld oder aktivieren Sie es, um es zu platzieren
+xlsx.pivot-fields.hint	Ziehe ein Feld oder aktiviere es, um es zu platzieren
 xlsx.pivot-fields.column-field	Feld
 xlsx.pivot-fields.column-area	Platziert in
 xlsx.pivot-fields.no-match	Keine passenden Felder
@@ -2859,7 +2859,7 @@ xlsx.pivot-value.tab-show-as	Werte anzeigen als
 xlsx.pivot-value.source-name	Quellname
 xlsx.pivot-value.custom-name	Benutzerdefinierter Name
 xlsx.pivot-value.summarize-by	Wertfeld zusammenfassen nach
-xlsx.pivot-value.summarize-help	Wählen Sie den Berechnungstyp aus, mit dem die Daten des ausgewählten Felds zusammengefasst werden sollen
+xlsx.pivot-value.summarize-help	Wähle den Berechnungstyp aus, mit dem die Daten des ausgewählten Felds zusammengefasst werden sollen
 xlsx.pivot-value.number-format	Zahlenformat
 xlsx.pivot-value.sample	Beispiel: {sample}
 xlsx.pivot-value.show-as	Werte anzeigen als
@@ -2887,9 +2887,9 @@ xlsx.pivot-expand	Erweitern
 xlsx.pivot-collapse	Reduzieren
 xlsx.pivot-expand-field	Feld erweitern
 xlsx.pivot-collapse-field	Feld reduzieren
-xlsx.pivot-select-an-item	Wählen Sie die Zelle eines Elements mit einer +/- Schaltfläche aus
+xlsx.pivot-select-an-item	Wähle die Zelle eines Elements mit einer +/- Schaltfläche aus
 xlsx.pivot.cannot-change-part	Dieser Teil eines PivotTable-Berichts kann nicht geändert werden.
-xlsx.pivot.affects-pivot	Diese Änderung kann für die ausgewählten Zellen nicht vorgenommen werden, da sie sich auf eine PivotTable auswirkt. Verwenden Sie die Feldliste, um den Bericht zu ändern. Wenn Sie Zellen einfügen oder löschen möchten, verschieben Sie die PivotTable, und versuchen Sie es erneut.
+xlsx.pivot.affects-pivot	Diese Änderung kann für die ausgewählten Zellen nicht vorgenommen werden, da sie sich auf eine PivotTable auswirkt. Verwende die Feldliste, um den Bericht zu ändern. Wenn du Zellen einfügen oder löschen möchtest, verschiebe die PivotTable, und versuche es erneut.
 xlsx.pivot.name-exists	Der Feldname der PivotTable ist bereits vorhanden.
 xlsx.pivot.name-null	In einem PivotTable-Bericht kann kein Nullwert als Element- oder Feldname eingegeben werden.
 xlsx.pivot.name-formula	In einem PivotTable-Bericht kann keine Formel als Element- oder Feldname eingegeben werden.
@@ -2905,9 +2905,9 @@ xlsx.margins-wide	Breit
 xlsx.margins-narrow	Schmal
 xlsx.margins-custom	Benutzerdefinierte Seitenränder…
 xlsx.hf.back-to-page-setup	Zurück zu Seite einrichten
-xlsx.validation.list-needs-extension	Diese Einstellung gibt es in Excel nicht (die Datenüberprüfung funktioniert in Excel nicht). Möchten Sie sie verwenden?
+xlsx.validation.list-needs-extension	Diese Einstellung gibt es in Excel nicht (die Datenüberprüfung funktioniert in Excel nicht). Möchtest du sie verwenden?
 xlsx.design-mode.close	Entwurfsmodus beenden
-xlsx.sheet.delete-ask	Möchten Sie das Blatt löschen?
+xlsx.sheet.delete-ask	Möchtest du das Blatt löschen?
 xlsx.machine-readability-check	Digitalagentur: Maschinenlesbarkeit prüfen…
 xlsx.machine.title	Maschinenlesbarkeit
 xlsx.machine.desc	Prüft die Übereinstimmung mit „{rule}“ der Digitalagentur. Entspricht {tool} Version {version}.
@@ -2922,29 +2922,29 @@ xlsx.machine.recheck-done	Erneute Prüfung abgeschlossen
 xlsx.machine.issue-title	[{id}] {sheet}: {title} ({count})
 xlsx.machine.examples	Beispiel: {cells}
 xlsx.machine.multiple-tables.title	Das Blatt enthält mehr als eine Tabelle
-xlsx.machine.multiple-tables.desc	Legen Sie pro Blatt nur eine Tabelle an. Verschieben Sie die anderen Tabellen auf eigene Blätter.
+xlsx.machine.multiple-tables.desc	Lege pro Blatt nur eine Tabelle an. Verschiebe die anderen Tabellen auf eigene Blätter.
 xlsx.machine.split-data.title	Die Daten sind durch leere Zeilen oder Spalten getrennt
-xlsx.machine.split-data.desc	Löschen Sie leere Zeilen und Spalten, die für das Layout verwendet wurden, damit die Tabelle zusammenhängt.
+xlsx.machine.split-data.desc	Lösche leere Zeilen und Spalten, die für das Layout verwendet wurden, damit die Tabelle zusammenhängt.
 xlsx.machine.stray-info.title	Außerhalb der Tabelle stehen nicht zugehörige Informationen
-xlsx.machine.stray-info.desc	Löschen Sie Anmerkungen und Notizen, oder verschieben Sie sie auf ein anderes Blatt.
+xlsx.machine.stray-info.desc	Lösche Anmerkungen und Notizen, oder verschiebe sie auf ein anderes Blatt.
 xlsx.machine.missing-header.title	Eine Spalte hat keine Überschrift
-xlsx.machine.missing-header.desc	Geben Sie jeder Spalte eine Überschrift, die angibt, was sie enthält.
+xlsx.machine.missing-header.desc	Gib jeder Spalte eine Überschrift, die angibt, was sie enthält.
 xlsx.machine.padded-text.title	Leerzeichen oder Zeilenumbrüche werden für das Layout verwendet
-xlsx.machine.padded-text.desc	Entfernen Sie Leerzeichen und Zeilenumbrüche, die der Optik wegen eingefügt wurden.
+xlsx.machine.padded-text.desc	Entferne Leerzeichen und Zeilenumbrüche, die der Optik wegen eingefügt wurden.
 xlsx.machine.objects.title	Das Blatt enthält Objekte wie Formen, Bilder oder Diagramme
-xlsx.machine.objects.desc	Maschinen können den Inhalt von Objekten nicht lesen. Geben Sie die Informationen in Zellen ein.
+xlsx.machine.objects.desc	Maschinen können den Inhalt von Objekten nicht lesen. Gib die Informationen in Zellen ein.
 xlsx.machine.merged-cells.title	Es gibt verbundene Zellen
-xlsx.machine.merged-cells.desc	Heben Sie die Zellverbindung auf, und geben Sie in jeder Zelle denselben Inhalt ein.
+xlsx.machine.merged-cells.desc	Hebe die Zellverbindung auf, und gib in jeder Zelle denselben Inhalt ein.
 xlsx.machine.hidden-lines.title	Es gibt ausgeblendete Zeilen oder Spalten
-xlsx.machine.hidden-lines.desc	Löschen Sie nicht benötigte Zeilen und Spalten, anstatt sie auszublenden.
+xlsx.machine.hidden-lines.desc	Lösche nicht benötigte Zeilen und Spalten, anstatt sie auszublenden.
 xlsx.machine.number-as-text.title	Eine Zahl ist als Text gespeichert
-xlsx.machine.number-as-text.desc	Entfernen Sie Einheiten, Kommas und Fußnotenzeichen, um eine Zahl zu erhalten; behalten Sie Einheiten und Anmerkungen in einer separaten Spalte.
+xlsx.machine.number-as-text.desc	Entferne Einheiten, Kommas und Fußnotenzeichen, um eine Zahl zu erhalten; behalte Einheiten und Anmerkungen in einer separaten Spalte.
 xlsx.machine.duplicate-header.title	Zwei Spalten haben dieselbe Überschrift
-xlsx.machine.duplicate-header.desc	Geben Sie jeder Spalte eine andere Überschrift.
+xlsx.machine.duplicate-header.desc	Gib jeder Spalte eine andere Überschrift.
 xlsx.machine.formula.title	Es gibt Zellen mit Formeln
-xlsx.machine.formula.desc	Wandeln Sie Formeln mit „Werte einfügen“ in Werte um.
+xlsx.machine.formula.desc	Wandle Formeln mit „Werte einfügen“ in Werte um.
 xlsx.machine.title-row.title	Vor der Überschriftenzeile steht eine Titelzeile
-xlsx.machine.title-row.desc	Beginnen Sie das Blatt mit der Überschriftenzeile, und geben Sie die Daten ab der zweiten Zeile ein.
+xlsx.machine.title-row.desc	Beginne das Blatt mit der Überschriftenzeile, und gib die Daten ab der zweiten Zeile ein.
 query.step-name.source	Quelle
 query.step-name.promoted-headers	Höhergestufte Überschriften
 query.step-name.demoted-headers	Herabgestufte Überschriften

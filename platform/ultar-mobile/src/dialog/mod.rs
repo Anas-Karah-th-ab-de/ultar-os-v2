@@ -142,7 +142,7 @@ pub fn build(ui: &mut Ui, d: &Dialogs, now_ms: u64) -> Result<Option<DialogBuilt
         Question::DocSign(a) => questions::doc_sign(&mut b, a)?,
         Question::Print(a) => questions::print(&mut b, a)?,
         Question::Forget(a) => questions::forget(&mut b, a)?,
-        Question::Consent(a) => questions::consent(&mut b, a)?,
+        Question::Consent(a) => questions::consent(&mut b, a, &d.drives)?,
         Question::Authenticate(a) => secret::auth(&mut b, d, a, now_ms)?,
         Question::Owner(a) => secret::owner(&mut b, d, a, now_ms)?,
         Question::DrivePassword(a) => drive::ask(&mut b, d, a)?,

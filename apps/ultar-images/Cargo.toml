@@ -35,7 +35,7 @@ ultar-place = { path = "../../platform/ultar-place" }
 # the launcher (docs/archiv/integration/file-picker.md)
 ultar-pick = { path = "../../platform/ultar-pick" }
 # a drawing is painted in a process apart, which can be stopped (drawing.rs)
-ultar-apart = { path = "../ultar-apart" }
+ultar-apart = { path = "../../system/core/ultar-apart" }
 # The picture and its folder are opened below the granted areas one name at a time, never
 # following a symbolic link (openat + O_NOFOLLOW), as the Files app does.
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }

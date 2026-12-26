@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use ultar_camera::app::{CameraApp, Opener, Wish};
 use ultar_camera::frame::Frame;
-use ultar_camera::gallery::Kind;
+use ultar_camera::gallery::{Kind, Reader};
 use ultar_camera::source::Source;
 use ultar_camera::store::Places;
 use ultar_i18n::Lang;
@@ -165,7 +165,7 @@ fn a_video_shows_its_first_picture_and_opens_in_media() {
     assert!(app.gallery_open());
     let shot = app.shots()[0].clone();
     assert_eq!(shot.kind, Kind::Video);
-    let thumb = ultar_camera::gallery::thumb(&shot).expect("the first picture");
+    let thumb = Reader::default().thumb(&shot).expect("the first picture");
     assert!(thumb.rgba()[0] < 70, "the dark picture recorded");
     let tile = named(&mut app, &Label::data(&shot.name())).unwrap();
     act_on(&mut app, tile, ActionKind::Activated);

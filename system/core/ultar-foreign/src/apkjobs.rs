@@ -44,7 +44,7 @@ impl Drop for Read {
 
 /// Copies the opened APK into the inbox and reads it in the inspection cell.
 pub fn read(ctx: &Ctx, mut opened: crate::detect::Opened, job: u64) -> Result<Read, Failure> {
-    let dir = copy_in(ctx, &mut opened.file, job, COPY).map_err(|_| Failure::Space)?;
+    let dir = copy_in(ctx, &mut opened.file, job, COPY)?;
     let cell = CellJob {
         mode: Mode::Inspect,
         runtime: ctx.layout.runtime(),

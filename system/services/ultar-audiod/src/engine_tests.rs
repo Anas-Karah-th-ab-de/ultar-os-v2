@@ -7,6 +7,7 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use ultar_audio_stream::client::{ConnectError, Stream};
 use ultar_audio_stream::{Class, Direction, Hello};
+use ultar_service::peercred::peer_credentials;
 
 const STEP: Duration = Duration::from_millis(5);
 
@@ -445,6 +446,8 @@ fn there_are_at_most_sixteen_streams() {
 
 #[path = "engine_mic_tests.rs"]
 mod mic;
+#[path = "engine_move_tests.rs"]
+mod moves;
 #[path = "engine_place_tests.rs"]
 mod place;
 #[path = "engine_rest_tests.rs"]

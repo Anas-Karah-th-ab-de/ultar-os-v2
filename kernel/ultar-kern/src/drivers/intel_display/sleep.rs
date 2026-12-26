@@ -45,6 +45,11 @@ fn find(idx: u8) -> Option<Asleep> {
     ASLEEP.lock().iter().copied().find(|a| a.idx == idx)
 }
 
+/// What the plane of screen `idx` showed before it was switched off.
+pub(super) fn kept(idx: u8) -> Option<PlaneConfig> {
+    find(idx).map(|a| a.plane)
+}
+
 /// The display core has no power: its registers say nothing and take nothing.
 static RESTING: AtomicBool = AtomicBool::new(false);
 /// Screen 0 shall be on and did not come back yet; when it is tried next (uptime, ms).
