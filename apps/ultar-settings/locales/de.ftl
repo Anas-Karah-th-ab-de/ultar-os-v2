@@ -1505,7 +1505,10 @@ app.settings.apptest.never = Noch keine Prüfung
 app.settings.apptest.asking = Wartet auf die Bestätigung im Systemdialog
 app.settings.apptest.asking.sub = Vorher geht keine Anfrage hinaus.
 app.settings.apptest.running = Die Prüfung läuft
-app.settings.apptest.count = {sent} von höchstens {most} Anfragen · {found} Funde
+app.settings.apptest.count = { $found ->
+    [one] { $sent } von höchstens { $most } Anfragen · ein Fund
+   *[other] { $sent } von höchstens { $most } Anfragen · { $found } Funde
+}
 app.settings.apptest.stop = Anhalten
 app.settings.apptest.own = Nur für Anwendungen, die dir gehören
 app.settings.apptest.own.sub = Oder wenn der Besitzer dich beauftragt hat. Fremde Rechner zu prüfen ist in vielen Ländern strafbar. Eine Anwendung im Internet muss vorher deinen Code zeigen.
@@ -1517,10 +1520,14 @@ app.settings.apptest.start = Prüfen
 app.settings.apptest.last = Letzte Prüfung
 app.settings.apptest.nothing = Nichts gefunden
 app.settings.apptest.nothing.sub = Das heißt nicht, dass sie sicher ist: geprüft sind offene Anschlüsse und das, was die Seiten von sich verraten.
-app.settings.apptest.sent = {sent} Anfragen, jede Entscheidung aufgeschrieben
+app.settings.apptest.sent = { $sent ->
+    [one] Eine Anfrage, jede Entscheidung aufgeschrieben
+   *[other] { $sent } Anfragen, jede Entscheidung aufgeschrieben
+}
+app.settings.apptest.ended = { $end } · { $sent }
+app.settings.apptest.finding = { $place } · { $advice }
 app.settings.apptest.journal = Protokoll
-app.settings.apptest.journal.show = Zeigen
-app.settings.apptest.journal.hide = Ausblenden
+app.settings.apptest.journal.hide = Protokoll ausblenden
 app.settings.apptest.weight.high = Dringend
 app.settings.apptest.weight.medium = Wichtig
 app.settings.apptest.weight.low = Empfohlen
