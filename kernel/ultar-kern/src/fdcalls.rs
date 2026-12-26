@@ -1,9 +1,10 @@
 //! Calls programs of other systems need (dpkg, apt, perl – docs/archiv/integration/ultar-foreign.md):
-//! `close_range` (436), `sync_file_range` (277), `msync` (26) and `fchdir` (81).
+//! `close_range` (436), `sync_file_range` (277), `msync` (26), `fchdir` (81) and `fallocate` (285).
 
+use crate::fs::piece;
 use crate::isolation::path::View;
 use crate::proc::FdKind;
-use crate::syscall::{sys_close, with};
+use crate::syscall::{max_file_bytes, sys_close, sys_ftruncate, with};
 
 const EIO: i64 = 5;
 const EBADF: i64 = 9;
@@ -12,6 +13,9 @@ const ENOTDIR: i64 = 20;
 const EINVAL: i64 = 22;
 const ESPIPE: i64 = 29;
 const EXDEV: i64 = 18;
+const ENODEV: i64 = 19;
+const ENOSPC: i64 = 28;
+const EOPNOTSUPP: i64 = 95;
 
 /// `close_range` flag: only mark the descriptors close-on-exec.
 const CLOSE_RANGE_CLOEXEC: u64 = 1 << 2;
@@ -95,4 +99,57 @@ pub fn fchdir(fd: u64) -> i64 {
     }
     with(|p| p.g.cwd = view);
     0
+}
+
+/// `fallocate(fd, mode, offset, len)`: the file has at least `offset + len` bytes, and they have their place on the disk:
+/// who writes them does not find it full half way. Large files get their blocks without writing them (`ofile/large.rs`).
+/// Only mode 0, which is what `posix_fallocate` asks for; with `EOPNOTSUPP` for the others libc and programs do
+/// without. Before 26.12.2026 only memory objects had it, and files answered `ENOSYS`, which libc hands on as an error.
+/// Holes inside the file stay holes; once the file was stored (`fsync`, `close`), the next change gives back what was
+/// still not written (`ultar_ext4::sparse`); and a file held in memory gets its place when it is stored, here only the
+/// free room is looked at.
+pub fn fallocate(fd: u64, mode: u64, offset: u64, len: u64) -> i64 {
+    if let Some(done) = crate::memfd::fallocate(fd, mode, offset, len) {
+        return done;
+    }
+    let file = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::File { of, write: true, .. }) => Ok(of.clone()),
+        Some(FdKind::File { .. } | FdKind::Dir(_)) | None => Err(-EBADF),
+        Some(FdKind::PipeR(_) | FdKind::PipeW(_)) => Err(-ESPIPE),
+        Some(_) => Err(-ENODEV),
+    })
+    .unwrap_or(Err(-EBADF));
+    let of = match file {
+        Ok(of) => of,
+        Err(e) => return e,
+    };
+    let Some(end) = offset.checked_add(len).filter(|&end| len > 0 && end <= i64::MAX as u64) else { return -EINVAL };
+    if mode != 0 {
+        return -EOPNOTSUPP;
+    }
+    let now = of.len();
+    if end <= now {
+        return 0;
+    }
+    if let Err(e) = crate::rlimit::fsize_laenge(now, end) {
+        return e;
+    }
+    let one = of.node().hold_bytes();
+    match of.extend(end, max_file_bytes()) {
+        Some(Ok(())) => {
+            crate::filemap::truncated(of.node(), false, end);
+            crate::notify::written(of.node());
+            0
+        }
+        Some(Err(e)) => e,
+        // held in memory until it is stored
+        None => {
+            let room = piece::target(&of.node().last()).and_then(|(mount, _)| piece::room(mount));
+            if room.is_some_and(|room| room < end - now) {
+                return -ENOSPC;
+            }
+            drop(one);
+            sys_ftruncate(fd, end)
+        }
+    }
 }

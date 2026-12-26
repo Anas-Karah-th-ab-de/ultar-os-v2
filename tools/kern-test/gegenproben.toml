@@ -1102,6 +1102,14 @@ rot = 'FAIL  '
 
 [[probe]]
 tor = ["GROSSDATEI"]
+fehler = "blocks that only got their place (fallocate) count as written: a restart shows what a removed file left in them"
+datei = "kernel/ultar-kern/src/ext4/tree.rs"
+alt = 'let (start, len) = sparse::entry(start, len);'
+neu = 'let (start, len) = (start & !sparse::UNWRITTEN, len);'
+rot = 'FAIL  GROSSDATEI \(the file of fallocate after the hard stop\)'
+
+[[probe]]
+tor = ["GROSSDATEI"]
 fehler = "a name that was taken from a folder still stands for its file in the kernel's memory"
 datei = "kernel/ultar-kern/src/ext4/times.rs"
 alt = '''        self.name_unknown(dino, name);
