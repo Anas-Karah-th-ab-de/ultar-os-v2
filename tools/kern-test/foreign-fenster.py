@@ -148,7 +148,7 @@ def install(m, file):
     if not m.until(af.PROMPT, 180):
         raise Fehler("no shell prompt")
     if (word := os.environ.get("SPUR")):
-        m.until(af.PROMPT, 30, m.tell("spur " + (word if " " in word else f"fehler {word}")))
+        m.reply(rb"(?:alle 10 s|Spur der)", 30, m.tell("spur " + (word if " " in word else f"fehler {word}")))
     m.tell(f"/bin/foreignapp --bin /bin --file {file} --groups --hand --lang {LANG}")
     m.reply(rb"FOREIGN-APP: rights ok", WAIT)
     m.empty = m.shot("0-leer")
