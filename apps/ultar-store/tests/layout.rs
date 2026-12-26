@@ -7,7 +7,8 @@
 mod common;
 
 use common::{
-    error_store, loading_store, no_space_store, offline_store, ready_store, Scene, COMPACT, WIDE,
+    error_store, loading_store, no_space_just_now, no_space_numbers, no_space_store, offline_store,
+    ready_store, Scene, COMPACT, WIDE,
 };
 use ultar_store::action::{StoreAction, StoreEvent};
 use ultar_store::catalog::{CatalogApp, Loc};
@@ -126,6 +127,8 @@ fn screens() -> Vec<(&'static str, Store)> {
         ("error", error_store()),
         ("offline", offline_store()),
         ("no space", no_space_store()),
+        ("no space, the launcher is asked", no_space_just_now()),
+        ("no space, with numbers", no_space_numbers()),
         ("discover", at(Area::Discover)),
         ("categories", at(Area::Categories)),
         ("installed", at(Area::Installed)),

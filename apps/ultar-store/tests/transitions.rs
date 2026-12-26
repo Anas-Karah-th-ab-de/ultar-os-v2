@@ -140,6 +140,9 @@ fn no_space_shows_the_free_list_and_go_continues() {
         }]
     );
     assert_eq!(s.free.required, Some(900));
+    // nothing stands in for the launcher's answer until it takes long
+    assert!(s.free.entries.is_empty() && s.free.awaited);
+    assert!(s.free_items_late());
     assert_eq!(s.free.entries.len(), 3);
     assert!(
         s.free.entries[0].selected && s.free.entries[1].selected && !s.free.entries[2].selected

@@ -32,6 +32,7 @@ use ultar_store::action::{Command, StoreAction, StoreEvent};
 use ultar_store::backend::{media_dir, Backend, SystemBackend};
 use ultar_store::follow::{SharedMetered, SharedSettings};
 use ultar_store::i18n;
+use ultar_store::patience::Patience;
 use ultar_store::settings::AppUpdateSettings;
 use ultar_store::state::{Area, Store};
 use ultar_store::sticks::Sticks;
@@ -271,6 +272,7 @@ fn event_loop(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut shape = view::shape(win.ui_mut());
     let mut sticks = Sticks::new(media_dir());
+    let mut patience = Patience::default();
     page.outdated();
     loop {
         let now = view::shape(win.ui_mut());
@@ -290,6 +292,9 @@ fn event_loop(
                 .into_iter()
                 .collect(),
         );
+        if patience.look(store, Instant::now()) {
+            page.outdated();
+        }
         // Automatic app updates (updates.auto_apps), gated on the window and the connection.
         if !win.ui_mut().is_held() && run_auto_update(store, wires, auto) {
             page.outdated();

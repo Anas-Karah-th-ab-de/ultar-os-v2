@@ -7,7 +7,7 @@ use ultar_store::action::{Command, StoreAction, StoreEvent};
 use ultar_store::catalog::Catalog;
 use ultar_store::i18n;
 use ultar_store::source::LoadedCatalog;
-use ultar_store::state::{Area, InstalledApp, Store};
+use ultar_store::state::{Area, FreeEntry, InstalledApp, Store};
 use ultar_store::view::{self, HitMap};
 use ultar_ui::event::{Event, Key, PointerButton};
 use ultar_ui::paint::PaintEnv;
@@ -83,8 +83,16 @@ pub fn offline_store() -> Store {
     s
 }
 
-/// The no-space surface with a blocked install (panel 5).
+/// The no-space surface with a blocked install (panel 5): what can be freed as the board draws it,
+/// because the launcher takes its time.
 pub fn no_space_store() -> Store {
+    let mut s = no_space_just_now();
+    assert!(s.free_items_late());
+    s
+}
+
+/// The same in the moment the room ran out: the launcher was asked and has not answered yet.
+pub fn no_space_just_now() -> Store {
     let mut s = ready_store();
     s.act(StoreAction::Install("media".into()));
     let _ = s.event(StoreEvent::OperationDone {
@@ -96,6 +104,23 @@ pub fn no_space_store() -> Store {
             },
         )),
     });
+    s
+}
+
+/// The same with the launcher's answer: every line it has, and a need that is only the least.
+pub fn no_space_numbers() -> Store {
+    let mut s = no_space_just_now();
+    let line = |id: &str| FreeEntry {
+        id: id.into(),
+        size: Some(1_288_490_188),
+        selected: true,
+    };
+    let lines = ["staging", "temp", "old-updates", "store-packages"].map(line);
+    let _ = s.event(StoreEvent::FreeItems(
+        lines.into(),
+        Some(1_355_599_052),
+        Some(50_541_363),
+    ));
     s
 }
 

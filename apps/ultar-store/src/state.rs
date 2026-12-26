@@ -165,6 +165,8 @@ pub struct FreeSpace {
     pub required: Option<u64>,
     /// Bytes free (None = `—`).
     pub available: Option<u64>,
+    /// The launcher was asked what can be freed and has not answered yet ([`crate::patience`]).
+    pub awaited: bool,
 }
 
 impl FreeSpace {
@@ -369,18 +371,21 @@ impl Default for Store {
     }
 }
 
-/// The board's default list when the launcher has no numbers yet:
-/// trash and temp files selected, old updates not (as drawn), all sizes `—`.
+/// Whether a line of what can be freed starts selected: every one but the versions kept to go back
+/// to (as the board draws them).
+pub(crate) fn starts_selected(id: &str) -> bool {
+    id != "old-updates"
+}
+
+/// The board's list, all sizes `—`: it stands in for an answer of the launcher that takes long
+/// ([`Store::free_items_late`]).
 pub(crate) fn default_free_entries() -> Vec<FreeEntry> {
-    let mut out = Vec::new();
-    for (i, id) in ["trash", "temp", "old-updates"].iter().enumerate() {
-        out.push(FreeEntry {
-            id: (*id).to_string(),
-            size: None,
-            selected: i < 2,
-        });
-    }
-    out
+    let line = |id: &str| FreeEntry {
+        id: id.to_string(),
+        size: None,
+        selected: starts_selected(id),
+    };
+    ["trash", "temp", "old-updates"].map(line).into()
 }
 
 #[cfg(test)]
