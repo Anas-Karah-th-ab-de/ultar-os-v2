@@ -140,8 +140,8 @@ pub(super) fn set_rate(hc: &mut Hc, slot: u32, ch: &Choice) {
 /// Queues every transfer anew on a direction of controller `hc` where none ended for twice the time they all take and
 /// 100 ms: the controller may say only once that a ring is empty.
 pub(super) fn wake(hc: &mut Hc) {
-    let now = crate::arch::uptime_ns() / 1000;
-    for c in CARDS.lock().iter_mut().filter(|c| c.hc == hc.index) {
+    let (now, own) = (crate::arch::uptime_ns() / 1000, hc.index);
+    for c in CARDS.lock().iter_mut().filter(|c| c.hc == own) {
         let (slot, high_speed) = (c.slot, c.ctx.2 >= 3);
         for d in c.play.iter_mut().chain(c.record.iter_mut()) {
             let all = u64::from(interval_us(d.choice.alt.interval, high_speed)) * TDS as u64;

@@ -148,6 +148,11 @@ unsafe fn pit_messung() -> Result<(u64, u64), bool> {
         } else {
             continue;
         };
+        // (Modus 0: der Ausgang geht beim Ablauf hoch und bleibt es. Stand die virtuelle CPU länger als einen Ablauf still,
+        // zählt der PIT von oben weiter und jeder Stand sieht gültig aus: Takt 5166 statt 2400 MHz, WSL 26.12.2026)
+        if inb(0x61) & 0x20 != 0 {
+            break;
+        }
         if rand.is_none_or(|(_, _, breite)| lesung.2 < breite) {
             *rand = Some(lesung);
         }
@@ -155,7 +160,7 @@ unsafe fn pit_messung() -> Result<(u64, u64), bool> {
             break;
         }
     }
-    let lief = vorher <= 0xffff - PIT_RAND;
+    let lief = vorher <= 0xffff - PIT_RAND || inb(0x61) & 0x20 != 0;
     match (anfang, ende) {
         (Some(a), Some(e)) => pit_rechnen(a, e).ok_or(true),
         _ => Err(lief),
