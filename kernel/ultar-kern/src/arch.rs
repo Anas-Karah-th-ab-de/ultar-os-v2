@@ -4,7 +4,7 @@ use core::arch::asm;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 mod cpu;
-pub use cpu::{cli, continue_on, inb, inl, interrupts_on, inw, inw_all, kernel_cr3, outb, outl, outw_all, rdmsr, stack_pointer, sti, wrmsr};
+pub use cpu::{cli, continue_on, inb, inl, interrupts_on, inw, inw_all, kernel_cr3, outb, outl, outw, outw_all, rdmsr, stack_pointer, sti, wrmsr};
 mod msr;
 pub use msr::{no_msr, try_rdmsr};
 mod tls;
