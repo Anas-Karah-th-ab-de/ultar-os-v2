@@ -146,7 +146,7 @@ jobs:
 
       - name: Parts of others have an entry, firmware has its licence text
         if: ${{ !cancelled() }}
-        run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && python3 -I tools/ci/paket_sbom.py --selbsttest && bash tools/vm/test-firmware.sh && bash tools/vm/test-ohne-verbund.sh
+        run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && python3 -I tools/ci/paket_sbom.py --selbsttest && bash tools/vm/test-firmware.sh && bash tools/vm/test-ohne-verbund.sh && python3 -I tools/vm/programme-pruefen.py --selbsttest
 
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
         if: ${{ !cancelled() }}

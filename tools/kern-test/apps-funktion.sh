@@ -58,9 +58,9 @@ for entry in "${app_list[@]}"; do
   cp "$APPS_BIN/$prog" "$WORK/bin/"
 done
 cp "$WORK/apptest/apps.txt" "$WORK/apptest/probe/"
-# (ultar-unrar: Files starts it beside itself, in its own cell)
+# (SYSTEM_APP_HELPERS: what an app starts beside itself, in its own cell; only what the image has too)
 # (huelldoppel: the stand-in for the shell, it hands out the sign for the windows the driver opens)
-for b in $SERVICES ultar-unrar examples/appstest examples/appsprobe examples/modemdoppel examples/huelldoppel; do
+for b in $SERVICES $SYSTEM_APP_HELPERS examples/appstest examples/appsprobe examples/modemdoppel examples/huelldoppel; do
   cp "$APPS_BIN/$b" "$WORK/bin/"
 done
 strip "$WORK"/bin/* 2>/dev/null || true
