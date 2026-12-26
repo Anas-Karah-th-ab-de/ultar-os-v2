@@ -15,7 +15,7 @@ Datum; die Stufen erklärt [ENTWICKLUNG.md](ENTWICKLUNG.md). Ein Beleg gilt für
 | Kern | 6 | viele Prüfungen; mehrere schwere Fehler erst vom 23. bis 25.12.2026 gefunden und behoben |
 | Hardware und Treiber | 5 | ein Gerätetyp |
 | Installation, Update, Wiederherstellung | 7 | am Gerät zweimal vollständig bestanden |
-| Sicherheit | 6 | keine Prüfung von außen; die eigene Arbeit fand am 24. und 25.12.2026 noch 145 Fehler, 37 davon hoch |
+| Sicherheit | 6 | keine Prüfung von außen; die eigene Arbeit fand am 24. und 25.12.2026 noch 146 Fehler, 37 davon hoch |
 | Startkette und Schlüssel | 7 | Offline-Wurzel; am Gerät mit Prüfschlüssel |
 | Datensicherheit | 7 | 60 Stromausfälle ohne Verlust in QEMU |
 | Stabilität | 4 | 72 Stunden und Nachtläufe fehlen |
@@ -59,7 +59,7 @@ Die Noten sind die Selbsteinschätzung des Projekts vom 24.12.2026, keine Messun
 Am Gerät offen: TPM-Verweigerung nach geänderter Startkette, WLAN mit 5 GHz auf dem heutigen Stand, Drucken, Docks, ein zweiter
 Bildschirm und alles, was erst nach dem Paket 4c2f39bb1 behoben wurde ([SICHERHEIT.md](SICHERHEIT.md#offene-befunde)).
 
-### Lauf vom 25.12.2026, abends
+### Lauf in der Nacht zum 26.12.2026
 
 Paket 9018 aus 4c2f39bb1, am Schreibtisch bedient mit `tools/geraet-oberflaeche/bedienen.py`: Es klickt nach Text, den die Texterkennung des
 Geräts liest, tippt und urteilt je Schritt. Wo hier ein Gerät fehlt (Kamera, Headset, Bluetooth-Tastatur, WLAN), sprang das selbst gebaute
@@ -78,6 +78,8 @@ Geräts liest, tippt und urteilt je Schritt. Wo hier ein Gerät fehlt (Kamera, H
 | In der Liste der WLAN-Netze traf ein Klick die falsche Zeile | N-167 |
 | Programme ließen sich nicht anhalten (`SIGSTOP`) | N-168 |
 | Kein RAR-Archiv ging auf (26.12.2026) | N-169 |
+| „Dateien“: Ein offenes Kontextmenü schloss sich, sobald eine Mitteilung endete | OFFEN-PLAN 9.4 |
+| „Freigegebene Ordner“ nannte ein gekoppeltes Gerät mit seiner Kennung statt mit seinem Namen | OFFEN-PLAN 9.3 |
 | Browser, zweiter Tab mit einem Gerät im Heimnetz: Die Anfrage kam in der falschen Form an | OFFEN-PLAN 2.27 |
 | Das eingebaute Mikrofon lieferte nur Stille | OFFEN-PLAN 4.1a |
 | Der Bluetooth-Dienst wachte in Ruhe 22-mal je Sekunde auf | OFFEN-PLAN 4.2b |
@@ -87,14 +89,15 @@ Was davon behoben ist, führt das [Register](archiv/security/VULNERABILITY-REGIS
 ## Funktionen
 
 „Gerätepaket“ heißt: In QEMU/KVM lief dasselbe Paket, das auf das Referenzgerät kommt (9018 aus f4ae4f40f oder 0515f0fa4, 25.12.2026), bedient wie von einer
-Person. Es ersetzt den Lauf am Gerät nicht. „Gerät, 25.12.2026“ ist hier der Lauf vom Abend; „mit dem Prüfgerät“ heißt: Statt eines Geräts aus dem
+Person. Es ersetzt den Lauf am Gerät nicht. „Gerät, 25.12.2026“ und „Gerät, 26.12.2026“ ist hier der Lauf dieser Nacht; „mit dem Prüfgerät“ heißt: Statt eines Geräts aus dem
 Handel war das selbst gebaute angeschlossen.
 
 | Funktion | Höchster Beleg | Grenze |
 |---|---|---|
 | Desktop, Sperre, Einstellungen | Gerät, 25.12.2026: Leiste, Hintergrundbild, Andocken, große Schrift, hoher Kontrast, Verlauf der Zwischenablage, Fenstermenü | mehrere Bildschirme und die Mitteilung nach dem Absturz einer App nur in QEMU (11.12) |
 | Editor, Bilder, Medien, Aufgaben | Gerät, 25.12.2026: fremde Änderungen und Schreibschutz im Editor; Bild zuschneiden, speichern, Diaschau, Hintergrund; Film mit Ton und Untertiteln; Last je Kern und Platte als Kurven | Fremde Bilder und PDFs liest seit PR #238 ein eigener Prozess; am Gerät offen (9.20) |
-| Dateien, PDF, Terminal, Datenträger, Handbuch | QEMU, 25.12.2026, große Teile mit dem Gerätepaket | am Gerät nur Start und einzelne Bedienung |
+| Dateien, Auswahlfenster | Gerät, 26.12.2026: Einstellungen wählen einen Ordner, Editor und Ultar Office bekommen nur die gewählte Datei; ankreuzen, von Fenster zu Fenster ziehen, Änderungen von außen; ZIP packen und entpacken; einen Ordner für ein gekoppeltes Gerät freigeben und beenden; verborgene Zeichen in Namen stehen sichtbar da | rot: RAR (N-169), offenes Menü (9.4), Name des Geräts (9.3); 7z mit Kennwort und tar.zst sind dort gepackt, aber noch nicht entpackt (9.8b) |
+| PDF, Terminal, Datenträger, Handbuch | QEMU, 25.12.2026, große Teile mit dem Gerätepaket | am Gerät nur Start und einzelne Bedienung |
 | Browser (WPE WebKit) | Gerät, 25.12.2026: Seiten aus dem Internet; Probeseite mit Fragen, Auswahl, zwei Dateien, Rechtsklick und Einfügen; Lesezeichen, Verlauf, Kennwörter | Tracking-Schutz und Seiten im Heimnetz: Gerätepaket, Zertifikate und Formulare: Linux mit dem echten WebKit; am Gerät offen (2.25 bis 2.27). Die Filterlisten im Bündel sind vom 25.12.2026 und für jede Lieferung neu zu laden |
 | Store: laden, abbrechen, installieren, entfernen, auf die vorige Fassung zurückgehen, aus der Mitteilung aktualisieren | Gerät, 24. und 25.12.2026; 18 Apps im öffentlichen Store geprüft, 25.12.2026 | volle Platte und „Platz freigeben“ am Gerät offen (2.6a, 2.6b) |
 | Bausteine für Linux-, Windows- und Android-Programme | Gerät, 25.12.2026: der für Linux aus dem Store, 253 MiB in 48 s ausgepackt; die anderen: Gerätepaket | der für Android scheiterte am Gerät (N-157), der für Windows fehlt dort (2.21a) |
@@ -119,8 +122,8 @@ Handel war das selbst gebaute angeschlossen.
 | Datensicherung auf ein Laufwerk | Gerät, 25.12.2026: einrichten, sichern, zurückholen, prüfen; Abbruch mitten im Lauf: QEMU, 25.12.2026 | die neue Wahl des Laufwerks am Gerät offen (N-159, 11.23) |
 | Kalender | Gerät, 25.12.2026: Termin anlegen, Erinnerung zur Minute | Serien und Einladungen nur in QEMU und unter Linux |
 | Selbst gebaute Apps | Gerät, 25.12.2026: eine App aus der Vorlage nach dem Ja eines Verwalters einbauen, Tabelle einlesen, mit der Kamera scannen (Prüfgerät), als Tabelle ablegen | dass der Helfer eine schreibt, lief nur in QEMU (11.21) |
-| Text aus Bildern, Schwärzen | Text in „Bilder“ lesen: Gerät, 25.12.2026; Scannen und Schwärzen: Linux mit den echten Modellen, 25.12.2026 | echte Fotos und das Tempo am Gerät offen (5.2b, 5.7) |
-| Laufwerke: Kennwort, Formatieren, Partitionen, sicher löschen | QEMU, 25.12.2026; Auswerfen am Gerät, 24.12.2026 | Formatieren und Abziehen am Gerät offen (9.9d, 9.10d) |
+| Text aus Bildern, Schwärzen | Text lesen: Gerät, 25. und 26.12.2026, in „Bilder“, aus einem nachgestellten Foto und einer eingescannten Seite, neun Seiten mit 1,1 s je Seite; Schwärzen: Linux mit den echten Modellen, 25.12.2026 | echte Fotos, Speicherbedarf und Schwärzen am Gerät offen (5.2b, 5.7) |
+| Laufwerke: Kennwort, Formatieren, Partitionen, sicher löschen | QEMU, 25.12.2026; am Gerät nur auswerfen (24.12.2026) und die eingebauten Platten ansehen (26.12.2026) | Kennwort, Formatieren, Abziehen und Partitionen am Gerät offen (9.9b, 9.9d, 9.10d, 9.13) |
 | Bildschirmleser und Sprachausgabe | Gerät, 25.12.2026, gemessen: Er spricht und schweigt danach; Arabisch, Deutsch und Englisch: QEMU, 25.12.2026 | gehört hat ihn am Gerät noch niemand |
 | Helligkeit und Nachtlicht am Monitor | Gerät, 25.12.2026 | nur ein Monitor |
 | Kundenkonto | gebaut | nicht ausgerollt (7.9) |
