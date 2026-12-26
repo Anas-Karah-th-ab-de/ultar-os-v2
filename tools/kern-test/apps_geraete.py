@@ -69,12 +69,16 @@ def open_list(m, buttons, *names):
     stands below the page's title, too (CI 25.12.2026: the click went there, the list stayed closed). A list that is
     open stays as it is: one from before the service had seen a card is closed and opened again."""
     def there():
-        row = m.row("ton-geraet", "Output device")
-        found = buttons(m.shot("ton-geraet"), 0, m.size[0], row[1], row[3])
+        at = m.find("ton-geraet", "Output device")
+        if not at:
+            return False
+        s, (x, y) = m.shot("ton-geraet"), (at[0] + 80, at[1])  # what the words lie on, right of them
+        lies_on = s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3]
+        found = buttons(s, x, s.w, y - 24, y + 24, lies_on)
         if not found:
             return False
         # (at the height of the words: in the light theme only the button's edge is of another colour)
-        m.click((found[-1][0] + found[-1][1]) // 2, row[1] + 24)
+        m.click((found[0][0] + found[0][1]) // 2, y)
         m.pump(0.7)
         if all(m.find("ton-liste", name) for name in names):
             return True
@@ -131,7 +135,7 @@ def moves(m, first, second, buttons):
     m.start("media", "files://media-music/umzug.wav")
     m.wait("no music at the built-in card", lambda: heard(first, 523) >= 2, 30)
     m.start("settings", "settings://sound")
-    m.says("ton-geraet", ["for calls"], 60)
+    m.says("ton-geraet", ["Output device"], 30)
     open_list(m, buttons, CARD)
     m.click_text("ton-liste", CARD)
     m.wait("no music at the other card", lambda: heard(second, None) >= 2, 60)
