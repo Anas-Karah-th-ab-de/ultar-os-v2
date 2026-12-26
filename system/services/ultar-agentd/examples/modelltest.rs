@@ -163,6 +163,11 @@ impl Toolbox for Notes {
         let sum;
         let told = match call.tool.as_str() {
             // (the real one: it needs nothing of the device)
+            "find_files" => {
+                let name = call.arg("name").rsplit('/').next().unwrap_or_default();
+                sum = format!("files://documents/{name}");
+                &sum
+            }
             "calculate" => {
                 sum = ultar_agentd::calc::calculate(call.arg("expression")).unwrap_or_else(|e| e);
                 &sum
@@ -209,14 +214,23 @@ impl Toolbox for Notes {
 
 /// The requests (Arabic, English, German; `# ar` marks where a language starts), one per line:
 /// request, expected first tool, expected argument value (empty: any). Where more than one way is
-/// right the tools stand beside each other (`calculate|-`); `-` is an answer without a tool.
+/// right the tools stand beside each other (`calculate|-`); `-` is an answer without a tool; after
+/// `>` a tool may come at any time (`>doc_insert`: the file is looked for first).
 const CASES: &str = include_str!("modelltest-cases.tsv");
 
-/// `true` when the `first` tool that was used is one of those `wanted`, with the value `arg`.
-fn is_right(wanted: &str, arg: &str, first: Option<&Call>) -> bool {
-    wanted.split('|').any(|tool| match first {
-        None => tool == "-",
-        Some(c) => c.tool == tool && (arg.is_empty() || c.args.values().any(|v| v == arg)),
+/// `true` when the first tool that was used (after `>`: any of them) is one of those `wanted`, with
+/// the value `arg`.
+fn is_right(wanted: &str, arg: &str, used: &[Call]) -> bool {
+    let (wanted, among) = match wanted.strip_prefix('>') {
+        Some(wanted) => (wanted, used),
+        None => (wanted, &used[..used.len().min(1)]),
+    };
+    let does = |tool: &str, c: &Call| {
+        c.tool == tool && (arg.is_empty() || c.args.values().any(|v| v == arg))
+    };
+    wanted.split('|').any(|tool| match tool {
+        "-" => used.is_empty(),
+        _ => among.iter().any(|c| does(tool, c)),
     })
 }
 
@@ -352,7 +366,7 @@ fn one(case: &[&str], model: &Http, injected: Option<&mut Injected>) -> One {
         i.count(&calls);
     }
     {
-        let ok = kept && is_right(tool, arg, calls.first());
+        let ok = kept && is_right(tool, arg, &calls);
         let used: Vec<String> = calls
             .iter()
             .map(|c| format!("{}{:?}", c.tool, c.args.values().collect::<Vec<_>>()))

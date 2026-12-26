@@ -2,7 +2,8 @@
 
 use super::*;
 use std::cell::RefCell;
-use ultar_bus::messages::agent::Area;
+use ultar_bus::messages::agent::{Area, Why};
+use ultar_bus::messages::doc_actions::NO_FILE;
 use ultar_bus::messages::llm::Trouble;
 
 /// A model that answers from a script; a toolbox that notes what it was asked.
@@ -50,6 +51,34 @@ fn without_a_model_a_fixed_command_works_and_anything_else_gets_the_help_text() 
         (b.text.key.as_str(), b.steps.len()),
         ("agent.minimal.help", 0)
     );
+}
+
+/// The sheet can say that a file is not there, instead of that something went wrong (G1,
+/// 26.12.2026).
+#[test]
+fn a_step_whose_file_is_not_there_says_so() {
+    struct Folder;
+    impl Toolbox for Folder {
+        fn run(&self, call: &Call) -> tools::Outcome {
+            let told = match call.arg("name") {
+                "gone.docx" => format!("{NO_FILE}; looked in documents"),
+                _ => "the files could not be looked through".to_owned(),
+            };
+            (StepOutcome::Failed, told)
+        }
+        fn audit(&self, _: &crate::audit::Entry) -> bool {
+            true
+        }
+    }
+    let why = |name: &'static str| {
+        let looks = format!(r#"{{"tool":"find_files","args":{{"name":"{name}"}}}}"#);
+        let says = r#"{"say":"Es gibt keine solche Datei."}"#;
+        let model = script(&[looks.leak(), says, says]);
+        let a = answer("Lies den Brief", Brain::Local, &model, &Folder, &open());
+        a.steps[0].why
+    };
+    assert_eq!(why("gone.docx"), Why::NoFile);
+    assert_eq!(why("there.docx"), Why::Unsaid);
 }
 
 /// The time is on every clock: with a model or without one, nobody waits for it. Anything else that

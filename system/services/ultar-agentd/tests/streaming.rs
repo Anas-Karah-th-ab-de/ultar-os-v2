@@ -133,8 +133,12 @@ fn the_words_arrive_while_the_model_writes_and_the_answer_is_whole() {
     };
     assert_eq!(answer.brain, Brain::Local);
     let after = whole.split_once(WORDS).map(|(_, after)| after);
-    let language = "\n(What you say to them is in English.)";
-    assert_eq!(after, Some(language), "{whole}");
+    // (between them the time of the request, `workshop::Work::new`)
+    let after = after.and_then(|after| after.strip_prefix("\n(It is now "));
+    let language = after.and_then(|after| after.split_once(".)\n"));
+    let language = language.map(|(_, language)| language);
+    let wanted = "(What you say to them is in English.)";
+    assert_eq!(language, Some(wanted), "{whole}");
     // several beginnings of exactly this answer, each longer than the one before
     assert!(seen.len() >= 4, "{seen:?}");
     for pair in seen.windows(2) {

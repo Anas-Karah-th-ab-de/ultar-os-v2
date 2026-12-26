@@ -540,6 +540,7 @@ desk.helper.step.refused = Nicht erlaubt
 desk.helper.step.running = Läuft
 desk.helper.step.waiting = Wartet auf dich
 desk.helper.why.failed = Das System hat den Schritt abgelehnt oder er ging schief.
+desk.helper.why.no_file = Die Datei gibt es nicht.
 desk.helper.why.unconfirmed = Du hast nicht bestätigt, also ist nichts passiert.
 desk.helper.why.refused = Ausgeschaltet in „Was der Helfer darf“.
 desk.helper.earlier = Früher

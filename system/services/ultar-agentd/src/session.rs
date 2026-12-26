@@ -69,11 +69,11 @@ pub(crate) fn run(
     };
     // the audit log gets every step, however it went (P6.8)
     toolbox.audit(&Entry::step(call, outcome, &told));
+    let area = tool.map(|t| t.area).unwrap_or_default();
     let step = Step {
-        tool: call.tool.clone(),
-        outcome,
-        area: tool.map(|t| t.area).unwrap_or_default(),
         detail: crate::plain::used_on(call),
+        why: crate::plain::why(outcome, &told),
+        ..Step::new(&call.tool, outcome, area)
     };
     toolbox.note(&Progress::Step(step.clone()));
     steps.push(step);
@@ -347,7 +347,7 @@ impl Turn {
     /// something, or they are not in the person's language (small models, 5.1a). There the
     /// system's own sentence for what was done or read goes first.
     fn ending(&mut self, request: &str, words: &str, limits: &Limits) -> Ending {
-        if let Some(why) = self.planner.object(words) {
+        if let Some(why) = self.planner.object(request, words) {
             return Ending::Again(why);
         }
         let tongue = tongue::of_answer(request, &self.told, words);

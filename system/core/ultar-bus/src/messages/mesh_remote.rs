@@ -41,8 +41,9 @@ impl Message for Act {
     const VERSION: u16 = 1;
 }
 
+// Version 2: a step says why it failed.
 impl Message for Acted {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 
 impl Call for Act {

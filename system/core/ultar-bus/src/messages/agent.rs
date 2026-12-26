@@ -149,6 +149,16 @@ pub enum StepOutcome {
     NotAllowed,
 }
 
+/// Why a step failed, where the person can be told more than that it did.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Why {
+    /// There is no more to say than how it went ([`Step::outcome`]).
+    #[default]
+    Unsaid,
+    /// The file it was to work on is not there.
+    NoFile,
+}
+
 /// One thing the helper did for a request.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Step {
@@ -160,6 +170,9 @@ pub struct Step {
     pub area: Area,
     /// What it was used on, in short (data: an app id, `key = value`; may be empty).
     pub detail: String,
+    /// Why it failed; steps kept before, and those of an older paired device, do not say.
+    #[serde(default)]
+    pub why: Why,
 }
 
 impl Step {
@@ -170,6 +183,7 @@ impl Step {
             outcome,
             area,
             detail: String::new(),
+            why: Why::default(),
         }
     }
 }
@@ -196,12 +210,12 @@ impl Message for Ask {
     const VERSION: u16 = 2;
 }
 
-// Version 2: a step names its area and what it was used on.
+// Version 2: a step names its area and what it was used on; version 3: why it failed.
 impl Message for Step {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 }
 impl Message for Answer {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 }
 
 pub use super::agent_memory::*;

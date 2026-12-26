@@ -111,6 +111,8 @@ root? OK +5\.9 ausgaben.xlsx: B2 unver :: sh /data/ultar/entwickler-heim/hd.sh n
 == 5.11 Einen Satz an einen Brief anfügen
 root! [ -e /data/ultar/areas/documents/helferbrief.docx ] || sh /data/ultar/entwickler-heim/hd.sh vorher
 frage Füge am Ende von helferbrief.docx den Satz an: Grüße aus Ultar.
+# (verlangt ist es schon: „Soll ich …?“ in Worten ist ein Befund, fragen darf nur das System; G1, 26.12.)
+fehlt Soll ich
 warte =Erlauben :: 60
 da Grüße aus Ultar
 foto frage
