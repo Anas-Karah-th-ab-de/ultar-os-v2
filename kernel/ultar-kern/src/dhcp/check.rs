@@ -23,7 +23,12 @@ pub(super) struct Before {
 /// The cable of interface `n` went out or came in: where it is next, its address may be somebody else's. Until 26.12.2026 it was
 /// used there until the server had given another, and the router took the packets of whoever has it for this device's.
 pub(super) fn set_aside(n: usize) {
-    let Some(cfg) = with_if(n, |s| s.cfg.filter(|_| s.fixed.is_none())) else { return };
+    let cfg = with_if(n, |s| {
+        // (nothing new since the change before: the router of then is asked again)
+        s.before.iter_mut().for_each(|b| b.asked = 0);
+        s.cfg.filter(|_| s.fixed.is_none())
+    });
+    let Some(cfg) = cfg else { return };
     let router = crate::socket::arp_known(n, cfg.gw);
     with_if(n, |s| {
         s.cfg = None;
@@ -40,9 +45,9 @@ pub(super) fn ask_router(n: usize) {
         *b
     };
     let Some(b) = with_if(n, |s| s.before.as_mut().filter(|b| b.asked < ROUTER_ASKED).map(ask)) else { return };
-    if let Some(mac) = NET.lock().get(n).map(|d| d.mac()) {
-        who_has(n, (b.router, mac), b.cfg.ip, b.cfg.gw);
-    }
+    // (not `if let`: the list would stay locked while the question is sent)
+    let Some(mac) = NET.lock().get(n).map(|d| d.mac()) else { return };
+    who_has(n, (b.router, mac), b.cfg.ip, b.cfg.gw);
 }
 
 /// "Who has `ip`?" without an address of our own (sender 0.0.0.0, RFC 5227 §2.1.1): nobody's table changes.
@@ -72,6 +77,14 @@ fn same_network(n: usize, f: &[u8]) {
         let b = s.before.take_if(|b| answers(b));
         let cfg = b.filter(|_| s.cfg.is_none() && s.fixed.is_none() && s.lease.is_some_and(|l| now < l.end)).map(|b| b.cfg);
         s.cfg = s.cfg.or(cfg);
+        // the server is asked to go on with it; without its word the address goes when the lease is over
+        if cfg.is_some() && matches!(s.phase, Phase::Selecting | Phase::Requesting) {
+            s.phase = Phase::Renewing;
+            s.offer = None;
+            s.xid = new_xid();
+            s.tries = 0;
+            s.next_tx = 0;
+        }
         cfg.is_some()
     });
     if back {
