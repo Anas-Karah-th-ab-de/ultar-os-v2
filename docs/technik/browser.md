@@ -38,6 +38,17 @@ Beleg: gefunden am Referenzgerät mit einem kleinen Server im Heimnetz, 25.12.20
 Anfragen nacheinander, auch `POST` und ein anderer Port; mit dem echten WebKit `web-check.sh`: Der Router der Prüfung behält jede Verbindung, und
 alle Anfragen kamen in der Form für Server an; beides rot gegen den Stand davor); am Gerät offen.
 
+## Über das Tor-Netz
+
+Schaltet die Person es in den Einstellungen des Browsers ein, geht ab dem nächsten Start jede Seite über das Tor-Netz (`platform/ultar-tor`, Arti).
+Startet es nicht, geht nichts hinaus.
+
+Arti legt seinen Zustand in einen Ordner im Profil. Könnte jemand anderes den Ordner oder einen darüber ändern, schöbe er dem Browser eigene
+Knoten unter; dort startet Arti nicht. Der Ordner gehört deshalb der App allein (0700). Was darüber liegt, legt der Browser für seine Gruppe
+offen an (umask 007, wegen der Dateibereiche der Person). In dieser Gruppe ist nur er: Sie gilt als vertraut, jede andere nicht (`folder.rs`).
+Beleg: gefunden am Referenzgerät, 26.12.2026 (Tor startete nie); behoben unter Linux, 26.12.2026, mit Kennung, Gruppe und umask wie am Gerät
+(`folder.rs`: eine fremde Gruppe und ein Ordner, den jeder ändern kann, werden abgewiesen); am Gerät offen.
+
 ## Zertifikate
 
 Nimmt die Engine das Zertifikat einer Seite nicht an, lädt sie die Seite nicht und schickt ihr auch keine Anfrage. Sie meldet

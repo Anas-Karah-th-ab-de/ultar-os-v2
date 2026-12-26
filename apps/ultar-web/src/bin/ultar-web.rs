@@ -16,6 +16,7 @@
 
 use std::io::Write;
 use std::os::fd::BorrowedFd;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -98,6 +99,15 @@ fn fail(message: &dyn std::fmt::Display) -> ExitCode {
     ExitCode::from(1)
 }
 
+/// Makes a folder for this user alone, whatever the umask (007 in the cell of an app with file
+/// areas); one that is there stays as it is.
+fn private_folder(dir: &Path) -> std::io::Result<()> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+}
+
 fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
     let lang = a.lang.unwrap_or_else(Lang::from_env);
     let profile = a
@@ -105,7 +115,7 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
         .clone()
         .unwrap_or_else(|| home().join(".local/share/ultar-web"));
     let downloads = a.downloads.clone().unwrap_or_else(default_downloads);
-    std::fs::create_dir_all(&profile)?;
+    private_folder(&profile)?;
     std::fs::create_dir_all(&downloads)?;
     // The way out: straight to the internet (default), or through Tor when the browser's
     // setting says so (`tor` in settings.tsv, switched in the browser's settings; read here, so
