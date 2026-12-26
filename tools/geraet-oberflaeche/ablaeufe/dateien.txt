@@ -424,7 +424,7 @@ foto verwalter
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell}“ anlegen :: 15
+warte Partition auf „{modell} :: 15
 klick =Name @0,30
 taste strg+a
 text PROBE
@@ -474,7 +474,7 @@ warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell}“ anlegen :: 15
+warte Partition auf „{modell} :: 15
 klick =Name @0,30
 taste strg+a
 text PROBE
@@ -503,7 +503,7 @@ warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell}“ anlegen :: 15
+warte Partition auf „{modell} :: 15
 klick =Name @0,30
 taste strg+a
 text PROBE

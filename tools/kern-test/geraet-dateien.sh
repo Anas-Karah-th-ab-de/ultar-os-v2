@@ -144,7 +144,8 @@ platten() { # the drive service's own code reads them; nothing is written
 #   stick anfang <directory of platten>   takes it when exactly one drive carries the file, can be pulled and is in a GPT; calls it
 #                                         PROBE and writes down all the others: how they lie and what files they hold. After a
 #                                         run that was cut off it first makes the partition what it was
-#   stick gross|modell     its size in MiB; how "Datenträger" calls the stick (the title of a question names it)
+#   stick gross|modell     its size in MiB; how the name begins that "Datenträger" gives the stick (the title of a question
+#                          has it): its model, and for one that names none what it is
 #   stick ist <pattern>    waits up to a minute until its line in the list of the drive service looks like that
 #   stick schreibt|liest <word>   a file of the person on it
 #   stick marke            the marker again, after it was formatted
@@ -206,7 +207,7 @@ stick() {
   read -r n u mib gross < $W/wer || { echo "erst: stick anfang"; exit 1; }
   case $was in
   gross) echo "$gross" ;;
-  modell) m=$(p liste | sed -n "s/^PLATTE $u .* \[\(.*\)\]$/\1/p"); [ -n "$m" ] && echo "$m" || nein "der Stick nennt sein Modell nicht" ;;
+  modell) m=$(p liste | sed -n "s/^PLATTE $u .* \[\(.*\)\]$/\1/p"); echo "${m:-USB-Speicher}" ;;
   ist) i=0; until teil | grep -Eq "$1"; do i=$((i + 1)); [ $i -lt 30 ] || break; sleep 2; done
     teil | grep -Eq "$1" && ok "$(teil)" || nein "gesucht $1, da ist: $(teil)" ;;
   schreibt) case "$(p person "/media/$n" "$1")" in *"Ok(\"$1\")") ok "eine Person schreibt „$1“ darauf" ;; *) nein "schreiben geht nicht" ;; esac ;;
