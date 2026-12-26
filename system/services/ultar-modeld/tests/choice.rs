@@ -112,8 +112,8 @@ fn a_device_switched_off_while_copying_goes_on_at_the_next_start() {
     rustix::fs::mkfifoat(rustix::fs::CWD, &part, mode).unwrap();
     let who = ["system.modeld", "app.settings"];
     let world = World::new("modeld-choice", POLICY, &who);
-    let states = world.client("app.settings").subscribe::<ModelState>();
-    let states = states.unwrap();
+    let settings = world.client("app.settings");
+    let states = settings.subscribe::<ModelState>().unwrap();
     let (life, runs) = start(&world, &it.paths);
     until(&states, |s| {
         s.phase == Phase::Copying && s.done >= MIN_PART && s.job == "klein-c"
@@ -139,8 +139,8 @@ fn a_damaged_pack_is_tried_once_and_the_state_says_why() {
     std::fs::write(it.stick.join(part), data(70_000, 99)).unwrap();
     let who = ["system.modeld", "app.settings"];
     let world = World::new("modeld-damaged", POLICY, &who);
-    let states = world.client("app.settings").subscribe::<ModelState>();
-    let states = states.unwrap();
+    let settings = world.client("app.settings");
+    let states = settings.subscribe::<ModelState>().unwrap();
     let (life, runs) = start(&world, &it.paths);
     until(&states, |s| {
         s.phase == Phase::Failed && s.failure == Failure::Checksum

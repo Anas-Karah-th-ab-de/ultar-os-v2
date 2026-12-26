@@ -515,7 +515,8 @@ awk -v P="$R/etc/passwd" -v G="$R/etc/group" '
   }' rootfs/etc/ultar/ids.toml
 programs_there() { # [--ohne <program>]…: what this tree leaves out on purpose
   [ "${OHNE_VERBUND:-0}" != 1 ] || set -- "$@" --ohne ultar-mesh
-  python3 -I tools/vm/programme-pruefen.py "$R" "$@" || fail "a program is missing in the image"
+  [ -z "${SYSTEM_KEY:-}" ] || set -- "$@" --schluessel "$W/system.pub"
+  python3 -I tools/vm/programme-pruefen.py "$R" "$@" || fail "a program is missing in the image, or it trusts another's key"
 }
 if [ -n "$TREE_ONLY" ]; then
   programs_there --ohne ultar-updated --ohne uupdate
