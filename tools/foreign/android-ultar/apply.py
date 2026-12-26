@@ -4,9 +4,9 @@
     apply.py ATL_SOURCE_DIR ART_SOURCE_DIR
 
 Adds android/atl/UltarSystem.java and UltarDevices.java and wires the permissions, the
-notifications, the name in the window's title and the language of the texts in at ten places,
-each found by the line it follows; the programs of ATL and ART ask for room below 2 GiB first
-of all (ROOM). A place that is not found is an error: a new version is then looked at by a
+notifications, the name in the window's title, the language of the texts and the life of the
+fragments in, each place found by the line it follows; the programs of ATL and ART ask for room
+below 2 GiB first of all (ROOM). A place that is not found is an error: a new version is then looked at by a
 person, nothing is patched half. Running it twice changes nothing.
 
 The position (LocationManager.getLastKnownLocation), the contacts (ContentResolver.query)
@@ -210,6 +210,24 @@ def language(api):
     ])
 
 
+def lifecycle(api):
+    """A fragment follows its activity: that this one is created, started and resumed it hears when the activity is
+    that far. ATL told it everything at once, while the activity was still being created. The apps with androidx of
+    2019 to 2021 learn their own state from such a fragment and ended at the start ("Restarter must be created only
+    during owner's initialization stage"). The steps for Activity.java."""
+    edit(api / "android" / "app" / "FragmentTransaction.java", [
+        ("\t\tfragment.onViewCreated(fragment.view, null);", ["\t\tif (activity.ultarStage >= 1) // Ultar OS (android.atl.UltarSystem): else the activity tells it"], False),
+        ("\t\tfragment.onActivityCreated(null);", ["\t\tif (activity.ultarStage >= 2)"], False),
+        ("\t\tfragment.onStart();", ["\t\tif (activity.ultarStage >= 3)"], False),
+    ])
+    said = {"onPostCreate": 1, "onStart": 2, "onResume": 3, "onPause": 2, "onStop": 1, "onDestroy": 0}
+    steps = [('"- %s - yay!"' % name, ["\t\tultarStage = %d;" % stage], False) for name, stage in said.items()]
+    steps[0][1].extend(["\t\tfor (Fragment fragment : new ArrayList<>(fragments))", "\t\t\tfragment.onActivityCreated(null);"])
+    return steps + [("List<Fragment> fragments = new ArrayList<>();", [
+        "\tint ultarStage = 0; // Ultar OS: how far this activity is (1 created, 2 started, 3 resumed)",
+    ], False)]
+
+
 def main():
     if len(sys.argv) != 3:
         fail("usage: apply.py ATL_SOURCE_DIR ART_SOURCE_DIR")
@@ -247,7 +265,7 @@ def main():
             "",
             "\tpublic void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {",
         ], True))
-    edit(activity, steps)
+    edit(activity, steps + lifecycle(api))
     edit(api / "android" / "app" / "NotificationManager.java", [
         ("public void notify(String tag, int id, Notification notification) {", [
             "\t\tif (android.atl.UltarSystem.enabled()) { // Ultar OS: the system's notification service",
