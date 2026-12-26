@@ -1,4 +1,4 @@
-//! Network › VPN (draft board *SettingsNetworkVpn*): the saved WireGuard tunnels with their state, a
+//! Network › VPN (board *SettingsNetworkVpn*): the saved WireGuard tunnels with their state, a
 //! switch for each (one at a time), "Remove", and "Add from a file". The quick setting VPN of the
 //! desktop leads here while no tunnel is saved. Names and servers are data.
 

@@ -1,6 +1,5 @@
-//! The question before signing out or switching users (board LeaveSession, draft of wave 4 –
-//! the owner's approval is open): a centred dialog with the apps that end, then Cancel and the
-//! action. Shown only while apps are open.
+//! The question before signing out or switching users (board LeaveSession): a centred dialog with
+//! the apps that end, then Cancel and the action. Shown only while apps are open.
 
 use super::geometry::{self, Placement};
 use super::{Look, Target, View};

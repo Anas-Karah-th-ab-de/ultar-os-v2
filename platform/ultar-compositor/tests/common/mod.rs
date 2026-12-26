@@ -62,7 +62,7 @@ pub fn test_config() -> Config {
 pub struct Peer {
     pub stream: UnixStream,
     out: Vec<u8>,
-    buffers: Vec<u32>,
+    pub buffers: Vec<u32>,
     reader: FrameReader,
     pub events: Vec<Event>,
     pub closed: bool,

@@ -146,7 +146,7 @@ impl State {
         let down = f64::from(whole.h) / f64::from(content.h.max(1));
         for &menu in self.layers.iter().filter(|k| self.is_part_of(**k, key)) {
             let shown = self.surface(menu).and_then(|s| s.image.as_ref());
-            let (Some(at), Some(image)) = (self.layer_rect(menu), shown) else {
+            let (Some(at), Some(image)) = (self.layer_whole(menu), shown) else {
                 continue;
             };
             let x = (f64::from(at.x - content.x) * across).round() as i32;

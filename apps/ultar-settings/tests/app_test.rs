@@ -1,4 +1,4 @@
-//! Sharing › "Test your application" (OFFEN-PLAN 5.16, draft board *SettingsAppTest*): the wish
+//! Sharing › "Test your application" (OFFEN-PLAN 5.16, board *SettingsAppTest*): the wish
 //! goes to the service, which asks an administrator; the page follows the test, shows what was
 //! found with its weight, and stops it.
 mod common;

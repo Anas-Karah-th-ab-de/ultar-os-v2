@@ -1,4 +1,4 @@
-//! Sharing the internet on Settings › Network (draft board *SettingsNetworkShare*, OFFEN-PLAN 8.1):
+//! Sharing the internet on Settings › Network (board *SettingsNetworkShare*, OFFEN-PLAN 8.1):
 //! other devices use this one's connection, behind a cable or as guests of its Wi-Fi. The switch
 //! says where it stands and what is in the way; below it are the port the guests are at, whether
 //! they may reach this device's own network, and who is there. A Wi-Fi port has a name, a password

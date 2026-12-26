@@ -1,4 +1,4 @@
-//! How much the person's own key of the cloud model was used and may be used (draft board
+//! How much the person's own key of the cloud model was used and may be used (board
 //! *AssistantCloudLimits*, OFFEN-PLAN 5.8): the requests of today and the tokens of this month,
 //! each with the most allowed. The service counts and refuses beyond a limit
 //! (`ultar-llm-cloud` `usage.rs`); the bought helper key is counted apart, without a limit.
