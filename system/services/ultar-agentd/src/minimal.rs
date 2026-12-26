@@ -3,7 +3,8 @@
 //! helper falls back to when a model fails.
 
 use crate::msg;
-use crate::tools::{Call, Limits};
+use crate::tools::{Call, Limits, Toolbox};
+use ultar_bus::Text;
 
 fn has(text: &str, words: &[&str]) -> bool {
     words.iter().any(|w| text.contains(w))
@@ -89,6 +90,16 @@ pub fn outright(request: &str) -> bool {
     note.is_some_and(|note| !note.trim().is_empty())
 }
 
+/// Whether the request asks for the time or the day and nothing else: the clock answers, no model
+/// has to be loaded for it. "Wie spät ist es in Tokio?" asks for more.
+pub fn asks_the_time(request: &str) -> bool {
+    let text = request.to_lowercase();
+    let words = text.split(|c: char| !c.is_alphanumeric());
+    let words = words.filter(|w| !w.is_empty() && !msg::BY_THE_WAY.contains(w));
+    let asked = words.collect::<Vec<_>>().join(" ");
+    msg::CLOCK.contains(&asked.as_str())
+}
+
 /// Whether something is to go to another device of the person although none is paired ("Schick
 /// brief.docx an mein Handy"). How that is done is a question for the handbook.
 pub fn nowhere_to_send(request: &str, limits: &Limits) -> bool {
@@ -100,6 +111,15 @@ pub fn nowhere_to_send(request: &str, limits: &Limits) -> bool {
     });
     let sends = words.any(|word| msg::SEND.contains(&word)) && has(&text, &msg::MY_DEVICE);
     limits.missing.contains(&"send_file") && sends && !asks_how
+}
+
+/// The answer to a request no model has to think about, however good it is: the clock knows the
+/// time, and without a paired device nothing goes to one.
+pub fn at_once(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> Option<Text> {
+    let now = toolbox.now().filter(|_| asks_the_time(request));
+    let nowhere = nowhere_to_send(request, limits);
+    let nowhere = nowhere.then(|| Text::key("agent.tells.no_devices"));
+    now.map(|now| now.said()).or(nowhere)
 }
 
 /// What follows `word` when `request` begins with it (in any case) and the word ends
@@ -254,6 +274,40 @@ mod tests {
         assert_eq!(call("remember"), None);
         assert_eq!(call("remembering is hard"), None);
         assert_eq!(call("do you remember the wifi?"), None);
+    }
+
+    /// "I have no access to the current time" (test device, 26.12.2026): the clock has.
+    #[test]
+    fn the_time_and_the_day_are_asked_for_in_three_languages() {
+        for request in [
+            "Wie spät ist es?",
+            "wie viel Uhr ist es gerade",
+            "Welcher Tag ist heute?",
+            "Der Wievielte ist heute?",
+            "Weißt du, wie spät es ist?",
+            "What time is it?",
+            "What's the time, please?",
+            "What is today's date?",
+            "what day is it today",
+            "كم الساعة؟",
+            "كم الساعة الآن من فضلك؟",
+            "ما هو تاريخ اليوم؟",
+            "أي يوم اليوم؟",
+        ] {
+            assert!(asks_the_time(request), "{request}");
+        }
+        for request in [
+            "",
+            "Wie spät ist es in Tokio?",
+            "Wann ist heute mein Termin?",
+            "Stell die Uhrzeit um",
+            "What time is it in Cairo?",
+            "What day is my birthday?",
+            "كم الساعة في برلين؟",
+            "كم المسافة اليوم؟",
+        ] {
+            assert!(!asks_the_time(request), "{request}");
+        }
     }
 
     /// Without a paired device a small model opened the letter instead and did not say why

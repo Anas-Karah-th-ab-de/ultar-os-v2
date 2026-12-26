@@ -231,25 +231,6 @@ pub fn outline(
     }
 }
 
-/// Draws a line around four corners in window pixels, as [`outline`] does around an upright box.
-pub fn around(data: &mut [u8], area: (u32, u32), corners: [(f32, f32); 4], colour: [u8; 3]) {
-    let [a, b, c, d] = corners;
-    let same = |p: f32, q: f32| (p - q).abs() < 0.5;
-    if same(a.1, b.1) && same(b.0, c.0) || same(a.0, b.0) && same(b.1, c.1) {
-        return outline(data, area, a, c, colour);
-    }
-    for (from, to) in [(a, b), (b, c), (c, d), (d, a)] {
-        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-        let steps = dx.abs().max(dy.abs()).ceil().clamp(1.0, 20_000.0) as u32;
-        for i in 0..=steps {
-            let part = i as f32 / steps as f32;
-            let (x, y) = (from.0 + dx * part, from.1 + dy * part);
-            // (two pixels thick, as the upright ones)
-            outline(data, area, (x, y), (x + 1.0, y + 1.0), colour);
-        }
-    }
-}
-
 /// Darkens what lies between four corners in window pixels; `part` of 255: how much.
 pub fn shade(data: &mut [u8], area: (u32, u32), corners: [(f32, f32); 4], part: u32) {
     let range = |v: fn(&(f32, f32)) -> f32, long: u32| {

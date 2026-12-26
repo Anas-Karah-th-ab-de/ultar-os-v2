@@ -104,7 +104,8 @@ pub fn card(
 }
 
 /// note.action: the notification's buttons (≤ 3, board Toasts: the first primary, the
-/// others plain, 8 apart; what does not fit goes onto the next line).
+/// others plain, 8 apart; what does not fit goes onto the next line). "Not now" to what the
+/// helper proposes is a quiet one (board HelperSuggestion).
 fn actions(view: &mut View, body: NodeId, note: &Note, tr: &Translator) -> Result<(), UiError> {
     if note.actions.is_empty() {
         return Ok(());
@@ -119,10 +120,10 @@ fn actions(view: &mut View, body: NodeId, note: &Note, tr: &Translator) -> Resul
         }),
     )?;
     for (i, action) in note.actions.iter().take(MAX_ACTIONS).enumerate() {
-        let variant = if i == 0 {
-            ButtonVariant::Primary
-        } else {
-            ButtonVariant::Plain
+        let variant = match i {
+            0 => ButtonVariant::Primary,
+            _ if note.id == crate::model::suggest::NOTE => ButtonVariant::Quiet,
+            _ => ButtonVariant::Plain,
         };
         let button = Button::new(label_of(&action.label, tr)).variant(variant);
         let id = view.ui.add(row, button)?;

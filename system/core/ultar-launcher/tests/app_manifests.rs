@@ -40,6 +40,59 @@ fn base_app_manifests_parse() {
     }
 }
 
+/// The manifest in `dir` as the release packs it: with an `arch`, and an `exec` where it has none.
+fn packed(dir: &std::path::Path) -> Manifest {
+    let file = dir.join("ultar-app.toml");
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{dir:?}: {e}"));
+    let first = text.find("\n[").map_or(text.len(), |i| i + 1);
+    let (head, tables) = text.split_at(first);
+    let exec = match head.contains("\nexec ") {
+        true => "",
+        false => "exec = \"/app/program\"\n",
+    };
+    let packed = format!("{head}arch = \"x86_64\"\n{exec}\n{tables}");
+    Manifest::parse(packed.as_bytes()).unwrap_or_else(|e| panic!("{dir:?}: {e:?}"))
+}
+
+/// Every app of the delivery can be installed once it is signed with the key its line of
+/// `tools/release/apps.list` names: its id is one this key may use, its manifest one the profile
+/// admits, its entry of the catalogue one of the same id. The Code-Werkstatt could not: a system
+/// app whose id named a publisher, refused by every device (found 26.12.2026).
+#[test]
+fn every_app_of_the_delivery_fits_the_key_it_is_signed_with() {
+    use ultar_launcher::install::id_fits_signer;
+    use ultar_launcher::profile::ProfileName;
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let list = std::fs::read_to_string(repo.join("tools/release/apps.list")).unwrap();
+    let lines = list.lines().map(str::trim);
+    let mut apps = 0;
+    for line in lines.filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let dir = match fields[0] {
+            "ultar-office-suite" => repo.join("external/ibis-office/host"),
+            app => repo.join("apps").join(app),
+        };
+        let profile = match fields[3] {
+            "system" => ProfileName::System,
+            "store" => ProfileName::Standard,
+            other => panic!("{line}: key {other}"),
+        };
+        let app = packed(&dir);
+        let id = app.id.as_str();
+        // (the keys of both roles are named like this one publisher)
+        let publisher = app.publisher.as_deref();
+        let fits = id_fits_signer(&app.id, publisher, "km-code-craft", profile);
+        assert!(fits, "{id} may not be signed with the {} key", fields[3]);
+        let admitted = profile.profile().admit(&app);
+        assert!(admitted.is_ok(), "{id}: {admitted:?}");
+        let entry = repo.join(format!("tools/release/catalog/{id}.toml"));
+        let entry = std::fs::read_to_string(&entry).unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert!(entry.contains(&format!("\nid = \"{id}\"\n")), "{id}");
+        apps += 1;
+    }
+    assert!(apps > 15, "{apps}");
+}
+
 /// Ultar Office (external/ibis-office/host): its manifest declares the helper's door as the
 /// app's `[service]` – a program of the package that the launcher never restarts and never starts
 /// with the session (`start = "on-call"`: it leaves when nobody needs it and is started on

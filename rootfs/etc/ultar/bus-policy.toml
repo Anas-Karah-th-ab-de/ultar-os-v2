@@ -907,6 +907,11 @@ identity  = "app.camera"
 call      = ["ocr.read", "camera.prepare", "launcher.start", "launcher.resolve", "audio.prepare_mic"]
 
 [[rule]]
+# apps/ultar-codewerk/ultar-app.toml
+identity  = "app.codewerk"
+register  = ["codewerk"]
+
+[[rule]]
 # apps/ultar-disks/ultar-app.toml
 identity  = "app.disks"
 subscribe = ["volumes.state"]
@@ -952,11 +957,6 @@ pass_fd   = ["shell.wallpaper", "print.print"]
 identity  = "app.km-code-craft.appbuilder"
 register  = ["appbuilder"]
 call      = ["launcher.install_made"]
-
-[[rule]]
-# apps/ultar-codewerk/ultar-app.toml
-identity  = "app.km-code-craft.codewerk"
-register  = ["codewerk"]
 
 [[rule]]
 # apps/ultar-manual/ultar-app.toml

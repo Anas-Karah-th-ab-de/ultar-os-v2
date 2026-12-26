@@ -32,7 +32,7 @@ const SHUTTER: f32 = 16.0 * Space::S4.points();
 
 /// How the window lays its parts out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Form {
+pub(crate) enum Form {
     /// One line below the picture holds everything.
     Roomy,
     /// A phone held upright, a small window.
@@ -42,7 +42,7 @@ enum Form {
 }
 
 impl Form {
-    fn of(size: Size) -> Form {
+    pub(crate) fn of(size: Size) -> Form {
         if size.h < LOW && size.w > size.h {
             Form::Low
         } else if size.w < ROOMY {
@@ -104,6 +104,8 @@ impl CameraApp {
             let column = Flex::column().cross(CrossAlign::Stretch);
             self.ui.set_root_flex(column);
             self.build_gallery()?;
+        } else if self.doc.sheet.open() {
+            return self.build_still(focused);
         } else {
             match Form::of(self.ui.size()) {
                 Form::Low => self.build_low()?,
@@ -112,7 +114,7 @@ impl CameraApp {
             self.paint_last()?;
             self.redraw()?;
         }
-        if self.build_question()? || self.build_sheet()? {
+        if self.build_question()? {
             return Ok(());
         }
         match held.and_then(|i| self.nodes.controls()[i]) {

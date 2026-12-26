@@ -14,6 +14,7 @@ use ultar_i18n::Lang;
 use ultar_surface::proto::{CLIP_IMAGE_MIME, CLIP_TEXT_MIME};
 use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::widgets::Widget;
 
 const SUPER_V: u16 = 47;
 
@@ -87,6 +88,13 @@ fn an_entry_is_pinned_forgotten_and_the_rest_cleared() {
         page.find("eins") < page.find("drei"),
         "pinned first: {page}"
     );
+    // (board ClipboardHistory: its pin stands on a ground of its own)
+    let on = |id| {
+        let view = &h.popup.as_ref().unwrap().view;
+        let pin = view.node(&Target::ClipPin(id)).unwrap();
+        matches!(view.ui.widget(pin), Some(Widget::IconButton(b)) if b.on)
+    };
+    assert_eq!([1, 2, 3].map(on), [true, false, false]);
     // Delete forgets the entry that has the keys, its button too
     let popup = &mut h.popup.as_mut().unwrap().view;
     let node = popup.node(&Target::Clip(2)).unwrap();

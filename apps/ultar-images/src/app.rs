@@ -272,7 +272,7 @@ impl ImagesApp {
     /// waits for the person's hand; an animation goes on.
     pub fn poll(&mut self) -> Result<bool, UiError> {
         let now = Instant::now();
-        if !self.ui.is_busy() && self.finished(now)? {
+        if self.text_rests(now)? || !self.ui.is_busy() && self.finished(now)? {
             return Ok(true);
         }
         if self.play(now) {
@@ -416,6 +416,7 @@ impl ImagesApp {
                 || self.show_action(&action)?
                 || self.cut_action(&action)?
                 || self.more_action(&action)?
+                || self.text_line(&action)?
             {
                 continue;
             }
@@ -547,9 +548,10 @@ impl ImagesApp {
             [ground.r, ground.g, ground.b]
         };
         let mut data = view::render(&picture, area, &self.view, ground);
-        self.outline_text(&mut data, size, area);
+        let said = self.outline_text(&mut data, size, area);
         self.outline_cut(&mut data, size, area);
         let canvas = Canvas::from_bgrx(area.0, area.1, data).map_err(|_| UiError::InvalidSize)?;
-        self.ui.set_picture(node, canvas)
+        self.ui.set_picture(node, canvas)?;
+        self.ui.set_picture_text(node, said)
     }
 }

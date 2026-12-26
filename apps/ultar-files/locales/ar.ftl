@@ -275,7 +275,14 @@ files.notice.formatting = تجري تهيئة «{name}». سيظهر من جدي
 files.notice.format_refused = لا يمكن تهيئة «{name}» الآن (قيد الاستخدام أو ليس قرصًا قابلًا للإزالة).
 files.text.title = النص في «{name}»
 files.contents.title = محتويات «{name}»
-files.contents.count = {count} عنصرًا
+files.contents.count = {count ->
+    [zero] لا عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] {count} عناصر
+    [many] {count} عنصرًا
+   *[other] {count} عنصر
+}
 files.contents.more = أكثر من {count} عنصر؛ الأولى منها:
 files.contents.rest = … و{count} أخرى
 files.notice.unreadable = تعذّرت قراءة هذا الأرشيف.

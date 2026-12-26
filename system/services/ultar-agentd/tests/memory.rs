@@ -13,6 +13,7 @@ use ultar_bus::messages::agent::{
     Activity, Answer, Ask, Card, Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind,
     StepOutcome, ACT_KEY, INCOGNITO_KEY,
 };
+use ultar_agentd::service::ZONE_KEY;
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::settings::{
@@ -98,8 +99,12 @@ fn serve(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "settings", move |request| {
         if let Ok(get) = request.decode::<Get>() {
-            // the person switched acting on; nothing else is set
-            let value = (get.key == ACT_KEY).then_some(SettingValue::Flag(true));
+            // the person switched acting on and lives in Tokyo; nothing else is set
+            let value = match &*get.key {
+                ACT_KEY => Some(SettingValue::Flag(true)),
+                ZONE_KEY => Some(SettingValue::Text("Asia/Tokyo".into())),
+                _ => None,
+            };
             let _ = request.reply(&GetReply { value });
         } else if let Ok(set) = request.decode::<Set>() {
             s.reset.fetch_or(set.key == INCOGNITO_KEY, Ordering::SeqCst);
@@ -268,6 +273,30 @@ fn a_note_is_a_private_file_and_forgetting_it_is_confirmed_by_the_person() {
         b.seen.asked_to_confirm.lock().unwrap().last().unwrap(),
         "agent.action.task_delete"
     );
+}
+
+/// A model knows neither the day nor the time ("I have no access to the current time", test
+/// device, 26.12.2026): every ask says both, in the time zone of the person.
+#[test]
+fn every_ask_says_what_time_it_is_for_the_person() {
+    let b = bench("agent-memory-clock");
+    let look = ["{\"tool\":\"tasks\"}", "{\"say\":\"ok\"}"];
+    // (the settings are read once the helper runs)
+    assert!(wait_until(WAIT, || {
+        b.seen.prompts.lock().unwrap().clear();
+        ask(&b, &look, StepOutcome::Done);
+        let prompts = b.seen.prompts.lock().unwrap();
+        let told = |p: &String| {
+            let line = p.lines().find(|l| l.starts_with("(It is now "));
+            line.is_some_and(|l| l.ends_with(", time zone Asia/Tokyo (UTC+09:00).)"))
+        };
+        prompts.len() >= 2 && prompts.iter().all(told)
+    }));
+    // who asks for nothing else is told without a model
+    b.seen.prompts.lock().unwrap().clear();
+    let answer = call(&b.shell, &Ask::new("Wie spät ist es?")).unwrap();
+    assert_eq!(answer.text.key, "agent.tells.now");
+    assert!(b.seen.prompts.lock().unwrap().is_empty());
 }
 
 #[test]

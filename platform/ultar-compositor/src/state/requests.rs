@@ -502,6 +502,7 @@ impl State {
                 // a panel that got or lost its content reserves or frees its edge
                 self.sync_work_area();
             }
+            self.fit_sheet(key);
             if self.surface(key).is_some_and(|s| s.image.is_none()) {
                 return;
             }
