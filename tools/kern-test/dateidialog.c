@@ -43,10 +43,14 @@ static void answered(P from, P result, P data) {
     say(ok ? "read" : "read, not written:", line);
 }
 
+// (GtkFileDialog keeps a dialog of its own ready also when it asks the portal, but shows it only without one)
 static int look(P data) {
     (void)data;
     P open = ((P (*)(void))in(gtk, "gtk_window_get_toplevels"))();
-    if (((unsigned (*)(P))in(gio, "g_list_model_get_n_items"))(open) > 1) {
+    unsigned n = ((unsigned (*)(P))in(gio, "g_list_model_get_n_items"))(open), shown = 0;
+    for (unsigned i = 0; i < n; i++)
+        shown += ((int (*)(P))in(gtk, "gtk_widget_get_mapped"))(((P (*)(P, unsigned))in(gio, "g_list_model_get_item"))(open, i)) != 0;
+    if (shown > 1) {
         printf("DATEIDIALOG: GTK's own dialog\n");
         fflush(stdout);
     }
