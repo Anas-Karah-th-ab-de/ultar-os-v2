@@ -1,6 +1,7 @@
 //! A setting, a switch and a flow in the words of their question; what has no name stays as it is.
 
 use super::*;
+use ultar_bus::messages::agent::StepOutcome;
 use ultar_bus::messages::sysdialog::QUESTION_PARTS;
 
 /// The Arabic, English or (from the source tree) German sentence, as the shells say it.
@@ -97,6 +98,57 @@ fn a_setting_is_named_as_the_settings_app_names_it() {
         told(&theme("true")),
         "Aussehen › Farbwelt auf „true“ stellen"
     );
+}
+
+/// `appearance.theme · light` stood in the list of what the helper did (G1, 26.12.2026).
+#[test]
+fn a_step_is_told_in_the_words_of_its_question() {
+    let say = say_in(ultar_i18n::Lang::De);
+    let panel = |key: &str| {
+        let id = key.starts_with("appearance.").then_some("appearance");
+        id.map(str::to_owned)
+    };
+    let step = |tool: &str, detail: &str| {
+        let mut step = Step::new(tool, StepOutcome::Done, Default::default());
+        step.detail = detail.to_owned();
+        super::told(&step, &panel, &say)
+    };
+    for (tool, detail, wanted) in [
+        (
+            SETTING,
+            "appearance.theme · light",
+            "Aussehen › Farbwelt auf „Hell“ stellen",
+        ),
+        // the panel is not known here; what is on or off is switched
+        (
+            SETTING,
+            "display.night_light.enabled · true",
+            "Nachtlicht einschalten",
+        ),
+        (
+            SETTING,
+            "appearance.theme · a · b",
+            "Aussehen › Farbwelt auf „a · b“ stellen",
+        ),
+        ("wifi", "false", "Das WLAN ausschalten"),
+        ("mute", "true", "Den Ton ausschalten"),
+        ("media", "next", "Zum nächsten Titel springen"),
+        ("set_volume", "20", "Die Lautstärke auf 20 % stellen"),
+    ] {
+        assert_eq!(step(tool, detail).as_deref(), Some(wanted), "{detail}");
+    }
+    // no such setting, nothing named, a value cut away, a tool whose detail speaks for itself
+    for (tool, detail) in [
+        (SETTING, "ui_theme · light"),
+        (SETTING, "appearance.theme"),
+        (SETTING, ""),
+        ("wifi", "maybe"),
+        ("media", "rewind"),
+        ("office_change", "ausgaben.xlsx · D5 · 42"),
+        ("battery", ""),
+    ] {
+        assert_eq!(step(tool, detail), None, "{tool} {detail}");
+    }
 }
 
 /// The settings service asks in its own words, with the same names.

@@ -315,12 +315,9 @@ pub(crate) fn entry_section(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiEr
         k("app.settings.memory.title"),
         Some(k("app.settings.memory.sub")),
     )?;
-    let notes = memory.notes.len().to_string();
-    let tasks = memory.tasks.len().to_string();
-    let counts = Label::key_with(
-        "app.settings.memory.counts",
-        &[("notes", &notes), ("tasks", &tasks)],
-    );
+    let (notes, tasks) = (memory.notes.len() as i64, memory.tasks.len() as i64);
+    let counts = Label::key_count("app.settings.memory.counts", "notes", notes);
+    let counts = counts.count("tasks", tasks);
     let row = cx.ui.add(
         card,
         Row::new(k("app.settings.memory.open"))

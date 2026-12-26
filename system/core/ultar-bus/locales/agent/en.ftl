@@ -179,7 +179,10 @@ agent.manual = From the handbook, "{arg0}": {arg1}
 agent.manual_instead = From the handbook, "{arg0}": {arg1}
     {arg2}
 agent.undo.button = Undo
-agent.undo.done = Taken back: {arg0} of {arg1} changes.
+agent.undo.done = {arg1 ->
+    [one] Taken back: {arg0} of 1 change.
+   *[other] Taken back: {arg0} of {arg1} changes.
+}
 agent.undo.nothing = There is nothing the helper can take back.
 agent.screen.text = The screen shows this text:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}

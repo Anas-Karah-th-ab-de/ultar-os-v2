@@ -5,6 +5,7 @@
 use super::calendar::label_of;
 use super::helper::area_icon;
 use super::{Target, View};
+use crate::dialog::view::asker_name;
 use crate::model::helper::{verdict, Helper, Live, Turn};
 use ultar_bus::messages::agent::{Step, StepOutcome};
 use ultar_bus::messages::agent_words::{parts, words_of};
@@ -73,8 +74,11 @@ fn step(view: &mut View, list: NodeId, step: &Step, tr: &Translator) -> Result<(
     let area =
         Text::new(Label::key(area)).spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold));
     view.ui.add(row, area)?;
-    // an app the step was about is named, never shown by its id (plan B6)
-    let detail = crate::dialog::view::asker_name(&step.detail, tr);
+    // a setting or a switch in the words the system asks for it, an app by its name: never an id
+    // (plan B6)
+    let say = |text: &BusText| label_of(text, tr).resolve(tr).into_owned();
+    let words = ultar_dialog_core::named::told(step, &|_| None, &say);
+    let detail = words.unwrap_or_else(|| asker_name(&step.detail, tr));
     let detail: String = detail.chars().take(DETAIL).collect();
     view.ui
         .add_sized(row, muted(Label::data(&detail)), Sizing::grow(1))?;

@@ -179,7 +179,10 @@ agent.manual = Aus dem Handbuch, „{arg0}“: {arg1}
 agent.manual_instead = Aus dem Handbuch, „{arg0}“: {arg1}
     {arg2}
 agent.undo.button = Rückgängig
-agent.undo.done = Zurückgenommen: {arg0} von {arg1} Änderungen.
+agent.undo.done = {arg1 ->
+    [one] Zurückgenommen: {arg0} von 1 Änderung.
+   *[other] Zurückgenommen: {arg0} von {arg1} Änderungen.
+}
 agent.undo.nothing = Es gibt nichts, was der Helfer zurücknehmen kann.
 agent.screen.text = Auf dem Bildschirm steht:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
