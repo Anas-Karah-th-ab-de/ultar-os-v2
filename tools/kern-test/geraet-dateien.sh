@@ -4,7 +4,7 @@
 # says afterwards whether the steps did what they should. The steps: tools/geraet-oberflaeche/ablaeufe/dateien.txt, or by hand as
 # in docs/archiv/integration/ultar-files.md, "Am Gerät". Run in a shell of the device (root, busybox).
 #   sh geraet-dateien.sh vorbereiten <directory with gross.rar, mega.rar, foto.jpg, scan.pdf, Ultar-Wordprobe.docx>
-#                                      (tools/geraet-oberflaeche/proben/dateien; FILM_MB=120 for films of 360 MB, 40 by default)
+#                                      (tools/geraet-oberflaeche/proben/dateien; FILM_MB=120 for films of 360 MB; 36 by default: two parts)
 #   sh geraet-dateien.sh pruefen [number …]   every line begins with "OK", the last one is "GERAET-DATEIEN: ALLES OK"; "--": not
 #                                      done yet. With numbers only those
 #   sh geraet-dateien.sh platten <directory of the program platten>   a fingerprint of how every disk is divided (reads only)
@@ -30,7 +30,7 @@ vorbereiten() {
   for i in 1 2 3 4; do echo "ziehen $i" > $D/2-Ziehen/hier/datei-$i.txt; done
   cp "$Q/gross.rar" $D/3-Rar/; cp "$Q/mega.rar" $D/3-Rar-zu-gross/
   # films do not get smaller: they go in as they are; the report does
-  for i in 1 2 3; do rauschen $((${FILM_MB:-40} * 1000000)) > $D/4-Packen/Reise/film-$i.raw; done
+  for i in 1 2 3; do rauschen $((${FILM_MB:-36} * 1000000)) > $D/4-Packen/Reise/film-$i.raw; done
   i=0; while [ $i -lt 2000 ]; do echo "Bericht über die Reise, Seite $i"; i=$((i + 1)); done > "$D/4-Packen/Reise/bericht über ägypten.txt"
   echo "für eine App" > $D/5-Freigeben/liste.txt
   cp "$Q/foto.jpg" "$Q/scan.pdf" $D/6-Text/
