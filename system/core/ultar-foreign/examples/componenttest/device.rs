@@ -64,6 +64,13 @@ impl Device<'_> {
         rustix::fs::fstatvfs(&root).or_fail("statvfs").f_bavail
     }
 
+    /// The bytes of a block. (Which size a small disk gets is a matter of the computer that made it:
+    /// 4096 taken for granted asked for four times the room there was, CI 26.12.2026.)
+    pub fn block(&self) -> u64 {
+        let root = &self.ctx.layout.root;
+        rustix::fs::statvfs(root).or_fail("statvfs").f_frsize
+    }
+
     /// What the start of the service removes.
     pub fn tidy(&self) {
         service::tidy(self.ctx, &service::leftovers(&self.ctx.layout));
@@ -144,14 +151,15 @@ pub fn between(device: &Device, files: usize) {
 pub fn no_room(device: &Device, files: usize) {
     device.install(&device.found(OLD, 0)).or_fail("the old one");
     let found = device.found(NEW, files);
-    let archive = found.manifest.component.size.div_ceil(4096);
+    let block = device.block();
+    let archive = found.manifest.component.size.div_ceil(block);
     let fill = device.work.join("fill");
     for spare in [0, 1, 2, 3, 6, 40, 400, 2000] {
         let _ = std::fs::remove_file(&fill);
         let blocks = device.room().saturating_sub(archive + spare);
         let mut file = std::fs::File::create(&fill).or_fail("fill");
         let piece = vec![0x55u8; 1 << 20];
-        let mut left = blocks * 4096;
+        let mut left = blocks * block;
         while left > 0 {
             let n = left.min(piece.len() as u64);
             file.write_all(&piece[..n as usize]).or_fail("fill");
