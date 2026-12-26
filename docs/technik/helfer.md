@@ -50,7 +50,7 @@ flowchart LR
 | Teil | Verhalten | Code |
 |---|---|---|
 | Fenster lesen | Knöpfe, Felder und Texte des Fensters vorn, unter dem Zeiger oder in einem Ausschnitt; nur nach Zustimmung, Kennwörter stehen nie darin | `ultar-surface` `proto/tree.rs`, `ultar-captured`, `see_screen`, `see_part` |
-| „Gewohnt“ | hält die offenen Apps und die Plätze ihrer Fenster unter einem Namen fest, keine Titel und Dokumente; öffnet sie auf Bitte wieder dort | `usual.rs`, `shell.places` |
+| „Gewohnt“ | hält die offenen Apps und die Plätze ihrer Fenster unter einem Namen fest, keine Titel und Dokumente; öffnet sie auf Bitte wieder dort (`shell.arrange` antwortet erst, wenn der Compositor die Plätze hat; danach starten die Apps) | `usual.rs`, `shell.places` |
 | Abläufe | starten zu einer Zeit, bei einer Nachricht, einem Gerät oder einer neuen Datei. Angelegt wird nur, was gehen kann: Jeder Schritt wird vor der Frage geprüft wie ein eigener Aufruf, ein falscher Name kommt mit den nächsten richtigen zum Modell zurück. Die Frage mit Kennwort sagt Auslöser und Schritte in Worten („alle 5 Minuten: Aussehen › Farbwelt auf „Hell“ stellen“). Bleibt ein Ablauf stehen, sagt der Helfer es einmal, mit Schritt und Grund; die Seite Einstellungen › Assistent › Abläufe zeigt es, bis er durchläuft oder geändert wird | `flows.rs`, `flows_store.rs`, `toolbox_check.rs`, `service_flows.rs`; Wörter: `ultar-dialog-core` `named.rs` |
 | Vorschläge | aus, bis die Person sie einschaltet; zählt auf dem Gerät vier harmlose Werkzeuge nach Uhrzeit, schlägt nach drei Tagen höchstens einmal je Stunde eines vor; „Nicht jetzt“ ruht eine Woche, einen Monat, dann für immer; die Karte bleibt vier Sekunden (länger, solange der Zeiger auf ihr ist) und wartet dann in der Liste hinter der Uhr; Ausschalten löscht die Zähler und die Pause | `habits.rs`, `service_suggest.rs` |
 | Gedächtnis | nur, was die Person ihm aufträgt, je Person; die Seite „Was der Assistent weiß“ zeigt es auf vier Ringen: offene Aufgaben, in 30 Tagen gebraucht, in 30 Tagen gemerkt, der Rest | `memory.rs`, `ultar-settings` `view/memory_rings.rs` |
@@ -165,7 +165,8 @@ JSON-Feldes weiter, bis die Zeit ablief (18 von 28 richtig). In einem Schlüssel
   Aufforderung nennt deshalb die Sprache der Anfrage; kommt die Antwort trotzdem in einer anderen, nimmt der Helfer seinen eigenen
   Satz („Erledigt“, Akkustand, Speicher) oder lässt es das Modell einmal wiederholen (`tongue.rs`).
 - **Anrede:** Alles, was Ultar selbst schreibt, duzt. Dem Modell sagt es jede Aufforderung („German (du, never Sie)“, `workshop.rs`).
-  Allein in den Regeln am Anfang ging es dem kleinen Modell verloren.
+  Allein in den Regeln am Anfang ging es dem kleinen Modell verloren. Gemessen mit Qwen3 1,7B (Linux, 25.12.2026, 46 Anfragen): Von sechs
+  Antworten, die die Person anreden, duzen vier statt zwei; richtig sind 38 statt 37 von 46.
 
 ### Einlesen auf der Grafikeinheit
 
