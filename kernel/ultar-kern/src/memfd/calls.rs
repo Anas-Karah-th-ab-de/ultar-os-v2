@@ -38,6 +38,6 @@ pub fn create(flags: u64) -> i64 {
     }
     let obj = Arc::new(MemObj::new(flags & MFD_ALLOW_SEALING != 0));
     obj.maker.store(crate::syscall::with(|p| p.tgid).unwrap_or(0), Ordering::Relaxed);
-    let fd = crate::proc::Fd { kind: crate::proc::FdKind::Mem(obj, crate::ofile::MemFile::new(None, false)), cloexec: flags & MFD_CLOEXEC != 0, flags: 2 };
+    let fd = crate::proc::Fd { kind: crate::proc::FdKind::Mem(obj, crate::ofile::MemFile::new(None, Default::default())), cloexec: flags & MFD_CLOEXEC != 0, flags: 2 };
     crate::syscall::with(|p| p.add_fd(fd, 0)).unwrap_or(-9)
 }

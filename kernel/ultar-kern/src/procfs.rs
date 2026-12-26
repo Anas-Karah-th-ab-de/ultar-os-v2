@@ -1,7 +1,8 @@
 //! /proc – Prozess- und Systemangaben im Linux-Format (für ps, free, uptime, top …)
 
+mod places;
+
 use crate::fs::{DirEnt, Kind, Node};
-use crate::isolation::mount::Opts;
 use crate::proc::list::{self, Which};
 use crate::proc::{self, State};
 use crate::trybuf::Text;
@@ -36,39 +37,6 @@ fn state_char(p: &list::Info) -> char {
         State::Ready | State::Running(_) => 'R',
         State::Blocked(_) => 'S',
     }
-}
-
-/// `/proc/mounts` in the Linux layout: the type alone, its mode in the options (HW-8d7b36cb ZB6: every place was "ro",
-/// the writable /data too, and "(nur lesen)" stood in the type field) – "ro" where `statfs` says so too. A process in its
-/// own mount namespace reads that namespace's table, and after it the disks it sees through a bind of a folder above them.
-fn mounts() -> Option<Node> {
-    let mode = |rw: bool, o: Opts| match (rw && !o.read_only, o.no_exec) {
-        (true, false) => "rw",
-        (true, true) => "rw,noexec",
-        (false, false) => "ro",
-        (false, true) => "ro,noexec",
-    };
-    let mut s = Text::new();
-    let Some(ns) = proc::reader_mount_ns() else {
-        for (p, t, rw) in crate::fs::mounts() {
-            let _ = writeln!(s, "ultar {p} {t} {} 0 0", mode(rw, Opts::default()));
-        }
-        let _ = s.write_str("proc /proc proc rw 0 0\nram / ramfs rw 0 0\n");
-        return file(s.done()?);
-    };
-    for (at, t, o, host) in ns.table() {
-        let _ = writeln!(s, "{t} {at} {t} {} 0 0", mode(!crate::fs::fs_late::only_read(&host), o));
-    }
-    for (p, t, rw) in crate::fs::mounts() {
-        for at in ns.paths_of(&p) {
-            // (not where a later mount covers the path, and not a mount point: that has its line)
-            let seen = ns.translate(&at);
-            if seen.host == p && !seen.mount_point {
-                let _ = writeln!(s, "ultar {at} {t} {} 0 0", mode(rw, seen.opts));
-            }
-        }
-    }
-    file(s.done()?)
 }
 
 pub fn open(path: &str) -> Option<Node> {
@@ -181,7 +149,7 @@ pub fn open(path: &str) -> Option<Node> {
         // room below 2 GiB for `MAP_32BIT` (paging.rs): the Android runtime's start program reads it
         "ultar_low_mb" if sub.is_empty() => file(format!("{}\n", crate::paging::low_room_mb())),
         "version" => file(String::from(concat!("Linux version 6.8.0-ultar-kern (Ultar-Kern 0.4, ", ultar_brand::vendor!(), ") #1\n"))),
-        "mounts" => mounts(),
+        "mounts" => places::mounts(proc::current_group()),
         "stat" => {
             // busy time as user time, idle time: the load of all cores (Linux layout)
             let mut s = Text::new();
@@ -236,7 +204,7 @@ pub fn open(path: &str) -> Option<Node> {
                 // resource group in the Linux form; a reader inside a pid namespace (a cell) only learns
                 // that it is in "its" group, not where that lies in the machine's tree
                 "cgroup" => file(if host_reader { format!("0::{}\n", crate::groups::files::path_of(p.res)) } else { String::from("0::/\n") }),
-                "" => Some(Node::Dir(["stat", "schedstat", "io", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps", "uid_map", "gid_map", "setgroups"].iter().map(|n| DirEnt::new(*n, if is_link(n) { Kind::Link } else { Kind::of(matches!(*n, "ns" | "fd")) })).collect())),
+                "" => Some(Node::Dir(["stat", "schedstat", "io", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps", "mounts", "mountinfo", "uid_map", "gid_map", "setgroups"].iter().map(|n| DirEnt::new(*n, if is_link(n) { Kind::Link } else { Kind::of(matches!(*n, "ns" | "fd")) })).collect())),
                 // the own group's descriptors and address space; other processes keep theirs
                 "fd" if p.global == proc::current_group() => {
                     let room = crate::syscall::with(|q| q.g.fds.len())?;
@@ -246,6 +214,8 @@ pub fn open(path: &str) -> Option<Node> {
                 }
                 "maps" if p.global == proc::current_group() => file(maps()?),
                 "maps" => file(String::new()),
+                "mounts" => places::mounts(p.global),
+                "mountinfo" => places::mountinfo(p.global),
                 // a user namespace's maps (isolation/userns.rs); the identity map of the initial one
                 "uid_map" | "gid_map" | "setgroups" => file(crate::isolation::idmaps::map_text(p.global, sub)?),
                 // utime stime cutime cstime in 1/100 s (fields 14–17), threads (20)
@@ -398,6 +368,7 @@ pub fn fd_link(d: &crate::proc::Fd, view: &crate::isolation::path::View) -> Stri
         K::File { of, .. } => file_link(of.node(), view),
         K::Dir(d) => d.shown(view),
         K::PipeR(p) | K::PipeW(p) => format!("pipe:[{}]", obj_id(p)),
+        K::Fifo(e) => file_link(e.node(), view),
         K::UnixConn(r, _) => format!("socket:[{}]", obj_id(r)),
         K::UnixSock(u) => format!("socket:[{}]", obj_id(u)),
         K::Sock(h) => format!("socket:[{}]", obj_id(h)),

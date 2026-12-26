@@ -195,6 +195,7 @@ impl Seen {
 pub fn keys_of(kind: &FdKind, tgid: u64, mut add: impl FnMut(Key)) {
     match kind {
         FdKind::PipeR(p) | FdKind::PipeW(p) => add(p.key()),
+        FdKind::Fifo(e) => add(e.pipe().key()),
         FdKind::UnixConn(rx, tx) | FdKind::Pty(rx, tx, _) => {
             add(rx.key());
             add(tx.key());

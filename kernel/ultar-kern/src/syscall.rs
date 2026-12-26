@@ -511,7 +511,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         266 => Res::Val(calls::sys_symlink(a[0], a[1] as i32 as i64, a[2])),
         0 => sys_read(a[0], a[1], a[2], None),
         1 => crate::rtnl::route_fd(a[0]).map(|_| sys_sendto(a[0], a[1], a[2], 0, 0, 0)).unwrap_or_else(|| write_res(a[0], a[1], a[2])),
-        2 => Res::Val(sys_open(-100, a[0], a[1], a[2])),
+        2 => opened(sys_open(-100, a[0], a[1], a[2])),
         // get_mempolicy(mode, nodemask, maxnode, addr, flags): one memory node, the default policy
         239 => Res::Val({
             let words = (a[2] as usize).div_ceil(64).min(16);
@@ -524,7 +524,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // processor time and scheduling class (prio.rs)
         98 | 100 | 140..=148 => Res::Val(crate::prio::call(nr, a).unwrap_or(-ENOSYS)),
         // creat(path, mode) = open(path, O_CREAT | O_WRONLY | O_TRUNC, mode) – the Wine server uses it
-        85 => Res::Val(sys_open(-100, a[0], 0o1101, a[1])),
+        85 => opened(sys_open(-100, a[0], 0o1101, a[1])),
         3 => Res::Val(sys_close(a[0])),
         436 => Res::Val(crate::fdcalls::close_range(a[0], a[1], a[2])),
         277 => Res::Val(crate::fdcalls::sync_file_range(a[0], a[3])),
@@ -636,6 +636,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         79 => Res::Val(sys_getcwd(a[0], a[1])),
         80 => Res::Val(sys_chdir(a[0])),
         83 => Res::Val(sys_mkdir(-100, a[0], a[1])),
+        133 => Res::Val(crate::fifo::sys_mknod(-100, a[0], a[1] as u32)),
         87 => Res::Val(sys_unlink(-100, a[0], false)),
         84 => Res::Val(sys_unlink(-100, a[0], true)),
         89 => Res::Val(sys_readlink(-100, a[0], a[1], a[2])),
@@ -725,8 +726,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         49 => Res::Val(sys_bind(a[0], a[1], a[2])),
         50 => Res::Val(match sock_id(a[0]) {
             Some(id) => crate::socket::listen(id),
-            None if unix_sock(a[0]).is_some() => 0,
-            None => -88,
+            None => unix_sock(a[0]).map_or(-88, |s| crate::uds::listen(&s)),
         }),
         51 => Res::Val(sys_sockname(a[0], a[1], a[2], false)),
         52 => Res::Val(sys_sockname(a[0], a[1], a[2], true)),
@@ -795,8 +795,9 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             Res::Val(0)
         }
         230 => sys_sleep(a[2], a[1] & 1 != 0),
-        257 => Res::Val(sys_open(a[0] as i32 as i64, a[1], a[2], a[3])),
+        257 => opened(sys_open(a[0] as i32 as i64, a[1], a[2], a[3])),
         258 => Res::Val(sys_mkdir(a[0] as i32 as i64, a[1], a[2])),
+        259 => Res::Val(crate::fifo::sys_mknod(a[0] as i32 as i64, a[1], a[2] as u32)),
         262 => Res::Val(sys_stat_path(a[0] as i32 as i64, a[1], a[2], a[3])),
         // unlinkat: AT_REMOVEDIR (0x200) makes it rmdir
         263 => Res::Val(sys_unlink(a[0] as i32 as i64, a[1], a[2] & 0x200 != 0)),
@@ -1069,7 +1070,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 }
             }
             FdKind::Pty(_, _, end) if end.in_background(whose) => Src::Background,
-            FdKind::PipeR(pp) | FdKind::UnixConn(pp, _) | FdKind::Pty(pp, _, _) => {
+            kind @ (FdKind::PipeR(_) | FdKind::UnixConn(..) | FdKind::Pty(..) | FdKind::Fifo(_)) => {
+                let Some(pp) = kind.inflow() else { return Src::Err(-EBADF) };
                 let timeout = pp.read_timeout_ms.load(Ordering::Relaxed);
                 // read before the look at the buffer and the writers: bytes or an end closing
                 // right after that look still end the wait
@@ -1404,7 +1406,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     // what the pipe can hold at once, not the whole request each time the writer wakes up
     let piece = if want > crate::pipe::PIPE_DEFAULT as usize {
         with(|p| match p.fd(fd).map(|d| &d.kind) {
-            Some(FdKind::PipeW(pp)) | Some(FdKind::UnixConn(_, pp)) => want.min(pp.capacity() as usize),
+            Some(kind @ (FdKind::PipeW(_) | FdKind::UnixConn(..) | FdKind::Fifo(_))) => kind.outflow().map_or(want, |pp| want.min(pp.capacity() as usize)),
             // copied piece by piece while the send window has room (`sock_send`); a datagram is
             // smaller (larger: EMSGSIZE)
             Some(FdKind::Sock(_)) => want.min(SOCK_PIECE),
@@ -1485,7 +1487,8 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 Out::Done(data.len())
             }
             FdKind::Pty(rx, tx, end) => pty_write(rx, tx, end, &data, nonblock, &mut tty_signal),
-            FdKind::PipeW(pp) | FdKind::UnixConn(_, pp) => {
+            kind @ (FdKind::PipeW(_) | FdKind::UnixConn(..) | FdKind::Fifo(_)) => {
+                let Some(pp) = kind.outflow() else { return Out::Res(Res::Val(-EBADF)) };
                 // read before the look at the reader's end and the room: a change right after
                 // still ends the wait
                 let seen = pp.key().seen();
@@ -1714,7 +1717,19 @@ fn sys_readv(fd: u64, base: u64, cnt: u64) -> Res {
     Res::Val(total)
 }
 
-fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
+/// What an `open` answers: its descriptor or an error, or it waits for the other side of a named pipe (fifo.rs).
+fn opened(r: i64) -> Res {
+    match (r == crate::fifo::WAITS).then(crate::fifo::waited) {
+        None => Res::Val(r),
+        Some(Ok(seen)) => Res::Block(Wait::Net(seen)),
+        Some(Err(e)) => Res::Val(e),
+    }
+}
+
+pub(crate) fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
+    if let Some(r) = crate::fifo::goes_on(flags) {
+        return r;
+    }
     let Some(p) = ustr(path) else { return -EFAULT };
     let nofollow = flags & 0x20000 != 0;
     let loc = match locate(dirfd, &p, !nofollow) {
@@ -1763,6 +1778,9 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     } else if let Err(e) = crate::perm::open_gate(&path, acc, trunc, creat) {
         return e;
     }
+    if crate::perm::in_memory(&path).is_some_and(|a| crate::fifo::is(&a)) {
+        return if creat && excl { -EEXIST } else if dironly { -ENOTDIR } else { crate::fifo::open(&path, flags) };
+    }
     // (said before a file is read that nobody can write there: a large one would not even fit)
     if acc != 0 && loc.read_only && !dironly && !(creat && excl) && matches!(fs::stat(&path), Some((0, _))) {
         return -EROFS;
@@ -1770,7 +1788,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     // a file beyond what memory holds, written piece by piece or opened to grow (ofile/large.rs)
     if !dironly && !(creat && excl) && !(acc != 0 && (trunc || loc.read_only)) {
         match crate::ofile::OpenFile::open_large(&path, acc != 0, max_file_bytes()) {
-            Some(Ok(of)) => return with(|p| p.add_fd(Fd { kind: FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF),
+            Some(Ok(of)) => return with(|p| p.add_fd(Fd { kind: FdKind::File { of, append, write: acc != 0, opts: loc.opts() }, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF),
             Some(Err(e)) => return e,
             None => {}
         }
@@ -1778,7 +1796,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     // a large file of a disk, read only: not read as a whole (bigfile.rs)
     let read_only = acc == 0 && !creat && !trunc && !dironly;
     let in_pages = |(obj, file)| {
-        let kind = FdKind::Mem(obj, crate::ofile::MemFile::new(Some(file), loc.no_exec));
+        let kind = FdKind::Mem(obj, crate::ofile::MemFile::new(Some(file), loc.opts()));
         with(|p| p.add_fd(Fd { kind, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF)
     };
     if let Some(big) = read_only.then(|| crate::bigfile::open(&path)).flatten() {
@@ -1844,7 +1862,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             if acc != 0 {
                 return -EISDIR;
             }
-            let Some(dir) = crate::ofile::OpenDir::open(&path, loc.view.clone(), loc.tag, ents) else { return -ENOMEM };
+            let Some(dir) = crate::ofile::OpenDir::open(&loc, ents) else { return -ENOMEM };
             FdKind::Dir(dir)
         }
         Some(fs::Node::File(data)) => {
@@ -1876,7 +1894,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 of
             };
             let Some(of) = of else { return -ENOMEM };
-            FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }
+            FdKind::File { of, append, write: acc != 0, opts: loc.opts() }
         }
         None if creat => {
             if loc.read_only {
@@ -1900,7 +1918,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             crate::notify::made(&path, false);
             let Some(of) = crate::ofile::OpenFile::open_new(&path) else { return -ENOMEM };
             // a new file too is written only through a descriptor opened for writing
-            FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }
+            FdKind::File { of, append, write: acc != 0, opts: loc.opts() }
         }
         None => return -ENOENT,
     };
@@ -2066,6 +2084,7 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
             }
             FdKind::Dir(d) => Err((d.node.last(), 0o040755, 4096)),
             FdKind::PipeR(_) | FdKind::PipeW(_) => Ok(stat_buf(0o010600, 0, 5, 0)),
+            FdKind::Fifo(e) => Err((e.node().last(), 0o010644, 0)),
             FdKind::Sock(h) => Ok(stat_buf(0o140777, 0, 6 + h.0 as u64, 0)),
             FdKind::SigFd(_) => Ok(stat_buf(0o000600, 0, 7, 0)),
             FdKind::UnixConn(..) | FdKind::UnixSock(_) => Ok(stat_buf(0o140777, 0, 8, 0)),
@@ -2231,14 +2250,14 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
                 file = Some((of.clone(), *append, n));
                 Ok(Some(n))
             }
-            FdKind::PipeW(pp) | FdKind::UnixConn(_, pp) | FdKind::Pty(_, pp, _) => {
+            kind => {
+                let Some(pp) = kind.outflow() else { return Err(Res::Val(-EBADF)) };
                 if pp.read_closed() {
                     p.pending |= 1 << (crate::signal::SIGPIPE - 1);
                     return Err(Res::Val(-EPIPE));
                 }
                 pipe_write(pp, data, nonblock).map(Some)
             }
-            _ => Err(Res::Val(-EBADF)),
         }
     })
     .unwrap_or(Err(Res::Val(-EBADF)));
@@ -2295,7 +2314,7 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64, keep: bool) -> i64 {
     done
 }
 
-/// What stands at `ol` – a link, a socket, a directory, a file – gets the name `nl` (checks done by the caller; `keep`:
+/// What stands at `ol` – a link, a socket, a named pipe, a directory, a file – gets the name `nl` (checks done by the caller; `keep`:
 /// as in [`rename_file`]).
 fn rename_entry(ol: Loc, nl: Loc, keep: bool) -> i64 {
     if let Some(target) = link_at(&ol) {
@@ -2304,8 +2323,8 @@ fn rename_entry(ol: Loc, nl: Loc, keep: bool) -> i64 {
     // a socket node moves as a node, with its listener: copying its (empty) bytes made a regular file
     // nobody could connect to, in the way of the next bind (the browser's engine socket, Beelink
     // 10.12.2026: "entity already exists" on its second start)
-    if matches!(crate::perm::of(&ol.host), Some(a) if a.mode & crate::perm::S_IFMT == crate::perm::S_IFSOCK) {
-        return rename_socket(&ol.host, &nl.host);
+    if crate::perm::in_memory(&ol.host).is_some_and(|a| [crate::perm::S_IFSOCK, crate::perm::S_IFIFO].contains(&(a.mode & crate::perm::S_IFMT))) {
+        return rename_node(&ol.host, &nl.host);
     }
     // a directory: an empty one moves (a new empty directory with its mode and owner, the old one
     // removed – how dpkg puts every new directory in place); one with entries is not moved by copying
@@ -2418,15 +2437,16 @@ fn replace_file(o: &str, n: &str, replaced_link: bool, keep: bool) -> i64 {
     0
 }
 
-/// `rename` of a socket node (checks done by the caller): the node goes to the RAM layer at `new`
-/// with its type, mode and owner, a listener bound at `old` is reached at `new` from now on.
-fn rename_socket(old: &str, new: &str) -> i64 {
+/// `rename` of a socket or a named pipe (checks done by the caller): the node goes to the RAM layer at `new`
+/// with its type, mode and owner; a listener bound at `old`, who has the pipe open, is reached at `new` from now on.
+fn rename_node(old: &str, new: &str) -> i64 {
     if old == new {
         return 0;
     }
     match fs::stat(new) {
         Some((1, _)) => return -EISDIR,
         Some(_) => {
+            crate::ofile::leaving(new);
             if !fs::unlink(new) {
                 return -EROFS;
             }
@@ -2441,6 +2461,7 @@ fn rename_socket(old: &str, new: &str) -> i64 {
     crate::ftime::moved(old, new);
     crate::ftime::beside(new);
     fs::unlink(old);
+    crate::ofile::renamed(old, new);
     listeners_moved(old, new);
     0
 }
@@ -2971,6 +2992,7 @@ fn sys_fcntl(fd: u64, cmd: u64, arg: u64) -> i64 {
         1031 | 1032 => {
             let pipe = with(|p| match p.fd(fd).map(|d| &d.kind) {
                 Some(FdKind::PipeR(pp)) | Some(FdKind::PipeW(pp)) => Some(pp.clone()),
+                Some(FdKind::Fifo(e)) => Some(e.pipe().clone()),
                 _ => None,
             })
             .flatten();
@@ -3036,6 +3058,7 @@ const FIONREAD: u64 = 0x541B;
 fn waiting_bytes(kind: &FdKind) -> Option<usize> {
     match kind {
         FdKind::PipeR(p) | FdKind::PipeW(p) => Some(p.buf.lock().len()),
+        FdKind::Fifo(e) => Some(e.pipe().buf.lock().len()),
         FdKind::UnixConn(rx, _) => Some(rx.next_read(&rx.buf.lock(), usize::MAX)),
         FdKind::Inotify(i) => Some(i.waiting()),
         FdKind::File { of, .. } => Some(of.len().saturating_sub(of.pos()) as usize),
@@ -3262,6 +3285,7 @@ fn fd_events(p: &mut Proc, fd: i64, ev: u32, inp: bool, pending: u64) -> u32 {
         FdKind::Console => r(inp) | w(true),
         FdKind::PipeR(pp) => r(!pp.buf.lock().is_empty() || pp.writers.load(Ordering::SeqCst) == 0) | if pp.writers.load(Ordering::SeqCst) == 0 { 0x10 } else { 0 },
         FdKind::PipeW(pp) => w(pp.writable()) | if pp.read_closed() { 8 } else { 0 },
+        FdKind::Fifo(e) => e.events(ev),
         // POLLERR and POLLHUP are reported whether asked for or not (socket::error_hangup)
         FdKind::Sock(h) => {
             let (rr, ww) = crate::socket::readiness(h.0);
@@ -3431,6 +3455,7 @@ fn fd_kind_name(p: &mut proc::Proc, fd: u64) -> &'static str {
         Some(FdKind::File { .. }) => "file",
         Some(FdKind::PipeR(_)) => "pipe-r",
         Some(FdKind::PipeW(_)) => "pipe-w",
+        Some(FdKind::Fifo(_)) => "fifo",
         Some(FdKind::Sock(_)) => "inet",
         Some(FdKind::UnixSock(_)) => "unix",
         Some(FdKind::UnixConn(..)) => "unix-conn",
@@ -3761,7 +3786,7 @@ fn sys_signalfd(fd: i64, mask: u64, flags: u64) -> i64 {
 
 fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     if domain == 1 {
-        let st = Arc::new(proc::UnixSocket::new());
+        let st = Arc::new(proc::UnixSocket::new(typ & 0xf == 2));
         return with(|p| p.add_fd(Fd { kind: FdKind::UnixSock(st), cloexec: typ & 0x80000 != 0, flags: 2 | (typ as u32 & 0x800) }, 0)).unwrap_or(-EBADF);
     }
     if domain == crate::devices::events::AF_NETLINK {
@@ -3884,7 +3909,8 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
             Err(e) => return Res::Val(e),
         };
         let l = UNIX_LISTEN.lock().iter().find(|(p, _, _)| *p == path).and_then(|(_, s, who)| Some((s.upgrade()?, *who)));
-        let Some((l, listener)) = l else { return Res::Val(-111) };
+        // (one that is bound and does not listen yet is there like one that was left behind: refused)
+        let Some((l, listener)) = l.filter(|(l, _)| l.open.load(Ordering::SeqCst)) else { return Res::Val(-111) };
         let (mine, theirs) = proc::unix_pair();
         if let FdKind::UnixConn(from_them, to_them) = &mine {
             crate::uds::mark(to_them, from_them, listener);
@@ -4445,6 +4471,9 @@ fn sys_bind(fd: u64, addr: u64, len: u64) -> i64 {
     }
     if let Some(us) = unix_sock(fd) {
         let Some((path, abstract_name)) = unix_path(addr, len) else { return -22 };
+        if matches!(&*us.lock(), proc::UnixState::Listening(..)) {
+            return -22;
+        }
         // a path gets a node in the file tree (EADDRINUSE if something is there); an abstract name
         // is taken while its listener lives
         let path = match locate(-100, &path, true).and_then(|l| crate::uds::bind_node(&l, abstract_name).map(|_| l.host)) {
@@ -4458,6 +4487,7 @@ fn sys_bind(fd: u64, addr: u64, len: u64) -> i64 {
         // a listener whose node was removed is no longer reachable under this path
         list.retain(|(p, _, _)| *p != path);
         *us.lock() = proc::UnixState::Listening(path.clone(), alloc::collections::VecDeque::new());
+        *us.name.lock() = crate::uds::address(&get(addr, len.min(110) as usize).unwrap_or_default());
         // the list is shared (its growth belongs to the kernel); the entry goes when the socket closes
         let who = crate::uds::me();
         crate::heap::kernel(|| list.push((path, Arc::downgrade(&us), who)));
@@ -4566,7 +4596,7 @@ fn mmap_file(fd: i64, prot: u64, off: u64) -> Result<(Arc<Vec<u8>>, bool), i64> 
         return Err(-EINVAL);
     }
     match with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
-        Some(FdKind::File { of, no_exec, .. }) => Some((of.data(), *no_exec)),
+        Some(FdKind::File { of, opts, .. }) => Some((of.data(), opts.no_exec)),
         _ => None,
     })
     .flatten()
@@ -4580,7 +4610,7 @@ fn mmap_file(fd: i64, prot: u64, off: u64) -> Result<(Arc<Vec<u8>>, bool), i64> 
 /// `MAP_SHARED` of a file (filemap.rs): `None` when `fd` is no file.
 fn mmap_file_shared(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
     let (of, writable, no_exec) = with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
-        Some(FdKind::File { of, write, no_exec, .. }) => Some((of.clone(), *write, *no_exec)),
+        Some(FdKind::File { of, write, opts, .. }) => Some((of.clone(), *write, opts.no_exec)),
         _ => None,
     })
     .flatten()?;
@@ -4696,7 +4726,7 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
 /// bytes (`filemap::live`). `None`: not such a file.
 fn mmap_file_live(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
     let (obj, no_exec) = with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
-        Some(FdKind::File { of, no_exec, .. }) => crate::filemap::live(of.node()).map(|o| (o, *no_exec)),
+        Some(FdKind::File { of, opts, .. }) => crate::filemap::live(of.node()).map(|o| (o, opts.no_exec)),
         _ => None,
     })
     .flatten()?;
@@ -4723,7 +4753,7 @@ fn mmap_file_private_ro(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off
         return None;
     }
     let (data, node, no_exec) = with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
-        Some(FdKind::File { of, no_exec, .. }) if !of.spooled() => Some((of.data(), of.node().clone(), *no_exec)),
+        Some(FdKind::File { of, opts, .. }) if !of.spooled() => Some((of.data(), of.node().clone(), opts.no_exec)),
         _ => None,
     })
     .flatten()?;
@@ -5050,6 +5080,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             link,
             pids,
             io_done: 0,
+            opening: None,
             watch: Vec::new(),
             blocked_at: 0,
             looks: (0, false),

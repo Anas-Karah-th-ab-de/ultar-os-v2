@@ -46,7 +46,7 @@ enum Source {
 /// `mmap` of a memory object or the framebuffer; `None`: the descriptor is neither (or not open).
 pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
     let src = crate::syscall::with(|p| match p.fd(fd as u64).map(|d| (&d.kind, d.flags & 3)) {
-        Some((FdKind::Mem(m, d), _)) => Some(Source::Obj(m.clone(), d.no_exec)),
+        Some((FdKind::Mem(m, d), _)) => Some(Source::Obj(m.clone(), d.opts.no_exec)),
         Some((FdKind::Fb(f), mode)) => Some(Source::Fb(mode != 0, f.1)),
         Some((FdKind::Dri(d), _)) => Some(Source::Gpu(d.clone())),
         Some((FdKind::Accel(d), _)) => Some(Source::Npu(d.clone())),

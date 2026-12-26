@@ -304,14 +304,6 @@ impl MountNs {
         self.shown(host, root, |t| !t.opts.read_only && (whole_host || !t.whole_host))
     }
 
-    /// What every mount forbids through which the host entry `host` is visible below `root`; nothing when it is not
-    /// visible there. For a descriptor, which knows its entry and not the mount it was opened through.
-    pub fn agreed(&self, host: &str, root: &str) -> Opts {
-        let seen = self.shown(host, root, |_| true);
-        let all = |free: fn(&Opts) -> bool| seen && !self.shown(host, root, |t| free(&t.opts));
-        Opts { read_only: all(|o| !o.read_only), no_exec: all(|o| !o.no_exec) }
-    }
-
     /// Whether `host` is visible at some path below `root` whose covering mount (not one hidden below a
     /// later mount) passes `pick`.
     fn shown(&self, host: &str, root: &str, pick: impl Fn(&Target) -> bool) -> bool {

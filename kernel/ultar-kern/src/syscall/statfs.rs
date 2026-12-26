@@ -13,6 +13,7 @@
 //! offered the disks of the system beside it, which are only read, as places to write to (G1).
 
 use super::*;
+use crate::isolation::mount::Opts;
 
 const ST_RDONLY: u64 = 1;
 const ST_NOEXEC: u64 = 8;
@@ -58,23 +59,22 @@ fn at_path(path: u64) -> Result<Place, i64> {
     Ok(Place { read_only: loc.read_only, no_exec: loc.no_exec, host: Some(loc.host) })
 }
 
-/// The entry behind descriptor `fd`. It does not know the mount it was opened through: what all those forbid through
-/// which the caller sees the entry counts – and one that was opened to write is written.
+/// The entry behind descriptor `fd`, and what the mount forbids through which it was opened, as in Linux: one file
+/// reached through two mounts may be only read through one of them.
 fn behind(fd: u64) -> Result<Place, i64> {
     let found = with(|p| {
-        let (host, written, no_exec) = match &p.fd(fd)?.kind {
-            FdKind::File { of, write, no_exec, .. } => (Some(of.node().last()), *write, *no_exec),
-            FdKind::Dir(d) => (Some(d.node.last()), false, false),
-            FdKind::Mem(_, d) => (d.file.as_ref().map(|n| n.last()), false, d.no_exec),
-            _ => (None, false, false),
-        };
-        Some((host, written, no_exec, p.g.iso.mnt.clone(), p.g.iso.root.clone()))
+        Some(match &p.fd(fd)?.kind {
+            FdKind::File { of, opts, .. } => (Some(of.node().last()), *opts),
+            FdKind::Dir(d) => (Some(d.node.last()), d.opts),
+            FdKind::Mem(_, d) => (d.file.as_ref().map(|n| n.last()), d.opts),
+            FdKind::Fifo(e) => (Some(e.node().last()), Opts::default()),
+            _ => (None, Opts::default()),
+        })
     });
-    let (host, written, no_exec, mnt, root) = found.flatten().ok_or(-EBADF)?;
-    let Some(host) = host else { return Ok(Place { host: None, read_only: false, no_exec }) };
-    let all = mnt.agreed(&host, &root);
-    let read_only = all.read_only && !written || fs::fs_late::only_read(&host);
-    Ok(Place { host: Some(host), read_only, no_exec: no_exec || all.no_exec })
+    let (host, opts) = found.flatten().ok_or(-EBADF)?;
+    // (a disk may have stopped since)
+    let read_only = opts.read_only || host.as_deref().is_some_and(fs::fs_late::only_read);
+    Ok(Place { host, read_only, no_exec: opts.no_exec })
 }
 
 /// Type, block size, blocks, free blocks, those free for everyone, files, free files.

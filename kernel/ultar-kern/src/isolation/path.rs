@@ -4,7 +4,7 @@
 //! `..` is clamped at the view root and symbolic links are followed in view coordinates (an absolute
 //! target restarts at the view root), so no input can name a host path outside the view.
 
-use super::mount::{join, MountNs};
+use super::mount::{join, MountNs, Opts};
 use super::{tmpfs, Isolation, ViewTag};
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
@@ -67,6 +67,13 @@ pub struct Loc {
     pub tag: ViewTag,
     /// The path is a mount point of the view (removing or renaming it answers `EBUSY`).
     pub mount_point: bool,
+}
+
+impl Loc {
+    /// What is forbidden there, for a descriptor that is opened through it.
+    pub fn opts(&self) -> Opts {
+        Opts { read_only: self.read_only, no_exec: self.no_exec }
+    }
 }
 
 impl View {

@@ -32,6 +32,7 @@ pub fn node_at(path: &str) -> Option<Arc<Node>> {
 
 
 use crate::fs::piece;
+use crate::isolation::mount::Opts;
 use crate::notify::Opener;
 use crate::proc::{Fd, FdKind};
 use alloc::sync::Arc;
@@ -220,14 +221,14 @@ pub struct OpenFile {
 pub struct MemFile {
     pub pos: AtomicU64,
     pub file: Option<Arc<Node>>,
-    /// The file was opened below a `noexec` mount: its pages are never executable.
-    pub no_exec: bool,
+    /// What the mount forbids through which the file was opened (`noexec`: its pages are never executable).
+    pub opts: Opts,
     pub opener: Opener,
 }
 
 impl MemFile {
-    pub fn new(file: Option<Arc<Node>>, no_exec: bool) -> Arc<MemFile> {
-        Arc::new(MemFile { pos: AtomicU64::new(0), file, no_exec, opener: Opener::default() })
+    pub fn new(file: Option<Arc<Node>>, opts: Opts) -> Arc<MemFile> {
+        Arc::new(MemFile { pos: AtomicU64::new(0), file, opts, opener: Opener::default() })
     }
 }
 

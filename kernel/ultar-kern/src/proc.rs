@@ -53,14 +53,16 @@ pub enum FdKind {
     Null,
     Zero,
     Random,
-    /// `no_exec`: opened below a `noexec` mount – may not be mapped executable
+    /// `opts`: what the mount forbids through which it was opened – below a `noexec` one it may not be mapped executable
     /// `of`: the open file description (content and position), shared by `dup` and `fork` (ofile.rs). It knows
     /// where the file is now; the path of the `open` is not kept (after a rename it names something else)
-    File { of: Arc<crate::ofile::OpenFile>, append: bool, write: bool, no_exec: bool },
+    File { of: Arc<crate::ofile::OpenFile>, append: bool, write: bool, opts: crate::isolation::mount::Opts },
     /// A directory: its description (listing, position, base for *at calls), shared like a file's (ofile/dir.rs)
     Dir(Arc<crate::ofile::OpenDir>),
     PipeR(Arc<Pipe>),
     PipeW(Arc<Pipe>),
+    /// Named pipe (fifo.rs)
+    Fifo(Arc<crate::fifo::End>),
     Sock(Arc<crate::socket::Handle>),
     /// signalfd: Maske der gelesenen Signale
     SigFd(u64),
@@ -115,11 +117,17 @@ pub struct UnixSocket {
     pub timeouts: [AtomicU64; 2],
     /// `SO_PASSCRED`: the connections made or accepted here have it too.
     pub pass_cred: core::sync::atomic::AtomicBool,
+    /// Whoever connects comes in: `listen` was called, or it is one for datagrams, which is reached once it is bound.
+    pub open: core::sync::atomic::AtomicBool,
+    /// The address `bind` was given (`getsockname`); empty: none.
+    pub name: Mutex<Vec<u8>>,
 }
 
 impl UnixSocket {
-    pub fn new() -> UnixSocket {
-        UnixSocket { state: Mutex::new(UnixState::Unbound), timeouts: [AtomicU64::new(0), AtomicU64::new(0)], pass_cred: core::sync::atomic::AtomicBool::new(false) }
+    /// A new one; `datagrams`: made with `SOCK_DGRAM`.
+    pub fn new(datagrams: bool) -> UnixSocket {
+        let no = core::sync::atomic::AtomicBool::new;
+        UnixSocket { state: Mutex::new(UnixState::Unbound), timeouts: [AtomicU64::new(0), AtomicU64::new(0)], pass_cred: no(false), open: no(datagrams), name: Mutex::new(Vec::new()) }
     }
 }
 
@@ -132,6 +140,7 @@ impl core::ops::Deref for UnixSocket {
 
 pub enum UnixState {
     Unbound,
+    /// Bound: the path of its node, and who connected and was not accepted yet (nobody can before it is `open`).
     Listening(String, alloc::collections::VecDeque<(Arc<Pipe>, Arc<Pipe>)>),
 }
 
@@ -173,6 +182,26 @@ pub fn unix_pair_packets(stype: u64) -> (FdKind, FdKind) {
     (FdKind::UnixConn(a.clone(), b.clone()), FdKind::UnixConn(b, a))
 }
 
+impl FdKind {
+    /// The pipe a `read` takes from.
+    pub fn inflow(&self) -> Option<&Arc<Pipe>> {
+        match self {
+            FdKind::PipeR(p) | FdKind::UnixConn(p, _) | FdKind::Pty(p, _, _) => Some(p),
+            FdKind::Fifo(e) => e.reads(),
+            _ => None,
+        }
+    }
+
+    /// The pipe a `write` fills.
+    pub fn outflow(&self) -> Option<&Arc<Pipe>> {
+        match self {
+            FdKind::PipeW(p) | FdKind::UnixConn(_, p) | FdKind::Pty(_, p, _) => Some(p),
+            FdKind::Fifo(e) => e.writes(),
+            _ => None,
+        }
+    }
+}
+
 pub struct Fd {
     pub kind: FdKind,
     pub cloexec: bool,
@@ -186,7 +215,7 @@ impl Fd {
             FdKind::Null => FdKind::Null,
             FdKind::Zero => FdKind::Zero,
             FdKind::Random => FdKind::Random,
-            FdKind::File { of, append, write, no_exec } => FdKind::File { of: of.clone(), append: *append, write: *write, no_exec: *no_exec },
+            FdKind::File { of, append, write, opts } => FdKind::File { of: of.clone(), append: *append, write: *write, opts: *opts },
             FdKind::Dir(d) => FdKind::Dir(d.clone()),
             FdKind::PipeR(p) => {
                 p.readers.fetch_add(1, Ordering::SeqCst);
@@ -196,6 +225,7 @@ impl Fd {
                 p.writers.fetch_add(1, Ordering::SeqCst);
                 FdKind::PipeW(p.clone())
             }
+            FdKind::Fifo(e) => FdKind::Fifo(e.clone()),
             FdKind::Sock(h) => FdKind::Sock(h.clone()),
             FdKind::SigFd(m) => FdKind::SigFd(*m),
             FdKind::UnixConn(r, w) => {
@@ -479,6 +509,8 @@ pub struct Proc {
     pub pids: crate::groups::PidCharge,
     /// Bytes a blocking `write` to a full pipe has delivered so far (the call continues later)
     pub io_done: u64,
+    /// An `open` of a named pipe that waits for the other side, and what it saw (fifo.rs)
+    pub opening: Option<(Arc<crate::fifo::End>, crate::waitkey::Seen)>,
     /// The keys a wait of this thread for several descriptors watches (`waitkey`): written by the
     /// thread before it blocks, read by the wake pass
     pub watch: Vec<u16>,
@@ -1306,7 +1338,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         pids,
         io_done: 0,
         watch: Vec::new(),
-        blocked_at: 0, looks: (0, false), again: false, aside: false,
+        blocked_at: 0, looks: (0, false), again: false, aside: false, opening: None,
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
         sysfilter: None, sysfilter_args: false, zuteilfehler: false,
@@ -1997,6 +2029,7 @@ fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
     crate::reclock::process_gone(tgid);
     for t in ps.iter_mut().filter(|t| t.tgid == tgid) {
         t.state = if t.pid == tgid { State::Zombie(status) } else { State::Dead };
+        t.opening = None;
         g = Some(t.g.clone());
     }
     if tgid == 1 {
@@ -2627,12 +2660,6 @@ pub fn current_group() -> u64 {
 pub fn reader_in_initial_pid_ns() -> bool {
     let me = current();
     PROCS.lock().iter().find(|p| p.pid == me).map(|p| p.link.ns().is_initial()).unwrap_or(true)
-}
-
-/// Mount namespace of the calling process if it is not the initial one.
-pub fn reader_mount_ns() -> Option<Arc<crate::isolation::mount::MountNs>> {
-    let me = current();
-    PROCS.lock().iter().find(|p| p.pid == me).map(|p| p.g.iso.mnt.clone()).filter(|m| !m.is_initial())
 }
 
 /// Namespace of kind `kind` ("mnt", "pid" or "user") of the group with the kernel-wide number

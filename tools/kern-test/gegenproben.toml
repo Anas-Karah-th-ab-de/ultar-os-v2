@@ -272,6 +272,30 @@ rot = 'FAIL  SPITZENTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "who opens a named pipe does not wait for the other side"
+datei = "kernel/ultar-kern/src/fifo.rs"
+alt = 'self.alone.is_some_and(|(side, came)| self.named.came[side].load(SeqCst) == came)'
+neu = 'self.alone.is_some_and(|(side, came)| self.named.came[side].load(SeqCst) > came)'
+rot = 'FAIL  FIFOTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a socket that is bound takes connections before it listens"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = 'l.filter(|(l, _)| l.open.load(Ordering::SeqCst))'
+neu = 'l.filter(|(l, _)| l.open.load(Ordering::SeqCst) || true)'
+rot = 'FAIL  FIFOTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a descriptor does not know that it was opened through a mount that is only read"
+datei = "kernel/ultar-kern/src/syscall/statfs.rs"
+alt = 'let read_only = opts.read_only || '
+neu = 'let read_only = opts.read_only && !opts.read_only || '
+rot = 'FAIL  ZELLTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "a program that was stopped computes on"
 datei = "kernel/ultar-kern/src/proc.rs"
 alt = 'self.g.stop.on() || crate::groups::share::stands_still(self.g.res)'

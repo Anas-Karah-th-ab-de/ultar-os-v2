@@ -40,14 +40,18 @@ use alloc::string::String;
 pub const S_IFMT: u32 = 0o170000;
 /// Unix socket node.
 pub const S_IFSOCK: u32 = 0o140000;
+/// Named pipe.
+pub const S_IFIFO: u32 = 0o010000;
 /// Symbolic link.
 pub const S_IFLNK: u32 = 0o120000;
 /// Regular file.
 pub const S_IFREG: u32 = 0o100000;
 /// Directory.
 pub const S_IFDIR: u32 = 0o040000;
-const S_IFCHR: u32 = 0o020000;
-const S_IFBLK: u32 = 0o060000;
+/// Device nodes.
+pub const S_IFCHR: u32 = 0o020000;
+/// See [`S_IFCHR`].
+pub const S_IFBLK: u32 = 0o060000;
 const STICKY: u32 = 0o1000;
 const SET_GID: u32 = 0o2000;
 /// Read permission.

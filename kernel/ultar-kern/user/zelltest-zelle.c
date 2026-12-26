@@ -1,6 +1,7 @@
 /* zelltest, the cell side: everything a process inside the cell (new mount + pid namespace, own root)
  * tries – escapes that must fail and ordinary work that must succeed. See zelltest.c. */
 #include "zelltest.h"
+#include "orte.h"
 #include <sys/vfs.h>
 
 static void sync_point(char tag) {
@@ -191,6 +192,7 @@ static void cell_escape_pids(void) {
     /* the host has its own /proc/self/stat open (main): until 2026-12-25 whoever opened it next got the host's bytes */
     check("Ausbruch /proc: /proc/self/stat gibt die eigenen Angaben, während der Wirt seine offen hat", begins("/proc/self/stat", "1 ("));
     check("Zelle: /proc/mounts zeigt die eigene Tabelle", access("/proc/mounts", R_OK) == 0);
+    check("Zelle: /proc/self/mountinfo nennt dieselben Orte und keinen Ordner des Wirts", infos_agree(1));
 }
 
 static int child_identity(void) {
@@ -250,6 +252,11 @@ static int cell_noexec(void) {
     check("noexec: Programme aus /bin laufen weiter", run_prog("/bin/hallo") < 100);
     check("noexec: Remount ohne MS_NOEXEC hebt es auf (nur mit MOUNT-Recht)", umount2("/mnt/b", 0) == 0 && mount(NULL, "/mnt", NULL, MS_REMOUNT, NULL) == 0 && run_prog("/mnt/hallo") < 100);
     check("noexec: danach sagt es niemand mehr", place_is("/mnt", "rw"));
+    check("Zelle: derselbe Ordner an zwei Orten, an einem nur lesbar",
+          mount("/mnt/a", "/mnt/b", NULL, MS_BIND, NULL) == 0 && mount(NULL, "/mnt/b", NULL, MS_REMOUNT | MS_BIND | MS_RDONLY, NULL) == 0);
+    check("Zelle: fstatfs sagt es von dem, was dort geöffnet wurde, und nur davon",
+          flags_at("/mnt/a/hallo") == 0x20 && flags_at("/mnt/b/hallo") == 0x21 && flags_at("/mnt/b") == 0x21 && flags_at("/mnt/a") == 0x20);
+    check("Zelle: der zweite Ort ist wieder weg", umount2("/mnt/b", 0) == 0);
     check("Zelle: ein Remount mit MS_RDONLY macht nur lesbar, und alle sagen es", mount(NULL, "/mnt", NULL, MS_REMOUNT | MS_RDONLY, NULL) == 0 && place_is("/mnt", "ro"));
     denied("Zelle: dort schreiben", open("/mnt/neu", O_WRONLY | O_CREAT, 0644), EROFS);
     check("noexec: /mnt wieder abgehängt", umount2("/mnt", MNT_DETACH) == 0);

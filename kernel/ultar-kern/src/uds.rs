@@ -94,6 +94,24 @@ pub fn bind_node(loc: &Loc, abstract_name: bool) -> Result<(), i64> {
     Ok(())
 }
 
+/// `listen`: from now on who connects comes in. A socket without a name cannot (`EINVAL`).
+pub fn listen(s: &crate::proc::UnixSocket) -> i64 {
+    if !matches!(&*s.lock(), UnixState::Listening(..)) {
+        return -EINVAL;
+    }
+    s.open.store(true, Ordering::SeqCst);
+    0
+}
+
+/// The address `bind` was given, as `getsockname` tells it: a path ends with its zero, a name without a node (it begins
+/// with one) is told as it was given.
+pub fn address(given: &[u8]) -> alloc::vec::Vec<u8> {
+    match given.get(2..).filter(|path| path.first() != Some(&0)).map(|path| path.iter().position(|&c| c == 0).unwrap_or(path.len())) {
+        Some(end) => [&given[..2 + end], &[0]].concat(),
+        None => given.to_vec(),
+    }
+}
+
 /// `connect` to a path: the node must be a socket the caller may write to.
 pub fn connect_node(loc: &Loc, abstract_name: bool) -> Result<(), i64> {
     if abstract_name {
@@ -255,7 +273,7 @@ fn sock_type(fd: u64) -> u64 {
 fn kind_of(fd: u64) -> Option<Kind> {
     with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::UnixConn(rx, _)) => Some(Kind::Connected(rx.writer())),
-        Some(FdKind::UnixSock(s)) => Some(if matches!(&*s.lock(), UnixState::Listening(..)) { Kind::Listening } else { Kind::Unbound }),
+        Some(FdKind::UnixSock(s)) => Some(if s.open.load(Ordering::SeqCst) && matches!(&*s.lock(), UnixState::Listening(..)) { Kind::Listening } else { Kind::Unbound }),
         _ => None,
     })
     .flatten()
@@ -304,8 +322,8 @@ fn reply(val: u64, lenp: u64, data: &[u8]) -> i64 {
     }
 }
 
-/// `getsockname` and `getpeername` (`peer`) of a Unix socket: its family and no name. Programs ask before they take a
-/// descriptor over: GLib's GSocket (ENOTSOCK made WebKit's processes fail to adopt their IPC socket), Rust's `peer_addr`
+/// `getsockname` and `getpeername` (`peer`) of a Unix socket: the name `bind` gave it, else its family alone. Programs ask
+/// before they take a descriptor over: GLib's GSocket (ENOTSOCK made WebKit's processes fail to adopt their IPC socket), Rust's `peer_addr`
 /// (until 26.12.2026 getpeername said yes and wrote nothing: the bridge took the launcher's files channel for no socket,
 /// and no Linux or Windows program had the file window). `None`: another descriptor.
 pub fn name(fd: u64, addr: u64, lenp: u64, peer: bool) -> Option<i64> {
@@ -315,8 +333,13 @@ pub fn name(fd: u64, addr: u64, lenp: u64, peer: bool) -> Option<i64> {
         _ => {}
     }
     let Some(room) = user_len(lenp) else { return Some(-EFAULT) };
-    let family = &1u16.to_le_bytes()[..room.min(2)];
-    let written = with(|p| crate::proc::write_user(p.space(), addr, family) && crate::proc::write_user(p.space(), lenp, &2u32.to_le_bytes()));
+    // (the name it was bound to, whatever its node is called by now; else its family alone)
+    let own = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::UnixSock(s)) if !peer => Some(s.name.lock().clone()),
+        _ => None,
+    });
+    let name = own.flatten().filter(|n| !n.is_empty()).unwrap_or_else(|| 1u16.to_le_bytes().to_vec());
+    let written = with(|p| crate::proc::write_user(p.space(), addr, &name[..room.min(name.len())]) && crate::proc::write_user(p.space(), lenp, &(name.len() as u32).to_le_bytes()));
     Some(if written == Some(true) { 0 } else { -EFAULT })
 }
 

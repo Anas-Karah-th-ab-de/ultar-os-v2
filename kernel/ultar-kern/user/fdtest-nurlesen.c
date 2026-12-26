@@ -8,6 +8,7 @@
 // (Until 25.12.2026 the flags were 0 everywhere, and the backup offered disks it could not write to.)
 #define _GNU_SOURCE
 #include "fdtest.h"
+#include "orte.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -63,6 +64,7 @@ void writable_place(const char *dir) {
     check(by_path(dir) == 0 && by_path("frei") == 0, "statfs: the flags are there, and a place that is written is not read-only");
     check(fd >= 0 && says(fstatfs(fd, &s), &s) == 0 && by_fd("frei", O_RDONLY) == 0 && by_fd(".", O_RDONLY | O_DIRECTORY) == 0, "fstatfs of a file and a folder there: the same");
     check(by_table(dir) == 0, "/proc/mounts: rw");
+    check(infos_agree(0), "/proc/self/mountinfo: the same places, with the devices stat names");
     int p[2];
     check(pipe(p) == 0 && says(fstatfs(p[0], &s), &s) == 0, "fstatfs of a pipe: the flags are there");
     close(p[0]), close(p[1]), close(fd), unlink("frei");
@@ -82,12 +84,13 @@ static void all_say_so(const char *dir) {
     check(by_path(dir) == 1, "statfs of a disk that takes nothing: read-only");
     check(by_fd(dir, O_RDONLY | O_DIRECTORY) == 1, "fstatfs of its folder: read-only");
     check(*file && by_path(file) == 1 && by_fd(file, O_RDONLY) == 1, "statfs and fstatfs of a file on it: read-only");
-    check(by_table(dir) == 1, "/proc/mounts: ro");
+    check(by_table(dir) == 1 && infos_agree(0), "/proc/mounts and /proc/self/mountinfo: ro");
     check(access(dir, W_OK) == -1 && errno == EROFS, "access to write there: EROFS");
     check(open(file, O_WRONLY) == -1 && errno == EROFS, "a file there opened to write: EROFS");
     snprintf(p, sizeof p, "%s/neu", dir);
     check(open(p, O_WRONLY | O_CREAT, 0644) == -1 && errno == EROFS && !stored(p), "a new file: EROFS, and none is there");
     check(mkdir(p, 0755) == -1 && errno == EROFS && !stored(p), "a new folder: EROFS, and none is there");
+    check(mkfifo(p, 0644) == -1 && errno == EROFS && !stored(p), "a named pipe: EROFS, and none is there");
     check(rename(file, p) == -1 && errno == EROFS && stored(file) && !stored(p), "a new name: EROFS, the old one stays");
 }
 

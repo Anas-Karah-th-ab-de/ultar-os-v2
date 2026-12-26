@@ -313,7 +313,7 @@ impl OpenFile {
 /// whether it is open for writing and whether it lies on a `noexec` mount.
 pub fn spooled_of(fd: u64) -> Option<(Arc<OpenFile>, bool, bool)> {
     crate::syscall::with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { of, write, no_exec, .. }) if of.spooled() => Some((of.clone(), *write, *no_exec)),
+        Some(FdKind::File { of, write, opts, .. }) if of.spooled() => Some((of.clone(), *write, opts.no_exec)),
         _ => None,
     })
     .flatten()

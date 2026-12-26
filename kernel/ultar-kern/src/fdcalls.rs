@@ -115,7 +115,7 @@ pub fn fallocate(fd: u64, mode: u64, offset: u64, len: u64) -> i64 {
     let file = with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::File { of, write: true, .. }) => Ok(of.clone()),
         Some(FdKind::File { .. } | FdKind::Dir(_)) | None => Err(-EBADF),
-        Some(FdKind::PipeR(_) | FdKind::PipeW(_)) => Err(-ESPIPE),
+        Some(FdKind::PipeR(_) | FdKind::PipeW(_) | FdKind::Fifo(_)) => Err(-ESPIPE),
         Some(_) => Err(-ENODEV),
     })
     .unwrap_or(Err(-EBADF));

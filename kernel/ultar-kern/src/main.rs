@@ -16,6 +16,7 @@
 extern crate alloc;
 
 mod acct;
+mod fifo;
 mod ftime;
 mod acpi;
 mod cpuschutz;

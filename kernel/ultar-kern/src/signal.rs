@@ -119,6 +119,7 @@ fn interrupt(p: &mut Proc, restart: bool) {
     match w {
         _ if w.again() => {
             p.poll_dl = None;
+            p.opening = None;
             // (such a wait keeps the number of its call in rax)
             if !restart || NEVER_AGAIN.contains(&p.frame.rax) {
                 p.frame.rip += 2;

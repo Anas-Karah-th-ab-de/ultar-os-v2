@@ -1308,6 +1308,18 @@ pub fn device_of(path: &str) -> u64 {
     }
 }
 
+/// Where what is at host path `path` lies in the file system that holds it: what follows its mount point, or the kernel
+/// tree's name (`/proc/self/mountinfo`). A private tmpfs is shown whole.
+pub fn on_its_disk(path: &str) -> String {
+    let tree = ["/proc", "/sys", "/dev"].into_iter().find(|t| crate::devnum::below(path, t));
+    let at = match tree {
+        _ if tmpfs::is_private(path) => path.len(),
+        Some(t) => t.len(),
+        None => mount_of(path).filter(|p| p != "/").map_or(0, |p| p.len()),
+    };
+    String::from(path.get(at..).filter(|rest| !rest.is_empty()).unwrap_or("/"))
+}
+
 /// Mode (with file type), owner and group as stored on disk (ext4) or fixed for the installation
 /// medium's files; `None` for any other path not on ext4 (FAT has no owners) or that the RAM layer covers.
 pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {

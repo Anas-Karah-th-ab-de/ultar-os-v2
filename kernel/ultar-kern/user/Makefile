@@ -1,11 +1,11 @@
 # Testprogramme für den Ultar-Kern (Ring 3, statisch, Linux-Systemaufrufe)
-all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest marktest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest vorlader neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest platztest halttest spitzentest
+all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest marktest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest vorlader neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest platztest halttest spitzentest fifotest
 hallo: hallo.c
 	gcc -Os -fno-builtin -ffreestanding -static -nostdlib -fno-pie -no-pie -fno-stack-protector -o $@ $<
 hallo-glibc: hallo-glibc.c
 	gcc -O2 -static -o $@ $<
 clean:
-	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest marktest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest vorlader neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest platztest halttest spitzentest
+	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest marktest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest vorlader neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest platztest halttest spitzentest fifotest
 kerntest: kerntest.c
 	gcc -O2 -static -pthread -o $@ $<
 ereignis: ereignis.c
@@ -16,7 +16,7 @@ blocktest: blocktest.c
 	gcc -O2 -static -pthread -o $@ $<
 lauscher: lauscher.c
 	gcc -O2 -static -o $@ $<
-zelltest: zelltest.c zelltest-zelle.c zelltest-kennungen.c zelltest-nachbarn.c zelltest-beobachten.c zelltest.h
+zelltest: zelltest.c zelltest-zelle.c zelltest-kennungen.c zelltest-nachbarn.c zelltest-beobachten.c zelltest.h orte.h
 	gcc -O2 -Wall -Wextra -static -o $@ $(filter %.c,$^)
 grenztest: grenztest.c grenztest-grenzen.c grenztest-anteile.c grenztest-listen.c grenztest-reste.c grenztest-angriff.c grenztest-stuecke.c grenztest.h
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ grenztest.c grenztest-grenzen.c grenztest-anteile.c grenztest-listen.c grenztest-reste.c grenztest-angriff.c grenztest-stuecke.c
@@ -40,6 +40,9 @@ marktest: marktest.c
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $<
 # how much memory a program uses and used at most (/proc/<pid>/status, getrusage, wait4)
 spitzentest: spitzentest.c
+	gcc -O2 -Wall -Wextra -static -o $@ $<
+# named pipes, and a Unix socket that is bound and renamed
+fifotest: fifotest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 # stopping a process and letting it go on: signals, wait, the terminal, a shell with `bg` and `fg`
 halttest: halttest.c halttest-terminal.c halttest.h
@@ -142,7 +145,7 @@ stapeltest: stapeltest.c
 # address-space layout randomisation: program, stack, mmap and heap differ at every start (tools/kern-test/ci.sh)
 aslrtest: aslrtest.c
 	gcc -O2 -Wall -Wextra -static-pie -fPIE -o $@ $<
-fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest-bereich.c fdtest-warten.c fdtest-unterwegs.c fdtest-gemacht.c fdtest-zeit.c fdtest-spaet.c fdtest-beobachten.c fdtest-weiterreichen.c fdtest-nurlesen.c fdtest-namen.c fdtest.h
+fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest-bereich.c fdtest-warten.c fdtest-unterwegs.c fdtest-gemacht.c fdtest-zeit.c fdtest-spaet.c fdtest-beobachten.c fdtest-weiterreichen.c fdtest-nurlesen.c fdtest-namen.c fdtest.h orte.h
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $(filter %.c,$^)
 
 # developer loop on a real machine: restart into the same boot entry (tools/kern-test/s3dev.sh)

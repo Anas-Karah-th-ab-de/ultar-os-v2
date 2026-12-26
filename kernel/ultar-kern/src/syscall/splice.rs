@@ -39,6 +39,7 @@ fn source(d: &Fd) -> Result<Source, i64> {
     match &d.kind {
         FdKind::PipeR(p) => Ok(Source::Pipe(p.clone())),
         FdKind::PipeW(_) => Err(-EBADF),
+        FdKind::Fifo(e) => e.reads().map(|p| Source::Pipe(p.clone())).ok_or(-EBADF),
         FdKind::UnixConn(rx, _) => Ok(Source::Unix(rx.clone())),
         FdKind::Sock(h) => Ok(Source::Inet(h.0)),
         FdKind::File { .. } if write_only(d) => Err(-EBADF),
@@ -52,6 +53,7 @@ fn source(d: &Fd) -> Result<Source, i64> {
 fn target(d: &Fd) -> Result<Target, i64> {
     match &d.kind {
         FdKind::PipeW(p) => Ok(Target::Pipe(p.clone())),
+        FdKind::Fifo(e) => e.writes().map(|p| Target::Pipe(p.clone())).ok_or(-EBADF),
         FdKind::PipeR(_) | FdKind::File { write: false, .. } | FdKind::Dir(_) => Err(-EBADF),
         FdKind::File { append: true, .. } => Err(-EINVAL),
         FdKind::File { of, .. } => Ok(Target::File(of.clone())),

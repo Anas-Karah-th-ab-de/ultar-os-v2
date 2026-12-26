@@ -7,7 +7,8 @@
 
 use super::Node;
 use crate::fs::{DirEnt, Kind};
-use crate::isolation::path::View;
+use crate::isolation::mount::Opts;
+use crate::isolation::path::{Loc, View};
 use crate::isolation::ViewTag;
 use crate::notify::Opener;
 use crate::proc::FdKind;
@@ -34,6 +35,8 @@ pub struct OpenDir {
     pub tag: ViewTag,
     view: String,
     host: String,
+    /// What the mount forbids through which it was opened.
+    pub opts: Opts,
     /// What is in it, as read when it was opened or rewound.
     list: Mutex<Arc<Vec<DirEnt>>>,
     /// Entries given out so far (`.` and `..` first).
@@ -45,15 +48,16 @@ pub struct OpenDir {
 
 impl OpenDir {
     /// `None`: no memory for the table of nodes.
-    pub fn open(host: &str, view: String, tag: ViewTag, list: Vec<DirEnt>) -> Option<Arc<OpenDir>> {
-        let node = super::node::at(host, true)?;
-        Some(Arc::new(OpenDir { node, tag, view, host: String::from(host), list: Mutex::new(Arc::new(list)), pos: AtomicUsize::new(0), rewound: AtomicBool::new(false), opener: Opener::default() }))
+    pub fn open(at: &Loc, list: Vec<DirEnt>) -> Option<Arc<OpenDir>> {
+        let node = super::node::at(&at.host, true)?;
+        let (view, host, opts) = (at.view.clone(), at.host.clone(), at.opts());
+        Some(Arc::new(OpenDir { node, tag: at.tag, view, host, opts, list: Mutex::new(Arc::new(list)), pos: AtomicUsize::new(0), rewound: AtomicBool::new(false), opener: Opener::default() }))
     }
 
     /// Another description of the same directory, at its start (opened through `/proc/self/fd`).
     pub fn again(&self) -> Arc<OpenDir> {
         let list = Mutex::new(self.list.lock().clone());
-        Arc::new(OpenDir { node: self.node.clone(), tag: self.tag, view: self.view.clone(), host: self.host.clone(), list, pos: AtomicUsize::new(0), rewound: AtomicBool::new(true), opener: Opener::default() })
+        Arc::new(OpenDir { node: self.node.clone(), tag: self.tag, view: self.view.clone(), host: self.host.clone(), opts: self.opts, list, pos: AtomicUsize::new(0), rewound: AtomicBool::new(true), opener: Opener::default() })
     }
 
     /// Where the directory is now in `view`, the view it was opened in: `ENOENT` when it was removed or moved

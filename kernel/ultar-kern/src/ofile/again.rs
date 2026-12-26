@@ -86,14 +86,14 @@ fn gate(file: &Node, acc: u64, trunc: bool, writes: bool) -> Result<(), i64> {
 fn described(held: &FdKind, file: &Arc<Node>, flags: u64) -> Result<FdKind, i64> {
     let (write, append) = (flags & O_ACCMODE != 0, flags & O_APPEND != 0);
     Ok(match held {
-        FdKind::File { of, no_exec, .. } => FdKind::File { of: of.again(), append, write, no_exec: *no_exec },
+        FdKind::File { of, opts, .. } => FdKind::File { of: of.again(), append, write, opts: *opts },
         FdKind::Dir(d) => FdKind::Dir(d.again()),
-        FdKind::Mem(obj, d) if !write => FdKind::Mem(obj.clone(), MemFile::new(d.file.clone(), d.no_exec)),
+        FdKind::Mem(obj, d) if !write => FdKind::Mem(obj.clone(), MemFile::new(d.file.clone(), d.opts)),
         // a large file that was only read until now: written on its disk (large.rs)
         FdKind::Mem(_, d) => {
             let path = file.path().ok_or(-ENOENT)?;
             let of = OpenFile::open_large(&path, true, crate::bigfile::MIN_BYTES - 1).unwrap_or(Err(-ENOENT))?;
-            FdKind::File { of, append, write, no_exec: d.no_exec }
+            FdKind::File { of, append, write, opts: d.opts }
         }
         _ => return Err(-ENOENT),
     })

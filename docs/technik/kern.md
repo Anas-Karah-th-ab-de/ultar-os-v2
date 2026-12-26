@@ -121,7 +121,10 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   ist. Nach einem harten Halt zwischen beiden Namen lässt die Reparatur beim Einhängen einen stehen. Prüfung: `stick-schreiben.sh`.
   Verlangt ein Programm „nur, wenn dort nichts steht“ (`renameat2`), bleibt, was dort steht (seit 25.12.2026; davor wurde es ersetzt).
   Zwei Namen tauschen kann der Kern nicht (`EINVAL`).
-- **Sockets liegen nur im Speicher** (`uds.rs`), auch unter einem Ordner auf der Platte, und bleiben nach dem Ende ihres Programms stehen.
+- **Benannte Rohre** (`mkfifo`, `mknod`; `fifo.rs`, seit 26.12.2026): Wer ein Ende öffnet, wartet, bis jemand das andere öffnet; mit `O_NONBLOCK`
+  und mit `O_RDWR` nicht. Was niemand las, ist mit dem letzten Griff weg. Geräteknoten legt nur der Kern an (`EPERM`). Prüfung: `fifotest`.
+- **Sockets und benannte Rohre liegen nur im Speicher** (`uds.rs`), auch unter einem Ordner auf der Platte, und bleiben nach dem Ende ihres
+  Programms stehen. Verbinden kann man sich mit einem Socket erst, wenn er lauscht (seit 26.12.2026; davor ab `bind`).
   Beim Umbenennen eines Ordners gehen sie mit, samt Rechten, Zeiten und denen, die dort lauschen (`fs.rs`, `isolation/tmpfs.rs`, seit
   25.12.2026; davor `EXDEV`: Hatte eine App einen hinterlassen, konnte sich niemand sonst anmelden, N-158).
   `EXDEV` heißt nur noch „anderes Dateisystem“. Prüfung: `fdtest datei`, `stick-schreiben.sh`, `personen.sh`.
@@ -130,7 +133,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   Laufwerke anderer Systeme, für nur lesbare Einhängungen einer Zelle, für ein ext4, dessen Journal sich nicht mehr schreiben lässt, und für die
   Startpartition `/boot/efi` (seit 26.12.2026): Sie schreibt nur der Kern, auf dem Installationsmedium auch der Installer seine vorbereiteten
   Dateien. Nur über `/`, dem versiegelten System, liegt eine Schicht im Speicher. `ST_NOEXEC` gilt je Einhängung; `ST_NOSUID` und `ST_NODEV`
-  meldet der Kern nicht, `/proc/self/mountinfo` gibt es nicht. Prüfung: `fdtest nurlesen`, `zelltest`, `platten-fehler.sh`.
+  meldet der Kern nicht. `fstatfs` nennt die Einhängung, durch die geöffnet wurde. `/proc/<pid>/mountinfo` sagt dasselbe wie `/proc/mounts`, dazu
+  Gerät und Ordner; einer Zelle nennt es keinen Ordner des Wirts (`procfs/places.rs`, seit 26.12.2026). Prüfung: `fdtest nurlesen`,
+  `zelltest`, `platten-fehler.sh`.
 - **Lässt sich `/data` nicht schreiben**, ist es nur lesbar, nie ein Ordner im Speicher (`fs.rs`, `data_mount`, seit 26.12.2026). Das trifft ein ext4
   mit einem Merkmal, das der Kern nicht kennt, und eines, dessen Journal beschädigt ist. Ist die Datenpartition noch verschlüsselt oder gar nicht
   zu lesen, ist `/data` leer und nimmt auch nichts an; nur der erste Prozess (`ultar-init`) legt dort Ordner an, damit die Dienste starten, und
