@@ -38,6 +38,9 @@ Ein Befehl an einen Stick hält die USB-Controller nur für einzelne Schritte (`
 neben einem langsamen Stick weiter, und ein zweiter lässt sich einstecken. Wer die Liste der Platten oder Netzkarten hält, wartet nie auf
 die Controller, außer der Stick selbst; neue Platten kommen deshalb erst in die Liste, wenn die Controller frei sind.
 Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
+Eine abgezogene Netzkarte behält im Kern ihren Platz, damit die Nummern der übrigen gelten; in `/sys/class/net`, `/proc/net/dev` und über
+Netlink steht sie nicht mehr. Wieder angesteckt, bekommt eine USB-Netzkarte einen neuen Namen, etwa `usb1` nach `usb0` (Tor USBNET,
+QEMU/KVM, 26.12.2026).
 
 ## Was ein präpariertes Gerät nicht mehr kann
 
@@ -219,6 +222,7 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Abmelden und wieder anmelden ging am Gerät für KI-Einheit, USB4 und WLAN, je zehn Runden (26.12.2026). Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 7.18 |
 | Neue USB-Geräte kommen eines nach dem anderen an die Reihe: Neben einem stummen wartet das nächste 6 bis 11 s, und so lange ist ein Prozessor belegt | – |
 | Unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
+| Steckt jemand ein Handy oder eine USB-Netzkarte ohne Neustart etwa siebenmal an, fehlt ihr Verkehr in `/proc/net/dev`; ein VPN, das erst danach zum ersten Mal startet, rechnet mit 1500 statt 1420 Byte je Paket | – |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
 
 ## Prüfen
