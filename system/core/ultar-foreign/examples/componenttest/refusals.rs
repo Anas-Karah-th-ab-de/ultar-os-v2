@@ -5,7 +5,7 @@
 use crate::device::{Device, NEW, OLD};
 use crate::{check, OrFail};
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use ultar_bus::messages::foreign::Failure;
 use ultar_foreign::cellrun::{CELL_CHOWN, LATE_FILES};
 use ultar_foreign::component as service;
@@ -39,7 +39,12 @@ pub fn as_on_a_device(work: &Path) {
     rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
 }
 
-/// Fills the disk with the file `at` to the last block; it takes no new entry then.
+/// The `n`th folder of [`fill`].
+fn folder(at: &Path, n: usize) -> PathBuf {
+    at.with_extension(format!("entry{n}"))
+}
+
+/// Fills the disk with the file `at` and with folders beside it, until it takes no new entry.
 fn fill(device: &Device, at: &Path) {
     // (nobody runs this on a disk that is in use)
     check(device.room() < SMALL_DISK, "the disk to be filled is large");
@@ -54,10 +59,23 @@ fn fill(device: &Device, at: &Path) {
         }
         file.sync_all()
     };
-    // (the file's own tables take blocks, too: the last ones go one by one, until one is refused)
-    while write(device.room().saturating_sub(32).max(1)).is_ok() {}
-    let more = std::fs::create_dir(at.with_extension("entry"));
-    check(more.is_err(), "a full disk takes a new entry");
+    // (the file's own tables take blocks, too, and what is refused may be too much at once: ever less)
+    let mut blocks = device.room();
+    while blocks > 0 {
+        blocks = match write(blocks) {
+            Ok(()) => blocks.min(device.room()),
+            Err(_) => blocks / 2,
+        };
+    }
+    let refused = |n: &usize| std::fs::create_dir(folder(at, *n)).is_err();
+    let last = (0..SMALL_DISK as usize).find(refused);
+    check(last.is_some(), "a full disk takes new entries for ever");
+}
+
+/// Takes away what [`fill`] made.
+fn unfill(at: &Path) {
+    std::fs::remove_file(at).or_fail("fill");
+    let _ = (0..).take_while(|n| std::fs::remove_dir(folder(at, *n)).is_ok()).count();
 }
 
 /// What an unpacking leaves that was cut off at its very end: the whole new area, made by the
@@ -83,14 +101,14 @@ pub fn rest(device: &Device, files: usize) {
     device.tidy();
     device.only(OLD, 0);
     println!("COMPONENT: a leftover on a full disk goes at the next start ok");
-    std::fs::remove_file(&fill_at).or_fail("fill");
+    unfill(&fill_at);
     cut_off(device, files);
     let next = device.found(NEW, files / 2);
     fill(device, &fill_at);
     device
         .install(&next)
         .or_fail("the next one, beside a leftover on a full disk");
-    std::fs::remove_file(&fill_at).or_fail("fill");
+    unfill(&fill_at);
     device.tidy();
     device.only(NEW, files / 2);
     println!("COMPONENT: a leftover on a full disk goes before the next installation ok");
