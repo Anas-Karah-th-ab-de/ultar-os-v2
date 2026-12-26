@@ -144,7 +144,8 @@ jedes 44 Punkte hoch. Vorwärts, Neu laden, Downloads und der Schutz der Seite s
 Beleg: Linux, 25. und 26.12.2026 (`apps/ultar-web/tests/`: `compact.rs` und `narrow_sheets.rs` bei 320, 360, 480 und 720 Punkten, auch von rechts
 nach links; `page_ui.rs`, `many_tabs.rs`, `remote_engine.rs`; `anything.rs` mischt Tasten, Zeiger, Fenstergrößen und Ereignisse der Engine in
 zufälliger Folge); am Gerät offen.
-Die Tafeln sind Entwürfe (`design/entwuerfe/ober_schmal.py`); die Freigabe des Inhabers steht aus.
+Die Tafeln des schmalen Fensters und der Zertifikate sind Entwürfe (`design/entwuerfe/browser.py`); die Freigabe des Inhabers steht aus.
+Alle anderen des Browsers sind freigegeben (25.12.2026).
 
 ## Bekannte Lücken
 

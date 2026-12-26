@@ -188,7 +188,7 @@ web.menu.zoom_percent = {percent} %
 
 web.paste.cut = النص طويل جداً: أُلصق أوله فقط.
 
-# Bibliothek: Lesezeichen und Verlauf verwalten (Entwurf Welle 4)
+# Bibliothek: Lesezeichen und Verlauf verwalten
 web.menu.history_all = السجل كاملاً…
 web.menu.bookmarks_all = إدارة الإشارات المرجعية…
 web.library.title = المكتبة
@@ -217,7 +217,7 @@ web.library.span.today = اليوم
 web.library.span.all = كل السجل
 web.library.forget = حذف
 
-# Kennwörter sichern (Entwurf Welle 4)
+# Kennwörter sichern
 web.vault.file_name = كلمات المرور
 web.vault.err.old = هذا الملف بصيغة أقدم من KDBX 4: يمكن قراءته لا الحفظ فيه. احفظه مرة واحدة بصيغة KDBX 4 في KeePassXC.
 web.vault.err.foreign = في الملف شيء قد يضيع عند الحفظ، لذلك لم يتغير شيء.

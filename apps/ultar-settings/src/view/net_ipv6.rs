@@ -1,4 +1,4 @@
-//! IPv6 on Settings › Network (draft board *SettingsNetworkIpv6*, OFFEN-PLAN 3.18): the switch
+//! IPv6 on Settings › Network (board *SettingsNetworkIpv6*, OFFEN-PLAN 3.18): the switch
 //! (`network.ipv6`, off as delivered), and while it is on the addresses, the router and the
 //! name servers of each interface with where every address is from; a wired interface can be
 //! given a fixed address. Nothing is shown where the kernel cannot speak IPv6.
