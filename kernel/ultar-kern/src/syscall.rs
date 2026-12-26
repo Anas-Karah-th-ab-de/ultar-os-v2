@@ -567,6 +567,11 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         36 => Res::Val(crate::itimer::sys_getitimer(a[0], a[1])),
         37 => Res::Val(crate::itimer::sys_alarm(a[0])),
         38 => Res::Val(crate::itimer::sys_setitimer(a[0], a[1], a[2])),
+        222 => Res::Val(crate::ptimer::sys_create(a[0], a[1], a[2])),
+        223 => Res::Val(crate::ptimer::sys_settime(a[0], a[1], a[2], a[3])),
+        224 => Res::Val(crate::ptimer::sys_gettime(a[0], a[1])),
+        225 => Res::Val(crate::ptimer::sys_getoverrun(a[0])),
+        226 => Res::Val(crate::ptimer::sys_delete(a[0])),
         16 => match crate::shm::vsync_wait(a[0], a[1]) {
             Some(until) => Res::BlockWith(Wait::Sleep(until), 0),
             None => match sys_ioctl(a[0], a[1], a[2]) {
@@ -1164,12 +1169,13 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             if !ready_for(&[(buf, 128)], 128) {
                 return Res::Val(-EFAULT);
             }
-            let sig = take_signal(m);
+            let (sig, timer) = take_signal(m);
             if sig == 0 {
                 return if nb { Res::Val(-11) } else { Res::Block(Wait::Poll(seen, 0)) };
             }
             let mut b = vec![0u8; 128];
             b[0..4].copy_from_slice(&(sig as u32).to_le_bytes());
+            timer.iter().for_each(|t| t.into_signalfd(&mut b));
             Res::Val(if put(buf, &b) { 128 } else { -EFAULT })
         }
         Src::Console => {
@@ -3148,16 +3154,20 @@ fn group_pending(ps: &[alloc::boxed::Box<Proc>], me: u64) -> u64 {
     ps.iter().filter(|p| p.tgid == tgid && !matches!(p.state, proc::State::Zombie(_) | proc::State::Dead)).fold(0, |a, p| a | p.pending)
 }
 
-/// Take the lowest signal of `mask` pending for the calling process (own thread first); 0: none.
-fn take_signal(mask: u64) -> u64 {
+/// Take the lowest signal of `mask` pending for the calling process (own thread first; 0: none), and the timer that sent
+/// it, if one did.
+fn take_signal(mask: u64) -> (u64, Option<crate::ptimer::Sent>) {
     let mut ps = proc::PROCS.lock();
     let me = proc::current();
-    let Some(tgid) = ps.iter().find(|p| p.pid == me).map(|p| p.tgid) else { return 0 };
+    let Some(tgid) = ps.iter().find(|p| p.pid == me).map(|p| p.tgid) else { return (0, None) };
     let live = |p: &Proc| p.tgid == tgid && !matches!(p.state, proc::State::Zombie(_) | proc::State::Dead);
-    let Some(i) = ps.iter().position(|p| p.pid == me && p.pending & mask != 0).or_else(|| ps.iter().position(|p| live(p) && p.pending & mask != 0)) else { return 0 };
+    let Some(i) = ps.iter().position(|p| p.pid == me && p.pending & mask != 0).or_else(|| ps.iter().position(|p| live(p) && p.pending & mask != 0)) else { return (0, None) };
     let sig = (ps[i].pending & mask).trailing_zeros() as u64 + 1;
-    ps[i].pending &= !(1 << (sig - 1));
-    sig
+    let timer = crate::ptimer::taken(tgid, ps[i].pid, sig);
+    if !timer.as_ref().is_some_and(|t| t.more) {
+        ps[i].pending &= !(1 << (sig - 1));
+    }
+    (sig, timer)
 }
 
 /// [`fd_events`] for the calling thread, with the signals of the whole process for a `signalfd`.
@@ -5147,7 +5157,7 @@ fn record_program(p: &mut Proc, loc: &Loc, behind: Option<String>) {
 /// lies in the old program – a new image jumping there ran into data or the middle of an instruction:
 /// dpkg-deb and perl started by dpkg died with SIGILL/SIGSEGV at dpkg's handler address); an ignored
 /// signal stays ignored, mask and pending signals stay. The address the kernel clears at the thread's end
-/// (`set_tid_address`/`CLONE_CHILD_CLEARTID`) belonged to the old image as well.
+/// (`set_tid_address`/`CLONE_CHILD_CLEARTID`) belonged to the old image as well, and so did the timers it made.
 fn reset_at_exec(p: &mut Proc) {
     for act in p.g.sigact.iter_mut() {
         if act.handler > 1 {
@@ -5159,6 +5169,7 @@ fn reset_at_exec(p: &mut Proc) {
         }
     }
     p.clear_tid = 0;
+    crate::ptimer::forget(p.tgid);
     // PR_SPEC_DISABLE_NOEXEC ends with the old program (ultar_cpu_schutz::spek)
     p.spek = p.spek.nach_exec();
     p.prctl = p.prctl.nach_exec();

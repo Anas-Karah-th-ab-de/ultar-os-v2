@@ -112,6 +112,25 @@ rot = 'FAIL  RECHTETEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a program cannot make a timer of its own: today's `timeout` ends at once and starts nothing"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = '222 => Res::Val(crate::ptimer::sys_create(a[0], a[1], a[2])),'
+neu = '222 => Res::Val(-38),'
+rot = 'FAIL  WECKERTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "the timers of a program live on in the one that takes its place: a signal it never asked for ends it"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = """    p.clear_tid = 0;
+    crate::ptimer::forget(p.tgid);
+"""
+neu = """    p.clear_tid = 0;
+"""
+rot = 'FAIL  WECKERTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "a folder below a missing one is made in memory: it is gone with what is in it, and nobody is told"
 datei = "kernel/ultar-kern/src/syscall.rs"
 alt = """    if let Err(e) = folder_of(&loc.host) {
