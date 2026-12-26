@@ -436,4 +436,10 @@ fn calls_are_given_the_card_whichever_end_is_in_use() {
     let routes = b.ask(&Routes {});
     assert_eq!(routes.call_output.as_deref(), Some("card0"));
     assert!(routes.absent.is_empty(), "the card is there");
+    // another card is chosen while headphones are in the socket: the built-in one has no part in it
+    b.driver.plug([true, false]);
+    assert_eq!(b.choose("card0-buchse"), AudioOutcome::Done);
+    assert_eq!(b.choose("usb0"), AudioOutcome::Done);
+    b.plays(&["usb0", "card0-buchse", "card0"]);
+    assert_eq!(b.driver.told(), [""; 0]);
 }

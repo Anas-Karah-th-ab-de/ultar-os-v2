@@ -124,8 +124,9 @@ Sekunde. Die Wege vom Wandler zum Anschluss sucht `drivers/kernel/hda/src/ways.r
 Dienst wählt über `/dev/ultar/pcm-weg` und liest in `/proc/ultar/ton`, was steckt. Gespräche und Apps bekommen die Karte, nicht das Ende. Beleg:
 Rechner-Tests mit Codec-Graphen, die nach der HDA-Spezifikation selbst geschrieben sind (ein Wandler für beide Ausgänge oder zwei, Mischer
 dazwischen, Mikrofon mit Vorspannung, Lautsprecher mit eigenem Verstärker), und der Dienst mit einem nachgestellten Treiber, 26.12.2026. Es sind
-nachgebaute Graphen, kein Notebook hier; QEMU hat keine Buchse. Das Mikrofon eines Headsets am gemeinsamen Anschluss gibt es nur, wenn die
-Firmware ihm einen eigenen Pin zuschreibt; die Schalter der Hersteller dafür fehlen.
+nachgebaute Graphen, kein Notebook hier. QEMU hat keine Buchse; dort belegt sind der Ton über die gefundenen Wege und der Schalter (Tor PCM-E2E mit HDA
+und AC97, 26.12.2026). Das Mikrofon eines Headsets am gemeinsamen Anschluss gibt es nur, wenn die Firmware ihm einen eigenen Pin zuschreibt; die
+Schalter der Hersteller dafür fehlen.
 
 Jedes Tongerät heißt überall gleich (4.24): eines am USB, wie es sich selbst nennt, sonst nach Hersteller und Art („Logitech USB-Headset“), ein
 Bildschirm „HDMI: …“ oder „DisplayPort: …“, die eingebaute Karte nach dem, was hinter ihrem Anschluss steckt („Lautsprecher“, „Kopfhöreranschluss“).

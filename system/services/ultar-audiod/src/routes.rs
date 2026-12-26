@@ -379,6 +379,31 @@ mod tests {
         assert!(c.reply().apps.is_empty());
     }
 
+    /// The speakers and the socket of a card are one card to a call and to an app (OFFEN-PLAN 4.25).
+    #[test]
+    fn a_choice_is_a_card_and_not_the_end_that_was_named() {
+        let socket = devices(&["card0-buchse", "card0", "usb0"], "usb0");
+        let mut c = Chosen::default();
+        let named = wish(Some("card0-buchse"), Some("card0-buchse"));
+        assert_eq!(c.set_call(named, &socket, &socket), AudioOutcome::Done);
+        let app = SetAppOutput {
+            app: "browser".into(),
+            output: Some("card0-buchse".into()),
+        };
+        assert_eq!(c.set_app(app, &socket), AudioOutcome::Done);
+        // pulled out, the same card plays on
+        let speakers = devices(&["card0", "usb0"], "usb0");
+        for there in [&socket, &speakers] {
+            let now = c.now(there, there, holder);
+            let calls = [&now.call, &now.call_mic].map(|id| id.as_deref());
+            assert_eq!(calls, [Some("card0"); 2]);
+            assert_eq!(
+                now.apps,
+                [(holder("browser")[0].clone(), "card0".to_owned())]
+            );
+        }
+    }
+
     #[test]
     fn the_choice_survives_a_restart_and_is_told_once() {
         let dir = std::env::temp_dir().join(format!("audiod-routes-{}", std::process::id()));
