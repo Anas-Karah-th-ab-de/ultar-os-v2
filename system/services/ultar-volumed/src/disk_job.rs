@@ -410,7 +410,9 @@ impl VolumeService {
         let started = bus.later(move |client| {
             let who = (caller.as_str(), &*ledger);
             let done = job.run(client, who, &mut |state| tell(&poster, state));
-            let end = done.as_ref().map_or_else(|state| *state, |_| WorkState::Done);
+            let end = done
+                .as_ref()
+                .map_or_else(|state| *state, |_| WorkState::Done);
             if let Some(post) = jobs::disk_post(end, erases) {
                 let _ = client.call(&post, CALL_TIME);
             }

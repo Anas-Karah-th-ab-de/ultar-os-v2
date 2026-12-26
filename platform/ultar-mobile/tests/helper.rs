@@ -178,7 +178,10 @@ fn the_field_stands_below_the_conversation_and_both_stay_in_sight() {
             node.map(|n| n.rect).unwrap()
         };
         let last = at("answer 9");
-        assert!(last.bottom() <= field.y && last.y > 0.0, "{keyboard}: {last:?}");
+        assert!(
+            last.bottom() <= field.y && last.y > 0.0,
+            "{keyboard}: {last:?}"
+        );
         assert!(at("answer 8").bottom() <= last.y, "from the top down");
         assert!(at("request 1").y < 0.0, "long gone by");
     }

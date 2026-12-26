@@ -98,7 +98,10 @@ fn a_day_is_typed_and_what_is_none_is_said_at_its_field() {
     assert_eq!(text(&app, Pick::From), "09.03.2027");
     press(&mut app, field(Field::Keep));
     let kept = books.borrow().events[&1].clone();
-    assert_eq!((kept.date, kept.duration_minutes), (on(2027, 3, 9), 25 * 60));
+    assert_eq!(
+        (kept.date, kept.duration_minutes),
+        (on(2027, 3, 9), 25 * 60)
+    );
 }
 
 /// A fault stands at its field also for whole days.

@@ -38,9 +38,9 @@ fn whole(corners: Corners) -> Corners {
 pub fn tint(data: &mut [u8], area: (u32, u32), corners: Corners, colour: Colour, part: f32) {
     let corners = whole(corners);
     let ys = corners.map(|c| c.1);
-    let (top, bottom) = ys.iter().fold((f32::MAX, f32::MIN), |(a, b), y| {
-        (a.min(*y), b.max(*y))
-    });
+    let (top, bottom) = ys
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(a, b), y| (a.min(*y), b.max(*y)));
     for y in pixels(top, bottom, area.1) {
         // where the middle of this row of pixels goes in and out
         let middle = y as f32 + 0.5;

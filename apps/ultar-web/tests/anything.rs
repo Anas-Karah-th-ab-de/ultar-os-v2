@@ -219,7 +219,11 @@ fn point(b: &Window, dice: &mut Dice) -> Point {
 fn press(b: &mut Window, dice: &mut Dice, what: &mut String) -> Result<(), AppError> {
     use PointerButton::{Middle, Primary, Secondary};
     let pos = point(b, dice);
-    let to = if dice.below(4) == 0 { point(b, dice) } else { pos };
+    let to = if dice.below(4) == 0 {
+        point(b, dice)
+    } else {
+        pos
+    };
     if dice.below(3) == 0 {
         let _ = write!(what, " with the finger at {pos:?}, let go at {to:?}");
         b.pointer(Event::TouchDown { id: 1, pos })?;

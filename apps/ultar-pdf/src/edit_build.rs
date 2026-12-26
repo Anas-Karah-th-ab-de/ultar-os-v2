@@ -203,8 +203,8 @@ impl App {
             self.ui.set_disabled(remove, kept || self.edit.busy())?;
             self.nodes.edit.ask.remove = Some(remove);
         }
-        let ok = self.ui.add(row, Button::new(Label::key(ok)).variant(ask.look()))?;
-        self.nodes.edit.ask.ok = Some(ok);
+        let ok = Button::new(Label::key(ok)).variant(ask.look());
+        let ok = *self.nodes.edit.ask.ok.insert(self.ui.add(row, ok)?);
         // Enter alone takes nothing out of the document: "Cancel" has the focus then
         let safe = self.nodes.edit.ask.cancel.filter(|_| ask == EditAsk::Black);
         self.ui.set_default_action(dialog, safe.or(Some(ok)))?;

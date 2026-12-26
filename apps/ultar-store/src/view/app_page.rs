@@ -292,7 +292,12 @@ fn stats_row(
     let line = ui.add(parent, line)?;
     let bytes = if let Some(InstalledSize::InSystem(data)) = store.installed_size(&app.id) {
         // no size of its own: a part of the system, and below it what the person's data takes
-        let cell = stat_cell(ui, line, "store.app.size", Label::key("store.app.size.system"))?;
+        let cell = stat_cell(
+            ui,
+            line,
+            "store.app.size",
+            Label::key("store.app.size.system"),
+        )?;
         let words = Label::key_with("store.app.size.data", &[("size", &size_text(data, ui))]);
         let words = paragraph(words, TypeSize::S13, ColorRole::TextMuted);
         ui.add(cell, words.align(TextAlign::Center))?;
@@ -450,7 +455,10 @@ fn unknown_page(
     back_button(ui, parent, hits)?;
     let discover = ("store.area.discover", StoreAction::Area(Area::Discover));
     let (why, first) = if store.catalog.unreached {
-        ("store.unknown.unreached", ("store.retry", StoreAction::Retry))
+        (
+            "store.unknown.unreached",
+            ("store.retry", StoreAction::Retry),
+        )
     } else {
         ("store.unknown.not-listed", discover)
     };

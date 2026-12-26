@@ -395,7 +395,11 @@ mod tests {
         assert_ne!(lock(), "aus", "nothing goes around it");
         let state = s.state();
         assert_eq!(state.status, VpnStatus::Failed);
-        assert_eq!(state.active.as_deref(), Some("office"), "the person can switch it off");
+        assert_eq!(
+            state.active.as_deref(),
+            Some("office"),
+            "the person can switch it off"
+        );
         assert_eq!(s.set(false, None), VpnOutcome::Done);
         assert_eq!((s.state().active, lock().as_str()), (None, "aus"));
         let _ = std::fs::remove_dir_all(&dir);

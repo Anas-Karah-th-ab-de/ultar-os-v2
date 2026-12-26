@@ -236,7 +236,9 @@ impl ListItem {
         let taken = 2.0 * PAD_INLINE.points() + beside(icon) + beside(lead);
         let taken = taken + beside(end) + beside(control);
         let room = (avail - taken).max(1.0);
-        cx.text_size(second, self.second_spec(), Some(room)).h.max(one)
+        cx.text_size(second, self.second_spec(), Some(room))
+            .h
+            .max(one)
     }
 
     /// Size of an item. No text is shaped: label and sublabel are one line each (cut with
