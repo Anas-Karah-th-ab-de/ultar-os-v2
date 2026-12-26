@@ -44,10 +44,8 @@ fn recorders(cards: &[NodeCard]) -> Vec<&NodeCard> {
 pub fn active(cards: &[NodeCard], choice: &Choice, output: Option<&str>) -> Option<String> {
     let all = recorders(cards);
     let named = |id: &str| all.iter().find(|c| c.id == id);
-    let of_card = |card: &str| {
-        let mut ends = all.iter().filter(|c| card_of(&c.id) == card);
-        ends.find(|c| c.used[1])
-    };
+    // (the end of it that hears stands first)
+    let of_card = |card: &str| all.iter().find(|c| card_of(&c.id) == card);
     let card = choice
         .get()
         .and_then(|id| named(&id))

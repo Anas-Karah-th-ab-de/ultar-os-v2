@@ -282,6 +282,13 @@ fn every_app_has_a_card_with_a_line_for_each_permission() {
             }
         }
         shot(&mut app, &format!("ober-apps-karten-{}", lang.code()));
+        // a phone has room for the choice and the switch as well
+        let mut app = phone(&world, lang, "apps", 1500.0);
+        for act in [net(NetAct::AppNetworks(0)), Act::AppRevoke(0, 0)] {
+            let at = place_of(&mut app, act);
+            assert!(at.x >= 16.0 && at.right() <= 344.0, "{lang:?}: {act:?}");
+        }
+        shot(&mut app, &format!("ober-apps-karten-handy-{}", lang.code()));
     }
 }
 
