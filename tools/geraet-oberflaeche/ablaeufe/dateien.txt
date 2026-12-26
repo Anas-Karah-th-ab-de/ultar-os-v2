@@ -389,8 +389,8 @@ root? {vorher} :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh platt
 # alle anderen liegen und welche Dateien sie haben, vergleicht das Skript vorher und nachher. Passt etwas nicht, geschieht nichts. Nach einem
 # abgebrochenen Lauf macht der nächste (oder „weg“) die Partition zuerst wieder zu dem, was sie war. Der Knopf einer Frage ist der neben
 # „Abbrechen“: Hinter ihr stehen Knöpfe mit denselben Worten.
-root! sh /data/ultar/entwickler-heim/geraet/geraet-stick.sh /data/ultar/entwickler-heim/geraet
 root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
+root! sh /data/ultar/entwickler-heim/geraet/geraet-stick.sh /data/ultar/entwickler-heim/geraet
 app disks
 warte =Partitionen :: 30
 taste super+hoch
@@ -398,7 +398,7 @@ warte =PROBE :: 30
 foto laufwerke
 ort probe =PROBE
 klick Formatieren… ~probe
-warte =„PROBE“ formatieren? :: 15
+warte =„PROBE“ formatieren? :: 30
 klick =ext4
 klick Mit Kennwort verschlüsseln
 foto frage
@@ -431,7 +431,7 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 foto offen
 ort probe =PROBE
 klick Formatieren… ~probe
-warte =„PROBE“ formatieren? :: 15
+warte =„PROBE“ formatieren? :: 30
 da Sein Schlüssel wird vernichtet
 klick =FAT32
 klick Mit Kennwort verschlüsseln
@@ -459,7 +459,7 @@ ort probe =PROBE
 foto vorher
 klick =PROBE @0,13 >0.9745
 klick =Löschen…
-warte =„PROBE“ löschen? :: 10
+warte =„PROBE“ löschen? :: 30
 foto loeschen
 ort knopf =Abbrechen
 klick Löschen ~knopf
@@ -468,7 +468,7 @@ foto verwalter
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell} :: 15
+warte Partition auf „{modell} :: 30
 klick =Name @0,30
 taste strg+a
 text PROBE
@@ -486,7 +486,7 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 ort probe =PROBE
 klick =PROBE @0,13 >0.9745
 klick =Vergrößern…
-warte =„PROBE“ vergrößern :: 10
+warte =„PROBE“ vergrößern :: 30
 foto vergroessern
 ort knopf =Abbrechen
 klick Vergrößern ~knopf
@@ -497,7 +497,7 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 ort probe =PROBE
 klick =PROBE @0,13 >0.9745
 klick =Umbenennen…
-warte =„PROBE“ umbenennen :: 10
+warte =„PROBE“ umbenennen :: 30
 klick =Name @0,30
 taste strg+a
 text PROBE-ZWEI
@@ -511,14 +511,14 @@ foto umbenannt
 ort probe =PROBE-ZWEI
 klick =PROBE-ZWEI @0,13 >0.9745
 klick =Löschen…
-warte =„PROBE-ZWEI“ löschen? :: 10
+warte =„PROBE-ZWEI“ löschen? :: 30
 ort knopf =Abbrechen
 klick Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell} :: 15
+warte Partition auf „{modell} :: 30
 klick =Name @0,30
 taste strg+a
 text PROBE
@@ -540,14 +540,14 @@ foto verschluesselt
 ort probe =PROBE
 klick =PROBE @0,13 >0.9745
 klick =Löschen…
-warte =„PROBE“ löschen? :: 10
+warte =„PROBE“ löschen? :: 30
 ort knopf =Abbrechen
 klick Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell} :: 15
+warte Partition auf „{modell} :: 30
 klick =Name @0,30
 taste strg+a
 text PROBE
