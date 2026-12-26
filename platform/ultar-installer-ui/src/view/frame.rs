@@ -105,7 +105,8 @@ fn steps(cx: &mut Cx<'_>, root: NodeId) -> Result<(), UiError> {
 }
 
 fn step_item(cx: &mut Cx<'_>, list: NodeId, step: Step, page: Step) -> Result<(), UiError> {
-    let done = step < cx.model.wizard.reached && step.page() != page;
+    let skipped = cx.model.wizard.skips(step);
+    let done = step < cx.model.wizard.reached && step.page() != page && !skipped;
     let mut item = ListItem::new(k(&step.key()));
     if done {
         item = item.icon(IconId::Check);
@@ -120,6 +121,8 @@ fn step_item(cx: &mut Cx<'_>, list: NodeId, step: Step, page: Step) -> Result<()
         "done"
     } else if step == page {
         "current"
+    } else if skipped {
+        "skipped"
     } else {
         "open"
     };
@@ -128,8 +131,9 @@ fn step_item(cx: &mut Cx<'_>, list: NodeId, step: Step, page: Step) -> Result<()
         &[("n", &n), ("name", &cx.tr.t(&step.key()))],
     );
     cx.ui.set_accessible_name(id, Some(name))?;
-    if done {
-        let note = Text::new(k("installer.step.done"))
+    if done || skipped {
+        let note = format!("installer.step.{state}");
+        let note = Text::new(k(&note))
             .spec(super::small())
             .color(ColorRole::TextMuted);
         cx.ui.add(id, note)?;
@@ -162,7 +166,11 @@ fn footer(cx: &mut Cx<'_>, main: NodeId) -> Result<(), UiError> {
         Flex::column().padding(Padding::symmetric(Space::S16, Space::S4)),
         Sizing::grow(1),
     )?;
-    let note = format!("installer.footer.{}", step.page().number());
+    let repairs = cx.model.wizard.repairs();
+    let note = match step {
+        Step::Summary if repairs => "installer.repair.footer".to_owned(),
+        _ => format!("installer.footer.{}", step.page().number()),
+    };
     if cx.tr.has(&note) {
         body_muted(cx.ui, info, footer_note(cx, &note))?;
     }
@@ -172,10 +180,10 @@ fn footer(cx: &mut Cx<'_>, main: NodeId) -> Result<(), UiError> {
     if step == Step::Language {
         cx.ui.set_disabled(prev, true)?;
     }
-    let label = if step == Step::Summary {
-        "installer.install"
-    } else {
-        "installer.next"
+    let label = match step {
+        Step::Summary if repairs => "installer.repair.start",
+        Step::Summary => "installer.install",
+        _ => "installer.next",
     };
     let next = cx.act(
         bar,

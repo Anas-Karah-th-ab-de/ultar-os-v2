@@ -1,0 +1,74 @@
+ask	soll ich
+ask	sollte ich
+ask	darf ich
+ask	möchtest du
+ask	willst du
+ask	möchten sie
+ask	wollen sie
+ask	shall i
+ask	should i
+ask	may i
+ask	do you want
+ask	would you like
+ask	هل تريد
+ask	هل تود
+ask	هل ترغب
+ask	هل يمكنني
+ask	هل ينبغي
+ask	هل علي أن
+ask	هل أقوم
+ask	هل أضيف
+ask	هل أكتب
+ask	هل أحذف
+ask	هل أرسل
+ask	هل أفتح
+ask	هل أغير
+ask	هل أشغل
+ask	هل أطفئ
+ask	هل أحفظ
+ask	هل أنفذ
+ask	هل أفعل
+ask	هل أبدأ
+ask	هل أتابع
+ask	أتريد
+sure	bist du sicher
+sure	are you sure
+sure	هل توافق
+sure	هل تؤكد
+sure	هل أنت متأكد
+sure	هل أنت موافق
+sure	sind sie sicher
+sure	bestätigst du
+sure	do you confirm
+sure	do you agree
+polite	kannst du
+polite	könntest du
+polite	würdest du
+polite	magst du
+polite	can you
+polite	could you
+polite	would you
+polite	will you
+polite	هل يمكنك
+polite	هل تستطيع
+polite	هل بإمكانك
+polite	ممكن
+or	oder
+or	or
+or	أم
+or	أو
+more	mehr
+more	weitere
+more	noch
+more	wissen
+more	erfahren
+more	hören
+more	more
+more	else
+more	know
+more	hear
+more	المزيد
+more	أكثر
+more	معرفة
+more	تعرف
+more	سماع

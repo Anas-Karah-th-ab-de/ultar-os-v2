@@ -13,11 +13,12 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.now = Es ist {arg0}. Heute ist {arg1}, der {arg2}. {arg3} {arg4}.
 agent.tells.battery = Akkustand: {arg0} %
 agent.tells.battery_charging = Akkustand: {arg0} %, wird geladen
 agent.tells.no_battery = Dieses Gerät hat keinen Akku.
-agent.tells.sound = Lautstärke: {arg0} %
-agent.tells.sound_muted = Stumm geschaltet (Lautstärke {arg0} %)
+agent.tells.sound = Lautstärke: {arg0} % · Ausgabe: {arg1}
+agent.tells.sound_muted = Stumm geschaltet (Lautstärke {arg0} %) · Ausgabe: {arg1}
 agent.tells.apps = Installierte Apps: {arg0}
 agent.tells.storage = Freier Platz:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
@@ -178,7 +179,10 @@ agent.manual = Aus dem Handbuch, „{arg0}“: {arg1}
 agent.manual_instead = Aus dem Handbuch, „{arg0}“: {arg1}
     {arg2}
 agent.undo.button = Rückgängig
-agent.undo.done = Zurückgenommen: {arg0} von {arg1} Änderungen.
+agent.undo.done = {arg1 ->
+    [one] Zurückgenommen: {arg0} von 1 Änderung.
+   *[other] Zurückgenommen: {arg0} von {arg1} Änderungen.
+}
 agent.undo.nothing = Es gibt nichts, was der Helfer zurücknehmen kann.
 agent.screen.text = Auf dem Bildschirm steht:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}

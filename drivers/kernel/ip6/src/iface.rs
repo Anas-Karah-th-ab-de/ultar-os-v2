@@ -119,7 +119,7 @@ pub struct Iface {
     mtu: Option<u32>,
     hops: u8,
     pub(crate) managed: bool,
-    pub(crate) neighbours: Table,
+    pub(crate) neighbours: Table<V6>,
     /// questions for a router so far and when the next one is due
     ask_router: (u8, u64),
     pub(crate) conflicts: u8,
@@ -172,7 +172,7 @@ impl Iface {
 
     /// The link is gone: everything learned from it goes as well. What a person set stays.
     pub fn stop(&mut self) {
-        self.neighbours.clear();
+        self.neighbours.retain(|_| false);
         self.dhcp.stop();
         *self = Iface {
             mac: self.mac,

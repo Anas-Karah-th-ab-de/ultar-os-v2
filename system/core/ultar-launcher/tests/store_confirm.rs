@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
-    History, Install, InstallMade, List, Rollback, Uninstall, ERROR_DECLINED, ERROR_NAME_TAKEN,
-    ERROR_UNKNOWN_APP,
+    About, History, Install, InstallMade, List, Rollback, Uninstall, ERROR_DECLINED,
+    ERROR_NAME_TAKEN, ERROR_UNKNOWN_APP,
 };
 use ultar_bus::messages::sysdialog::{grant, AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{
@@ -43,7 +43,7 @@ call = ["launcher.install_made"]
 
 [[rule]]
 identity = "app.store"
-call = ["launcher.list", "launcher.install", "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.history", "launcher.rollback", "launcher.store"]
+call = ["launcher.list", "launcher.about", "launcher.install", "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.history", "launcher.rollback", "launcher.store"]
 "#;
 
 /// What the stand-in of the system dialog answers, and how often it was asked.
@@ -212,6 +212,11 @@ fn installing(s: &Setup) {
     store.call(&install(same), common::WAIT).unwrap();
     assert_eq!(answers.asked.load(Ordering::SeqCst), 2);
     assert_eq!(version_of(store, "store.good").as_deref(), Some("1.1.0"));
+    // the Store's list calls it as the question did, in the Store's own language
+    let told = store.call(&About { lang: "en".into() }, common::WAIT);
+    let told = told.unwrap().apps;
+    let named: Vec<(&str, &str)> = told.iter().map(|a| (&*a.app, &*a.name)).collect();
+    assert_eq!(named, [("store.good", "Good Game")]);
 
     // an update that wants more: asked, declined – the installed version stays
     let more = "[permissions]\nnetwork = \"ask\"\nbus = [\"settings.get\"]\n";
@@ -473,4 +478,33 @@ fn the_app_builder_installs_nothing_but_apps_of_this_device() {
     assert!(s.store.call(&install(next), common::WAIT).is_err());
     assert_eq!(times(&s), 1);
     assert!(!s.world.path("state/own-key").exists());
+}
+
+/// Two changes may wait at once, and a place is free again with its answer: two callers that want
+/// one thing after the other are never told "busy" (26 December 2026, on a loaded machine).
+#[test]
+fn a_change_gives_its_place_back_with_its_answer() {
+    let s = setup("places");
+    let one_after_the_other = |store: &Client| {
+        let nothing = Uninstall {
+            app: "store.nothing".into(),
+            keep_data: false,
+        };
+        (0..400).find_map(|n| match store.call(&nothing, common::WAIT) {
+            Err(BusError::Remote(ErrorCode::Service(ERROR_UNKNOWN_APP))) => None,
+            other => Some((n, other.map(|_| ()))),
+        })
+    };
+    let second = client(&s.world, "store.sock");
+    std::thread::scope(|scope| {
+        let beside = scope.spawn(move || one_after_the_other(&second));
+        let first = one_after_the_other(&s.store);
+        let answers = format!("{first:?} {:?}", beside.join().unwrap());
+        assert_eq!(answers, "None None");
+    });
+    assert_eq!(
+        times(&s),
+        0,
+        "nobody is asked about an app that is not there"
+    );
 }

@@ -8,6 +8,7 @@
 
 use super::{list, Fd, Procs, PROCS};
 use crate::memfd::MemObj;
+use crate::signal::stop::News;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -57,9 +58,9 @@ fn push(e: Ended) {
 /// belongs to nobody, the next pass of a scheduler clears it away, and a `wait` that has none left ends with `ECHILD`.
 /// Until 25.12.2026 they stayed in the process list as long as the parent ran (`httpd`, one for every request).
 pub(super) fn tell_parent(ps: &mut Procs, tgid: u64) {
-    let ended = ps.iter().find(|p| p.pid == tgid && p.ended().is_some());
-    let Some(parent) = ended.map(|p| p.ppid).filter(|p| *p != 0) else { return };
-    if !crate::signal::child_ended(ps, parent) {
+    let ended = ps.iter().find(|p| p.pid == tgid).and_then(|p| Some((p.ppid, p.ended()?)));
+    let Some((parent, status)) = ended.filter(|e| e.0 != 0) else { return };
+    if !crate::signal::child_changed(ps, parent, tgid, News::Ended(status)) {
         ps.iter_mut().filter(|p| p.pid == tgid).for_each(|p| p.ppid = 0);
         UNWANTED.store(true, Ordering::Release);
     }

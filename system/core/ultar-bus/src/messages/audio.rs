@@ -38,6 +38,27 @@ pub struct Output {
     pub active: bool,
 }
 
+/// What follows the id of a card where the one means what is plugged into its socket: `card0` are
+/// the speakers of the built-in card, `card0-buchse` the headphones in it.
+pub const SOCKET: &str = "-buchse";
+
+/// The id of the card behind an id of [`Outputs`] or [`Inputs`]. The speakers of a card and its
+/// socket are two outputs, its microphones two inputs; one of the two is in use at a time.
+pub fn card_of(id: &str) -> &str {
+    id.strip_suffix(SOCKET).unwrap_or(id)
+}
+
+/// What can be in use beside each other: of every card the active one, else the one the service
+/// lists first, which would be used.
+pub fn one_of_each_card(all: &[Output]) -> Vec<&Output> {
+    let used = |o: &Output| {
+        let mut same = all.iter().filter(|x| card_of(&x.id) == card_of(&o.id));
+        let active = same.clone().find(|x| x.active);
+        active.or_else(|| same.next()).map(|x| &x.id)
+    };
+    all.iter().filter(|o| used(o) == Some(&o.id)).collect()
+}
+
 /// `audio.set_volume` – volume of the output in use.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SetVolume {
@@ -61,12 +82,15 @@ pub struct Outputs {}
 pub struct OutputsReply {
     /// The outputs.
     pub outputs: Vec<Output>,
+    /// Nobody chose the one in use (or the chosen one is not there): the service did.
+    pub automatic: bool,
 }
 
 /// `audio.set_output` – use another output.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct SetOutput {
-    /// Id from [`Outputs`].
+    /// Id from [`Outputs`]; empty: the service chooses (the built-in card, or a monitor while nobody
+    /// would hear that).
     pub id: String,
 }
 
@@ -167,7 +191,11 @@ version_one!(
     SetInput,
     AudioReply
 );
-version_two!(AudioState, Output, OutputsReply, InputsReply);
+version_two!(AudioState, Output, InputsReply);
+impl Message for OutputsReply {
+    // (2: the names; 3: whether the service chose)
+    const VERSION: u16 = 3;
+}
 
 impl Topic for AudioState {
     const TOPIC: &'static str = "audio.state";
@@ -234,6 +262,7 @@ mod tests {
                 name: DeviceKind::Speakers.into(),
                 active: true,
             }],
+            automatic: true,
         };
         assert_eq!(decode::<OutputsReply>(&encode(&o).unwrap()).unwrap(), o);
         let r = AudioReply {
@@ -247,6 +276,30 @@ mod tests {
         assert_eq!(decode::<MicState>(&encode(&m).unwrap()).unwrap(), m);
         assert_eq!(MicState::TOPIC, "audio.mic_state");
         assert!(!MicState::default().in_use);
+    }
+
+    #[test]
+    fn of_a_card_with_a_socket_one_end_is_used_at_a_time() {
+        let all = |active: &str| -> Vec<Output> {
+            let one = |id: &str| Output {
+                id: id.into(),
+                name: DeviceName::default(),
+                active: id == active,
+            };
+            ["card0-buchse", "card0", "bild", "usb-1@1"].map(one).into()
+        };
+        let ids = |active: &str| -> Vec<String> {
+            let all = all(active);
+            let used = one_of_each_card(&all).into_iter();
+            used.map(|o| o.id.clone()).collect()
+        };
+        assert_eq!(ids("card0"), ["card0", "bild", "usb-1@1"]);
+        assert_eq!(ids("card0-buchse"), ["card0-buchse", "bild", "usb-1@1"]);
+        assert_eq!(ids("bild"), ["card0-buchse", "bild", "usb-1@1"]);
+        assert_eq!(
+            (card_of("card0-buchse"), card_of("usb0")),
+            ("card0", "usb0")
+        );
     }
 
     #[test]

@@ -239,4 +239,67 @@ mod tests {
             }
         }
     }
+
+    /// The dialog gets its numbers as text; each noun stands in the form of its number.
+    #[test]
+    fn the_question_counts_its_requests_and_minutes() {
+        use ultar_i18n::{Arg, Lang, Translator};
+        let german = include_str!("../../locales/apptest/de.ftl");
+        for (lang, source, numbers, wanted) in [
+            (Lang::De, german, ["1", "50", "1"], "höchstens 1 Anfrage je"),
+            (
+                Lang::De,
+                german,
+                ["1", "50", "1"],
+                "insgesamt, 1 Minute lang.",
+            ),
+            (
+                Lang::De,
+                german,
+                ["5", "50", "10"],
+                "höchstens 5 Anfragen je",
+            ),
+            (
+                Lang::De,
+                german,
+                ["5", "50", "10"],
+                "50 insgesamt, 10 Minuten",
+            ),
+            (
+                Lang::En,
+                PART.en,
+                ["1", "50", "1"],
+                "at most 1 request a second",
+            ),
+            (Lang::En, PART.en, ["5", "50", "1"], "in all, for 1 minute."),
+            (
+                Lang::Ar,
+                PART.ar,
+                ["5", "50", "10"],
+                "أقصى 5 طلبات في الثانية",
+            ),
+            (Lang::Ar, PART.ar, ["5", "50", "10"], "لمدة 10 دقائق."),
+            (
+                Lang::Ar,
+                PART.ar,
+                ["20", "50", "2"],
+                "أقصى 20 طلبًا في الثانية",
+            ),
+            (Lang::Ar, PART.ar, ["20", "50", "2"], "لمدة دقيقتين."),
+        ] {
+            let mut tr = Translator::new(lang);
+            tr.add_source(lang, source).unwrap();
+            let [rate, all, minutes] = numbers.map(Arg::Str);
+            let app = Arg::Str("shop");
+            let args = [
+                ("arg0", app),
+                ("arg1", rate),
+                ("arg2", all),
+                ("arg3", minutes),
+            ];
+            let said = tr.t_args(ACTION, &args);
+            let said = said.replace(['\u{2068}', '\u{2069}'], "");
+            assert!(said.contains(wanted), "{wanted}: {said}");
+        }
+    }
 }

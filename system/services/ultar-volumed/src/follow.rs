@@ -1,15 +1,16 @@
 //! Following the Storage page settings: read at start (`settings.get`, again until the
 //! settings service answered) and at runtime (`settings.changed`), and the periodic work
-//! they drive – the low-space warning – plus the "Mount" button of a drive offer. The
-//! downloads clean-up is the launcher's (it owns the person's file areas).
+//! they drive – the low-space warning, and the word that nothing can be stored – plus the
+//! "Mount" button of a drive offer. The downloads clean-up is the launcher's (it owns the
+//! person's file areas).
 
-use ultar_bus::messages::notify::TakeInvoked;
+use ultar_bus::messages::notify::{Post, TakeInvoked};
 use ultar_bus::messages::settings::{Get, SettingValue};
 use ultar_bus::Client;
 use ultar_svckit::Bus;
 
-use crate::jobs::{self, MOUNT_ACTION};
-use crate::service::{space_of, VolumeService, CALL_TIME};
+use crate::jobs::{self, Jobs, MOUNT_ACTION};
+use crate::service::{only_read, space_of, VolumeService, CALL_TIME};
 use crate::settings::{AUTOMOUNT, KEYS};
 
 /// The Storage settings that have a value; `None` when the settings service did not answer.
@@ -23,6 +24,21 @@ pub(crate) fn settings_of(client: &Client) -> Option<Vec<(String, SettingValue)>
         values.extend(reply.value.map(|value| (key.to_owned(), value)));
     }
     Some(values)
+}
+
+/// Tells the person, beside the loop. When it reached nobody (the notification service starts
+/// with the system, as this one does), `unsaid` makes it be said again at the next look.
+fn post(bus: &Bus<'_, VolumeService>, note: Post, unsaid: fn(&mut Jobs)) {
+    let _ = bus.later(move |client| {
+        let told = client.call(&note, CALL_TIME).is_ok();
+        Box::new(
+            move |service: &mut VolumeService, _: &Bus<'_, VolumeService>| {
+                if !told {
+                    unsaid(&mut service.memory.jobs);
+                }
+            },
+        )
+    });
 }
 
 impl VolumeService {
@@ -68,16 +84,18 @@ impl VolumeService {
         }
     }
 
-    /// The periodic work: warn once when the data partition runs low.
+    /// The periodic work: warn once when the data partition runs low, and say when nothing can be
+    /// stored on it (its room does not matter then).
     pub(crate) fn run_jobs(&mut self, bus: &Bus<'_, Self>) {
-        if let Some((total, free)) = space_of(&self.internal()) {
+        let own = self.internal();
+        let shut = only_read(&own);
+        if self.memory.jobs.shut(shut) {
+            post(bus, jobs::shut_post(), Jobs::shut_unsaid);
+        }
+        if let Some((total, free)) = space_of(&own).filter(|_| !shut) {
             let threshold = self.settings.low_space_percent;
             if let Some(percent) = self.memory.jobs.low_space(total, free, threshold) {
-                let post = jobs::low_space_post(percent);
-                let _ = bus.later(move |client| {
-                    let _ = client.call(&post, CALL_TIME);
-                    Box::new(|_, _| {})
-                });
+                post(bus, jobs::low_space_post(percent), Jobs::low_unsaid);
             }
         }
     }

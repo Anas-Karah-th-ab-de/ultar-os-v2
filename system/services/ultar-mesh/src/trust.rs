@@ -9,6 +9,9 @@
 //! A paired device that proved a device key ([`crate::binding`]) has that key kept beside
 //! the paired devices (`<file>.bound`; the file of the paired devices keeps its layout, so
 //! an older version still reads it). From then on it is accepted only with that key.
+//!
+//! Which pairings ended is written down too (`<file>.ended`) until the launcher ended what was
+//! shared with those devices ([`crate::parting`]).
 
 use crate::binding::{Binding, DeviceKey};
 use hmac::{Hmac, KeyInit, Mac};
@@ -16,7 +19,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use spake2::{Ed25519Group, Identity, Password, Spake2};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::{RefusalReason, Right};
@@ -55,7 +58,11 @@ pub struct Trust {
     pub(crate) own: Option<Binding>,
     /// Paired devices that signed a channel once: from then on each of their channels must be
     /// signed (`<file>.fresh`).
-    fresh: std::collections::BTreeSet<String>,
+    fresh: BTreeSet<String>,
+    /// Devices whose pairing ended, or was made anew, and the launcher has not heard of it yet;
+    /// how often that happened.
+    ended: BTreeSet<String>,
+    partings: u64,
     /// The time as last set (Unix seconds, `Node::set_time`); bindings are checked by it.
     pub(crate) wall: u64,
     /// Why paired devices were refused, with the end their binding named (kept after the
@@ -63,16 +70,23 @@ pub struct Trust {
     pub(crate) refused: BTreeMap<String, (RefusalReason, u64)>,
 }
 
-fn fresh_file(file: &Path) -> PathBuf {
+/// What is kept beside the paired devices in a file of its own.
+fn beside(file: &Path, what: &str) -> PathBuf {
     let mut name = file.as_os_str().to_owned();
-    name.push(".fresh");
+    name.push(what);
     PathBuf::from(name)
 }
 
+fn fresh_file(file: &Path) -> PathBuf {
+    beside(file, ".fresh")
+}
+
 fn bound_file(file: &Path) -> PathBuf {
-    let mut name = file.as_os_str().to_owned();
-    name.push(".bound");
-    PathBuf::from(name)
+    beside(file, ".bound")
+}
+
+fn ended_file(file: &Path) -> PathBuf {
+    beside(file, ".ended")
 }
 
 impl Trust {
@@ -80,7 +94,7 @@ impl Trust {
     pub fn open(file: &Path) -> Self {
         use ultar_svckit::store::{load, StoreError};
         let peers: BTreeMap<String, Paired> = load(file).unwrap_or_default();
-        let peers_ids: std::collections::BTreeSet<String> = peers.keys().cloned().collect();
+        let peers_ids: BTreeSet<String> = peers.keys().cloned().collect();
         let bound = match load(&bound_file(file)) {
             Ok(bound) => bound,
             Err(StoreError::Missing) => BTreeMap::new(),
@@ -94,10 +108,12 @@ impl Trust {
             own: None,
             fresh: match load(&fresh_file(file)) {
                 Ok(fresh) => fresh,
-                Err(StoreError::Missing) => std::collections::BTreeSet::new(),
+                Err(StoreError::Missing) => BTreeSet::new(),
                 // Which devices sign their channels is not known any more: in doubt all must.
-                Err(_) => peers_ids.clone(),
+                Err(_) => peers_ids,
             },
+            ended: load(&ended_file(file)).unwrap_or_default(),
+            partings: 0,
             wall: 0,
             refused: BTreeMap::new(),
         }
@@ -119,6 +135,37 @@ impl Trust {
         match &self.file {
             Some(file) => ultar_svckit::store::save(&bound_file(file), &self.bound).is_ok(),
             None => true,
+        }
+    }
+
+    /// The pairing with `id` is over, or begins anew: nothing shared with it until now counts.
+    /// Written down first, so that no end of this service in between loses it.
+    pub(crate) fn over(&mut self, id: &str) {
+        self.partings += 1;
+        if self.ended.insert(id.to_owned()) {
+            self.save_ended();
+        }
+    }
+
+    /// The devices the launcher has to hear of ([`Trust::over`]), and the count of partings that
+    /// goes with [`Trust::told`].
+    pub(crate) fn ended(&self) -> (&BTreeSet<String>, u64) {
+        (&self.ended, self.partings)
+    }
+
+    /// The launcher ended what was shared with them. Another pairing ended meanwhile (`partings`
+    /// is an older count): it hears the whole list again.
+    pub(crate) fn told(&mut self, partings: u64) {
+        if partings == self.partings {
+            self.ended.clear();
+            self.save_ended();
+        }
+    }
+
+    fn save_ended(&self) {
+        if let Some(file) = &self.file {
+            // (not written: the launcher still hears it from memory, unless this service ends)
+            let _ = ultar_svckit::store::save(&ended_file(file), &self.ended);
         }
     }
 
@@ -197,6 +244,9 @@ impl Trust {
     /// Pairs `id` with the default rights. A device key kept for an earlier pairing of
     /// `id` is forgotten ([`Trust::pin`] keeps the one of this pairing).
     pub fn add(&mut self, id: &str, key: &[u8], name: &str, kind: &str) -> bool {
+        if self.peers.contains_key(id) {
+            self.over(id);
+        }
         self.refused.remove(id);
         if self.bound.remove(id).is_some() && !self.save_bound() {
             return false;
@@ -215,6 +265,9 @@ impl Trust {
 
     /// Forgets `id`; `false` when it was not paired.
     pub fn remove(&mut self, id: &str) -> bool {
+        if self.peers.contains_key(id) {
+            self.over(id);
+        }
         self.refused.remove(id);
         let was = self.peers.remove(id).is_some() && self.save();
         if self.bound.remove(id).is_some() {
@@ -422,6 +475,33 @@ mod tests {
         assert_eq!(again.get("abc").unwrap().rights.len(), 2);
         let mut again = again;
         assert!(again.remove("abc") && !again.remove("abc"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_ended_pairing_stays_written_down_until_the_launcher_heard_of_it() {
+        let dir = std::env::temp_dir().join(format!("mesh-ended-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("peers");
+        let mut trust = Trust::open(&file);
+        assert!(trust.add("abc", &[7; 32], "Phone", "phone") && !trust.remove("xyz"));
+        assert!(trust.ended().0.is_empty(), "a first pairing ends nothing");
+        assert!(trust.remove("abc"));
+        // the service starts again before the launcher was reached
+        let mut again = Trust::open(&file);
+        let (ended, heard) = again.ended();
+        assert!(ended.contains("abc"));
+        // while it hears that, another device is paired anew
+        assert!(again.add("def", &[8; 32], "Desk", "desktop"));
+        assert!(again.add("def", &[8; 32], "Desk", "desktop"));
+        again.told(heard);
+        assert!(
+            again.ended().0.contains("def"),
+            "it did not hear of this one"
+        );
+        let heard = again.ended().1;
+        again.told(heard);
+        assert!(again.ended().0.is_empty() && Trust::open(&file).ended().0.is_empty());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

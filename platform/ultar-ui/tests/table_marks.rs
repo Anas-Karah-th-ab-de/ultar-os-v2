@@ -1,12 +1,15 @@
 //! Marking rows of a table by checkbox and dragging what is marked (OFFEN-PLAN 9.4): what a click
 //! on a box does, what the header's box says, what goes along with a dragged row or tile, and when
-//! a drag has left the window. And what the menu of a row or tile is about.
+//! a drag has left the window. And what the menu of a row or tile is about, and how a tile shows a
+//! long name.
 
 mod common;
 
 use common::{press, release};
+use ultar_ui::audit;
 use ultar_ui::event::{ActionKind, Event, Key, Modifiers, PointerButton, Response};
 use ultar_ui::layout::Flex;
+use ultar_ui::snapshot::render;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{NodeId, Role, Ui};
 use ultar_ui::widgets::{Label, List, ListItem, Menu, MenuItem, Table};
@@ -284,4 +287,46 @@ fn a_menu_chooses_the_tile_it_opens_at() {
     assert_eq!(right_click(&mut ui, beside), [SelectionChanged, Opened]);
     assert!(ui.selected_rows(list).unwrap().is_empty());
     assert_eq!(ui.menu_owner(), Some(list));
+}
+
+/// A tile shows a long name on two lines, as the desktop does; one that needs more is cut before
+/// its end, so that the ending is seen. A short name's tile is as low as on the board.
+#[test]
+fn a_tile_shows_a_long_name_on_two_lines_with_its_ending() {
+    let names = [
+        "a.txt",
+        "probe-tunnel.conf",
+        "Abrechnung_der_Reisekosten_im_Dezember_2026.xlsx",
+        "صورة_من_رحلة_الصيف_الطويلة_إلى_البحر.jpeg",
+    ];
+    for lang in [Lang::En, Lang::Ar] {
+        let mut ui = common::ui(lang, ThemeKind::Dark, SURFACE);
+        let root = ui.root();
+        let mut list = List::new().name(Label::key("demo.files"));
+        list.flex = Flex::row();
+        let list = ui.add(root, list).unwrap();
+        let tiles = names.map(|name| {
+            let tile = ListItem::new(Label::name(name)).tile();
+            ui.add(list, tile).unwrap()
+        });
+        let (_, seen) = audit::record(|| render(&mut ui).unwrap());
+        let tiles = tiles.map(|id| ui.rect(id).unwrap());
+        assert!(tiles[0].h < tiles[1].h && tiles[1].h == tiles[2].h);
+        for (i, (name, tile)) in names.iter().zip(&tiles).enumerate() {
+            let shown = seen.texts.iter().find(|t| {
+                let text = t.text.trim_matches(['\u{2068}', '\u{2069}']);
+                text.chars().take(5).eq(name.chars().take(5))
+            });
+            let shown = shown.unwrap_or_else(|| panic!("{name}: {seen:?}"));
+            let (cut, lines) = (shown.truncated, shown.lines.len());
+            assert_eq!((cut, lines), (i > 1, if i == 0 { 1 } else { 2 }), "{name}");
+            let ending = name.rsplit('.').next().unwrap();
+            let text = shown.text.trim_end_matches('\u{2069}');
+            assert!(text.ends_with(ending), "{text}");
+            for line in &shown.lines {
+                assert!(line.x >= tile.x && line.right() <= tile.right() + 0.5);
+                assert!(line.bottom() <= tile.bottom() + 0.5, "{line:?} {tile:?}");
+            }
+        }
+    }
 }

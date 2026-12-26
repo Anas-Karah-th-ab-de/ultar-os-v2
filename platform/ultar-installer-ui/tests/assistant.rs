@@ -12,7 +12,7 @@ use ultar_installer_ui::action::Act;
 use ultar_installer_ui::assistant::{AssistantPage, AssistantSetup, Fit, ModelSource, OfferedPack};
 use ultar_installer_ui::components::Component;
 use ultar_installer_ui::firstboot_settings::selection_text;
-use ultar_installer_ui::wizard::Step;
+use ultar_installer_ui::wizard::{DiskMode, Step};
 use ultar_installer_ui::InstallerApp;
 use ultar_ui::event::Event;
 use ultar_ui::tokens::ThemeKind;
@@ -232,6 +232,37 @@ fn without_the_component_there_is_no_page_and_no_models_record() {
     let a = app.model.wizard.answers();
     assert_eq!(a.get("models_source"), None);
     assert!(!selection_text(&a).contains("[models]"));
+}
+
+/// The medium is taken out for the restart, but the model comes from it: the last page asks for the
+/// stick again, and only then (a repair chooses no model).
+#[test]
+fn the_last_page_asks_for_the_stick_again_when_the_model_comes_from_it() {
+    let asked = |source: ModelSource, assistant: bool, mode: DiskMode| {
+        let (_dir, mut app) = at_components(AssistantSetup { source, ..stick() });
+        if !assistant {
+            app.model.wizard.components.remove(&Component::Assistant);
+        }
+        app.model.wizard.layout.mode = mode;
+        app.model.wizard.step = Step::Done;
+        app.rebuild().unwrap();
+        let tree = app.ui.a11y_tree();
+        let names = tree.iter().filter_map(|n| n.name.as_ref());
+        let tr = app.ui.translator();
+        let said: Vec<_> = names.map(|l| l.resolve(tr).into_owned()).collect();
+        let done = match mode {
+            DiskMode::Repair => "installer.repair.done",
+            _ => "installer.done",
+        };
+        assert!(said.iter().any(|s| s.contains(&*tr.t(done))));
+        let stick = tr.t("installer.done.stick");
+        said.iter().any(|s| s.contains(&*stick))
+    };
+    let whole = DiskMode::Whole;
+    assert!(asked(ModelSource::Stick, true, whole));
+    assert!(!asked(ModelSource::Server, true, whole));
+    assert!(!asked(ModelSource::Stick, false, whole));
+    assert!(!asked(ModelSource::Stick, true, DiskMode::Repair));
 }
 
 #[test]

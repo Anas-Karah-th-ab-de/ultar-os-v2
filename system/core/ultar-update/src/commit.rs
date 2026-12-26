@@ -4,6 +4,7 @@ use crate::bootctl::{BootControl, Slot};
 use crate::engine::Engine;
 use crate::error::UpdateError;
 use crate::fault::Step;
+use crate::fsutil::unless_only_read;
 use crate::health::HealthCheck;
 use crate::history::HistoryKind;
 use crate::journal::Journal;
@@ -90,7 +91,7 @@ impl<B: BootControl> Engine<B> {
 
     fn give_up_running_slot(&mut self, active: Slot) -> Result<BootOutcome, UpdateError> {
         let version = self.slot_manifest(active).map(|m| m.version);
-        self.reject_slot(active)?;
+        unless_only_read(self.reject_slot(active))?;
         self.boot.mark_unbootable(active)?;
         Journal::Idle.store(&self.journal_path())?;
         self.log(

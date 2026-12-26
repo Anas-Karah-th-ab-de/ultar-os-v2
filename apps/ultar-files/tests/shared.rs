@@ -10,7 +10,7 @@ use ultar_files::fs::{AreaId, Loc};
 use ultar_files::outer::{SHARE_APP, SHARE_DEVICE, SHARE_PAGE};
 use ultar_files::overview::Page;
 use ultar_files::service::places::{Area, AreaKind};
-use ultar_files::service::Device;
+use ultar_files::service::{Device, Share};
 use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
 use ultar_ui::event::{ActionKind, Key, Modifiers, PointerButton};
@@ -204,6 +204,33 @@ fn the_page_says_who_has_what_copies_anew_and_ends_it() {
     click(&mut app, nodes[1]);
     assert_eq!(app.state.folder, Loc::root(AreaId::Documents));
     assert_eq!(app.state.sides.over.page, Page::Folder);
+}
+
+/// (G1, 2026-12-26: the row read "oyd6y43whaq4bdhcr56b · …" after the phone was unpaired.)
+#[test]
+fn a_share_for_a_device_that_is_not_paired_any_more_is_said_in_words_and_can_end() {
+    let (r, places) = world();
+    places.borrow_mut().shares.push(Share {
+        id: "s1".into(),
+        target: "mesh:oyd6y43whaq4bdhcr56b".into(),
+        place: "files://documents/Vertr%C3%A4ge".into(),
+        folder: true,
+        since: DAY,
+    });
+    for (lang, words) in [
+        (Lang::De, "Gerät, das gerade nicht im Verbund ist"),
+        (Lang::En, "Device not in your mesh now"),
+    ] {
+        let mut app = start(&r, &places, lang, WIDE);
+        press(&mut app, Target::SharedPage);
+        let line = said(&app, &Target::Share(0));
+        assert!(line.starts_with(words), "{line}");
+        assert!(app.built().node(&Target::Unshare(0)).is_some());
+    }
+    let mut app = start(&r, &places, Lang::De, WIDE);
+    press(&mut app, Target::SharedPage);
+    press(&mut app, Target::Unshare(0));
+    assert!(places.borrow().shares.is_empty());
 }
 
 /// Chooses entry `at` of the phone's places menu.

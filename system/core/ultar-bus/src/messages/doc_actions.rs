@@ -53,6 +53,9 @@ pub const ERROR_WRITE: u32 = 7;
 /// `Service(code)`: another program wrote the file meanwhile; nothing was written.
 pub const ERROR_BUSY: u32 = 8;
 
+/// How [`FindFiles`] tells that there is none: the helper knows by it that the file is not there.
+pub const NO_FILE: &str = "no file is called like this";
+
 /// How an action is reached.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Way {

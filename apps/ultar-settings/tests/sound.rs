@@ -156,16 +156,59 @@ fn the_microphones_go_by_their_names_and_automatic_says_which_one_it_is() {
     world.borrow_mut().system.connect.inputs = mics(two, true);
     let size = content_size(1024.0, 768.0);
     let mut app = app(&world, Lang::De, ThemeKind::Dark, size, "sound");
-    assert_eq!(chosen(&mut app), "Automatisch (Logitech USB-Mikrofon)");
-    choose_next(&mut app, Act::SoundInput);
-    choose_next(&mut app, Act::SoundInput);
+    let mic = Act::SoundInput;
+    assert_eq!(chosen(&mut app, mic), "Automatisch (Logitech USB-Mikrofon)");
+    choose_next(&mut app, mic);
+    choose_next(&mut app, mic);
     assert_eq!(last(&world), "audio.set_input cam");
-    assert_eq!(chosen(&mut app), "Logitech USB-Mikrofon");
+    assert_eq!(chosen(&mut app, mic), "Logitech USB-Mikrofon");
 }
 
-/// What the list of the microphones shows while it is closed.
-fn chosen(app: &mut App) -> String {
-    let node = app.view.node(Act::SoundInput).expect("the microphones");
+/// A monitor that plays goes by the name it gives itself, behind its plug (OFFEN-PLAN 4.12).
+#[test]
+fn a_monitor_goes_by_the_name_it_gives_itself() {
+    let world = world();
+    let monitor = DeviceName {
+        kind: DeviceKind::DisplayPort,
+        ..DeviceName::called("VX3218")
+    };
+    let named = |id: &str, name: &DeviceName, active| Output {
+        name: name.clone(),
+        ..out(id, "", active)
+    };
+    let socket = DeviceName::from(DeviceKind::Headphones);
+    {
+        let mut w = world.borrow_mut();
+        let two = vec![
+            named("bild", &monitor, true),
+            named("card0", &socket, false),
+        ];
+        w.system.connect.outputs = Some(two);
+        w.audio = w.audio.take().map(|a| AudioState {
+            output: monitor,
+            output_id: Some("bild".into()),
+            ..a
+        });
+    }
+    let size = content_size(1024.0, 768.0);
+    let mut app = app(&world, Lang::De, ThemeKind::Dark, size, "sound");
+    let output = Act::SoundOutput;
+    assert_eq!(chosen(&mut app, output), "DisplayPort: VX3218");
+    choose_next(&mut app, output);
+    assert_eq!(last(&world), "audio.set_output card0");
+    assert_eq!(chosen(&mut app, output), "Kopfhöreranschluss");
+    // handed back: "automatic" is the first entry and says what it took
+    let list = app.view.node(output).expect("the outputs");
+    click(&mut app, list);
+    key(&mut app, Key::Home);
+    key(&mut app, Key::Enter);
+    assert_eq!(last(&world), "audio.set_output ");
+    assert_eq!(chosen(&mut app, output), "Automatisch (Kopfhöreranschluss)");
+}
+
+/// What the list of the devices shows while it is closed.
+fn chosen(app: &mut App, act: Act) -> String {
+    let node = app.view.node(act).expect("the devices");
     let mut tree = app.ui.a11y_tree().into_iter();
     let shown = tree.find(|n| n.id == node && n.part.is_none());
     let value = shown.and_then(|n| n.value).expect("what is chosen");

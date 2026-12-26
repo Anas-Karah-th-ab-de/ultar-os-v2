@@ -25,8 +25,8 @@
 //! bleibt – ein Medium unter ihr startet nicht (`integration/boot-ab.md`). Die Antworten der
 //! Ersteinrichtung bleiben leer: Konten und Einstellungen liegen auf `/data`.
 //!
-//! Die Tafel dazu (`design/entwuerfe`, `InstallerRepair`) ist ein Entwurf; der Assistent bietet den
-//! Modus erst nach ihrer Freigabe an (OFFEN-PLAN P5.7).
+//! Der Assistent bietet das Reparieren im Schritt „Datenträger“ an ([`crate::repair`], Tafel
+//! `InstallerRepair`), ohne Oberfläche geht es über [`crate::headless_repair`].
 
 use super::answers::Answers;
 use super::device::{BlockDevice, FileDevice};
@@ -182,27 +182,43 @@ fn not_older(
     dst: &mut dyn BlockDevice,
     parts: &[(Target, Existing)],
 ) -> Result<(), EngineError> {
-    let place = |name: &str| parts.iter().find(|(t, _)| t.name == name);
     let medium = medium_version(src, parts.iter().map(|(t, _)| t));
-    let table = place(layout::BOOTCTL_PART).and_then(|(_, e)| {
+    let place = |name: &str| parts.iter().find(|(t, _)| t.name == name).map(|(_, e)| e);
+    match (medium, installed(dst, place)) {
+        (Some(m), Some(i)) if m < i => Err(EngineError::Older(m, i)),
+        _ => Ok(()),
+    }
+}
+
+/// The version of the newest confirmed kernel of the slots on `dst`; `place` finds a partition by
+/// its name.
+fn installed<'a>(
+    dst: &mut dyn BlockDevice,
+    place: impl Fn(&str) -> Option<&'a Existing>,
+) -> Option<u64> {
+    let table = place(layout::BOOTCTL_PART).and_then(|e| {
         SlotTable::newest(layout::TABLE_COPY_OFFSETS.map(|o| {
             let mut b = [0u8; TABLE_LEN];
             dst.read_at(e.first * 512 + o, &mut b).ok()?;
             SlotTable::decode(&b).ok()
         }))
     });
-    let installed = [Slot::A, Slot::B]
+    [Slot::A, Slot::B]
         .into_iter()
         .filter(|s| table.as_ref().is_none_or(|t| t.slot(*s).successful))
         .filter_map(|s| {
-            let (_, e) = place(layout::kernel_part(s))?;
+            let e = place(layout::kernel_part(s))?;
             kernel_version(dst, e.first * 512, e.bytes())
         })
-        .max();
-    match (medium, installed) {
-        (Some(m), Some(i)) if m < i => Err(EngineError::Older(m, i)),
-        _ => Ok(()),
-    }
+        .max()
+}
+
+/// The version of the Ultar OS on `target`; `None`: its kernels do not tell. Only reads, and
+/// nothing of the data partition.
+pub fn version_on(target: &DiskInfo) -> Option<u64> {
+    let table = target.table.as_ref()?;
+    let mut dst = FileDevice::open_read(&target.path).ok()?;
+    installed(&mut dst, |name| table.iter().find(|e| e.name == name))
 }
 
 fn verified(

@@ -83,6 +83,23 @@ impl Notes {
         self.list.truncate(MAX_NOTES);
     }
 
+    /// What was said before this shell was there and is still open (`notify.list`): what the
+    /// device has to say about itself at its start comes while nobody is signed in. What is
+    /// important is on the screen too. Only of the system itself – until the notification
+    /// service learnt who is in front now, an app's could be the person's before.
+    pub fn take_open(&mut self, open: Vec<Posted>, now: u64) {
+        let own =
+            |p: &Posted| p.post.category == Category::System && p.sender.starts_with("system.");
+        for posted in open.into_iter().filter(own) {
+            let id = posted.id;
+            let banner = posted.show.banner && posted.post.urgency == Urgency::High;
+            self.add(posted);
+            if banner {
+                self.show_banner(id, now);
+            }
+        }
+    }
+
     /// The shell's own notice that `app` could not open what was asked (`launcher.start`
     /// refused the place or a second window), shown as a banner. Its ids count down from
     /// [`LOCAL_IDS`] so that they never meet the notification service's.
@@ -457,6 +474,36 @@ mod tests {
         // The shell's own notice flashes too (it shows a banner).
         n.post_notice("org.ultar.shell", "desk.service.failed", 10);
         assert!(n.take_flash());
+    }
+
+    #[test]
+    fn what_the_system_said_before_the_shell_was_there_is_not_lost() {
+        let said = |id: u64, sender: &str, category: Category, urgency: Urgency| {
+            let mut p = posted(id, "org.ultar.volumes");
+            p.sender = sender.into();
+            (p.post.category, p.post.urgency) = (category, urgency);
+            p
+        };
+        let mut quiet = said(5, "system.volumed", Category::System, Urgency::High);
+        quiet.show.banner = false; // ("do not disturb")
+        let mut n = Notes::default();
+        n.take_open(
+            vec![
+                said(1, "system.volumed", Category::System, Urgency::High),
+                said(2, "system.updated", Category::System, Urgency::Normal),
+                // (perhaps of the person before)
+                said(3, "app.chat", Category::Message, Urgency::High),
+                said(4, "app.chat", Category::System, Urgency::High),
+                quiet,
+            ],
+            10,
+        );
+        let ids = |notes: &[&Note]| notes.iter().map(|n| n.id).collect::<Vec<_>>();
+        assert_eq!(ids(&n.list().iter().collect::<Vec<_>>()), [5, 2, 1]);
+        assert_eq!(ids(&n.banners(10)), [1], "what is important, until closed");
+        // it came over the topic as well: once
+        n.add(said(1, "system.volumed", Category::System, Urgency::High));
+        assert_eq!(n.list().len(), 3);
     }
 
     #[test]

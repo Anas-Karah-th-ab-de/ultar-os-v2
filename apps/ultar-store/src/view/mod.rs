@@ -240,14 +240,16 @@ pub fn build(ui: &mut Ui, store: &Store, hits: &mut HitMap) -> Result<(), UiErro
     Ok(())
 }
 
-/// The resolved name of a catalogue app as a `String` (for message args).
+/// What an app is called, as a `String` (for message args): by the catalogue; one that this
+/// catalogue does not carry by its own signed manifest, which the launcher read; else by its id
+/// in a readable form.
 pub(crate) fn resolved_name(store: &Store, id: &str, ui: &Ui) -> String {
-    match store.entry(id) {
-        Some(app) => loc_label(&app.name, ui)
-            .resolve(ui.translator())
-            .into_owned(),
-        None => id.to_string(),
+    if let Some(app) = store.entry(id) {
+        return app.name.text(ui.env().lang).to_string();
     }
+    let about = store.installed_app(id).and_then(|app| app.about.as_ref());
+    let of_id = || ultar_ui::icon::family::name_of_id(id);
+    about.map_or_else(of_id, |about| about.name.clone())
 }
 
 /// A block container (column) added to `parent`.
@@ -270,12 +272,9 @@ pub(crate) fn loc_label(loc: &Loc, ui: &Ui) -> Label {
     Label::data(loc.text(ui.env().lang))
 }
 
-/// The name of one catalogue app (data), or the id when the catalogue lacks it.
+/// [`resolved_name`] as a label (data).
 pub(crate) fn app_name(store: &Store, id: &str, ui: &Ui) -> Label {
-    match store.entry(id) {
-        Some(app) => loc_label(&app.name, ui),
-        None => Label::data(id),
-    }
+    Label::data(&resolved_name(store, id, ui))
 }
 
 /// Whether the compact (phone) layout is active for the current window size.

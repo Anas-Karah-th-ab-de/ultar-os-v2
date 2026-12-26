@@ -46,7 +46,7 @@ pub fn size_text(bytes: u64) -> String {
 }
 
 /// "App · size · opens at the same place", as far as each part is known.
-fn detail(p: &AskHandoff, tr: &Translator) -> String {
+fn detail(p: &AskHandoff, tr: &Translator) -> Label {
     let mut parts: Vec<String> = Vec::new();
     if !p.app.is_empty() {
         // The app's name as the shell shows it everywhere else.
@@ -58,7 +58,7 @@ fn detail(p: &AskHandoff, tr: &Translator) -> String {
     if p.stage == Stage::State {
         parts.push(tr.t("dialog.handoff.same_place").into_owned());
     }
-    parts.join(" · ")
+    Label::line(&parts)
 }
 
 /// The box that names what is offered.
@@ -76,7 +76,7 @@ fn offered(view: &mut View, root: NodeId, p: &AskHandoff, tr: &Translator) -> Re
         .overflow(Overflow::Wrap);
     view.ui
         .add(column, Text::new(Label::name(&what)).spec(strong))?;
-    let line = Text::new(Label::data(&detail(p, tr))).spec(ON_CARD);
+    let line = Text::new(detail(p, tr)).spec(ON_CARD);
     view.ui.add(column, line.color(ColorRole::TextMuted))?;
     if p.draft {
         let who: String = plain_name(&p.from_name).chars().take(64).collect();

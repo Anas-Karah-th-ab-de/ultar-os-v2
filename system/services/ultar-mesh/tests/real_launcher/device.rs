@@ -35,7 +35,9 @@ pub struct Device {
     pub browser: Client,
     admin: Client,
     launcher: Option<Daemon>,
-    _mesh: Daemon,
+    mesh: Option<Daemon>,
+    /// Its name, its port and that of the other device.
+    listens: (String, u16, Option<u16>),
     broker: Option<Broker>,
 }
 
@@ -125,7 +127,6 @@ impl Device {
             let options = ClientOptions::named(identity);
             Client::connect(&dir.join("bus").join(identity), options).unwrap()
         };
-        let mesh = start_mesh(&dir, name, port, setup.peer);
         let mut device = Self {
             shell: client("system.shell"),
             files: client("app.files"),
@@ -133,17 +134,31 @@ impl Device {
             browser: client("app.browser"),
             admin: client("system.admin"),
             launcher: None,
-            _mesh: mesh,
+            mesh: None,
+            listens: (name.to_owned(), port, setup.peer),
             broker: Some(broker),
             dir,
         };
+        device.start_mesh();
         device.start_launcher();
         device
     }
 
+    /// Starts the mesh; one that runs is ended hard first.
+    pub fn start_mesh(&mut self) {
+        drop(self.mesh.take());
+        let (name, port, peer) = &self.listens;
+        self.mesh = Some(start_mesh(&self.dir, name, *port, *peer));
+    }
+
+    /// Ends the launcher hard.
+    pub fn stop_launcher(&mut self) {
+        drop(self.launcher.take());
+    }
+
     /// Starts the launcher; one that runs is ended hard first, like a crash.
     pub fn start_launcher(&mut self) {
-        drop(self.launcher.take());
+        self.stop_launcher();
         let mut command = Command::new(program("ultar-launcher"));
         command.arg("--config").arg(self.dir.join("launcher.toml"));
         if is_root() {

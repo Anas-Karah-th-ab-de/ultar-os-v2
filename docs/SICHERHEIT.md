@@ -12,7 +12,7 @@ und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher
 | Start | Secure Boot mit eigenen Schlüsseln, signierter Lader und Kern, Systempartition blockweise geprüft (Verity), Messung ins TPM | Gerät (Prüfschlüssel, 24. und 25.12.2026) |
 | Update | signiert, zweiter Slot, Probestart, automatischer Rückfall, ältere Fassungen abgelehnt | Gerät (Laborabbild, 24.12.2026) |
 | Daten | `/data` immer verschlüsselt und mit Prüfsumme je Block; Schlüssel im TPM mit PIN oder über Passphrase | Gerät (25.12.2026); Abweisen veränderter Blöcke QEMU |
-| Kern | ASLR, KASLR, W^X, SMEP/SMAP, KPTI bei Bedarf, Schutzseite unter jedem Stapel, Systemaufruf-Filter für jeden Dienst. In Programmen wirkte die Schutzseite unter Fadenstapeln bis zum 25.12.2026 nicht (N-150), und der Code kleiner Bibliotheken bleibt noch beschreibbar (N-163) | Gerät (`schutztest`, 25.12.2026) und QEMU |
+| Kern | ASLR, KASLR, W^X, SMEP/SMAP, KPTI bei Bedarf, Schutzseite unter jedem Stapel, Systemaufruf-Filter für jeden Dienst. In Programmen wirkte die Schutzseite unter Fadenstapeln bis zum 25.12.2026 nicht (N-150), und der Code kleiner Bibliotheken war beschreibbar (N-163) | Gerät (`schutztest`, 25.12.2026) und QEMU |
 | Geräte | jedes Gerät erreicht per DMA nur seinen eigenen Speicher (VT-d, AMD-Vi); ohne IOMMU bleiben DMA-Geräte gesperrt | Gerät (VT-d, 25.12.2026: 31 Bereiche, kein Verstoß), QEMU (AMD-Vi) |
 | Anschlüsse nach außen | ein Gerät an USB4 bekommt PCIe erst nach einem Ja zu genau diesem Gerät | QEMU (25.12.2026); ein Dock fehlt |
 | Dienste | eigene Benutzerkennung, nur erklärte Rechte, Netz je Dienst abschaltbar | QEMU |
@@ -72,7 +72,7 @@ Protokoll).
 | Bild einer Webseite in der Reader-Engine | Browser (`engine/reader/images.rs`) | dieses Bild |
 | Foto oder Video im Ordner der Kamera | Kamera (`gallery.rs`) | seine Vorschau |
 | Symbol eines Linux-, Windows- oder Android-Programms | Dienst `ultar-foreign` (`symbol.rs`) | das Symbol |
-| Bild für „Text lesen“ | ohnehin ein eigener Dienst (`ultar-ocrd`) | die Antwort; nach zehn Abstürzen, jeder binnen zehn Sekunden nach seinem Start, bleibt er aus, bis das Gerät neu startet |
+| Bild für „Text lesen“ | ohnehin ein eigener Dienst (`ultar-ocrd`) | die Antwort; nach zehn Abstürzen hintereinander, jeder binnen zehn Sekunden nach seinem Start, ruht er fünf Minuten, dann weckt ihn die nächste Frage wieder. Die App sagt das |
 | Filme, Musik, Bilder der angeschlossenen Kamera; Word, Excel, Kalender, Archive außer RAR (mit Fuzz-Zielen) | noch die App selbst | die App |
 
 Beleg: Linux, 25.12.2026 (a8b20294a, `cargo test` für `ultar-apart` und die genannten Programme außer `ultar-ocrd`: 1658 Prüfungen grün,
@@ -111,10 +111,7 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-18, N-23 | mittel | Weg für Installationen mit altem Prüfsummenformat | 7.34 |
 | N-46 | hoch | Auf dem Konto-Server gilt die Marke eines entfernten Geräts bis zu 30 Tage weiter; behoben im Code, nicht ausgerollt | 7.9 |
 | N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
-| N-163 | mittel | Der Code kleiner Bibliotheken ist in Programmen zugleich schreibbar und ausführbar | in Arbeit |
-| N-167 | niedrig | Die Liste der WLAN-Netze rutscht unter dem Zeiger, ein Klick trifft die falsche Zeile | 11.27 |
 | N-168 | niedrig | Programme lassen sich nicht anhalten (`SIGSTOP`, Strg+Z) | 3.40 |
-| N-170 | niedrig | Sind alle Inodes einer ext4-Platte vergeben, meldet der Kern einen Lesefehler statt „kein Platz“ | in Arbeit |
 
 **Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 146 weitere Befunde (N-25 bis N-170), 37 davon stehen als hoch
 im Register. 57 stammen aus drei gezielten Durchsichten des neuen Codes durch dieselbe KI, von der der meiste Code stammt; eine Prüfung von außen
@@ -127,7 +124,7 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen ist N-148; in Arbeit sind N-163, N-167, N-168 und N-170. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
+Offen ist N-148; in Arbeit ist N-168. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
 behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt der Lauf am Gerät.
 
 **Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 56 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates

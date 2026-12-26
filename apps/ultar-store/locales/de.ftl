@@ -25,10 +25,18 @@ store.section.categories.desc = Alles im Store, nach Thema.
 store.badge.installed = Installiert
 store.badge.not-installed = Nicht installiert
 store.badge.update = Update verfügbar
-store.badge.chosen = Bei der Installation gewählt
+store.badge.chosen = Gewählt
+store.badge.no-package = Noch kein Paket
 store.badge.running = Wird installiert…
-store.chosen.title = { $count } bei der Installation gewählte Komponenten sind noch nicht installiert
-store.chosen.message = Unten sind sie markiert. Öffne eine Komponente, um sie mit ihren Rechten zu installieren.
+store.card.install = Installieren…
+store.chosen.title = {count ->
+    [one] Eine bei der Installation gewählte Komponente ist noch nicht installiert
+   *[other] {count} bei der Installation gewählte Komponenten sind noch nicht installiert
+}
+store.chosen.message = Unten mit „Gewählt“ markiert: Öffne die Seite einer Komponente, um sie mit ihren Rechten zu installieren.
+store.chosen.message-absent = Unten mit „Gewählt“ markiert: Öffne die Seite einer Komponente, um sie mit ihren Rechten zu installieren. Noch kein Paket in dieser Quelle: {names}.
+store.chosen.absent.title = Für bei der Installation Gewähltes gibt es hier noch kein Paket
+store.chosen.absent.message = {names}: lässt sich aus dieser Quelle noch nicht installieren. Sobald es ein Paket gibt, steht hier der Knopf dafür.
 store.open = Öffnen
 store.aria.open = {name} öffnen
 store.aria.details = {name}: Details
@@ -37,16 +45,21 @@ store.publisher.unverified = {publisher} · ungeprüft
 store.publisher.verified_from = {publisher} · {source} · geprüft
 store.publisher.unverified_from = {publisher} · {source} · ungeprüft
 store.note.sizes = — = Größe läuft zur Laufzeit; die Spezifikation nennt keinen Wert.
-store.note.discover = — = Größe kommt zur Laufzeit aus dem Katalog; die Spezifikation nennt keinen Wert. Installieren und Entfernen stehen auf der App-Seite.
+store.note.discover = — = Größe nicht bekannt. Installieren und Entfernen stehen auf der App-Seite.
 store.size.unknown = —
 
 store.app.install = Installieren
 store.app.unavailable = In dieser Quelle noch nicht verfügbar.
+store.unknown.title = „{name}“ wurde nicht gefunden
+store.unknown.not-listed = Diese App steht nicht im Katalog dieser Quelle und ist auf diesem Gerät nicht installiert. Vielleicht heißt sie jetzt anders oder wurde aus dem Store genommen. Schau unter „Entdecken“ nach oder benutze eine Offline-Quelle.
+store.unknown.unreached = Der Store-Server antwortet gerade nicht, und in der letzten Fassung des Katalogs steht diese App nicht. Prüfe die Verbindung und versuche es erneut, oder benutze eine Offline-Quelle.
 store.app.update = Aktualisieren
 store.app.remove = Entfernen
 store.app.cancel = Abbrechen
 store.app.busy = Möglich, sobald die laufende Installation, Aktualisierung oder Entfernung fertig ist.
 store.app.size = Größe
+store.app.size.system = Teil des Systems
+store.app.size.data = deine Daten: {size}
 store.app.version = Version
 store.app.source = Quelle
 store.app.permissions = Rechte in Klartext
@@ -58,7 +71,7 @@ store.app.installed-version = Installierte Version: {version}
 store.app.description = Beschreibung
 store.app.changes = Änderungen
 store.app.changes.empty = Dieser Katalog enthält kein Änderungsprotokoll.
-store.note.app-page = — = Größe und Version kommen zur Laufzeit aus dem Katalog; die Spezifikation nennt keine Werte.
+store.note.app-page = — = nicht bekannt.
 store.app.free-space = Freier Platz wird zur Laufzeit geprüft
 store.progress.preparing = Wird vorbereitet…
 store.progress.percent = {percent} %
@@ -74,6 +87,7 @@ store.installed.on-device = Auf diesem Gerät installiert
 store.installed.size = Größe: {size}
 store.installed.size.measured = Größe: {size} (gemessen, mit deinen Daten)
 store.installed.size.catalog = Größe: {size} (laut Katalog, ohne deine Daten)
+store.installed.size.system = Teil des Systems · deine Daten: {size}
 store.installed.last-used = Zuletzt benutzt: {when}
 store.installed.last-used.never = Nie geöffnet
 store.installed.empty = Aus dem Store ist noch nichts installiert.
@@ -87,7 +101,10 @@ store.updates.apps = App-Aktualisierungen
 store.updates.system = System-Aktualisierungen
 store.updates.system-desc = Das System wechselt zwischen zwei Slots; der Neustart kommt, wann du willst. Systemupdates verwaltet der Updater.
 store.updates.none = Alles ist aktuell.
-store.updates.available = {count} Aktualisierungen verfügbar
+store.updates.available = {count ->
+    [one] Eine Aktualisierung verfügbar
+   *[other] {count} Aktualisierungen verfügbar
+}
 store.updates.keep-data = Bei Aktualisierungen bleibt erhalten, was du in den Apps gespeichert hast.
 store.updates.news = Was ist neu
 store.updates.update-all = Alle aktualisieren

@@ -1,7 +1,9 @@
 //! Repeated pieces: the desktop card of one app, the compact row, the
 //! publisher line and the status badge (boards Store / CompactStore).
 
-use super::{app_name, app_sign, icon_by_name, loc_label, summary, HitMap};
+use super::{
+    app_name, app_sign, icon_by_name, loc_label, resolved_name, size_text, summary, HitMap,
+};
 use crate::action::StoreAction;
 use crate::catalog::CatalogApp;
 use crate::state::Store;
@@ -13,7 +15,8 @@ use ultar_ui::widgets::{Badge, Button, ButtonVariant, Label, ListItem, Text, Ton
 
 /// The status pill of an app (board: green check `Installed`, grey `Not
 /// installed`; an available update the accent pill; chosen at the installation and not
-/// installed yet the accent pill `Chosen at installation`).
+/// installed yet the accent pill `Chosen` – or, without a package in this source, that there is
+/// none).
 pub(crate) fn badge_for(store: &Store, id: &str) -> Badge {
     if let Some(running) = running_badge(store, id) {
         return running;
@@ -28,6 +31,8 @@ pub(crate) fn badge_for(store: &Store, id: &str) -> Badge {
         }
     } else if store.is_chosen_missing(id) {
         Badge::new(Label::key("store.badge.chosen")).tone(Tone::Accent)
+    } else if store.is_chosen_absent(id) {
+        Badge::new(Label::key("store.badge.no-package")).tone(Tone::Neutral)
     } else {
         Badge::new(Label::key("store.badge.not-installed")).tone(Tone::Neutral)
     }
@@ -104,21 +109,27 @@ pub(crate) fn card_of(
     // it takes what the tallest card of the row leaves: the footers stand in one line
     let text = ui.add_sized(body, Flex::column(), Sizing::grow(1))?;
     summary(ui, text, loc_label(&app.summary, ui))?;
-    // Footer: badge, size (`—` = run time), Open / Update.
+    // Footer: badge, size (from the catalogue, `—` = it names none), Open / Update.
     let footer = ui.add(body, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     ui.add(footer, badge_for(store, &app.id))?;
-    ui.add(
-        footer,
-        Text::new(Label::key("store.size.unknown")).color(ColorRole::TextMuted),
-    )?;
+    let button = footer_button(store, app);
+    if button.is_none() && !store.is_installed(&app.id) && !store.is_chosen_absent(&app.id) {
+        // what it takes stands where the person decides; beside a button there is no room
+        let size = size_text(app.size_installed.or(app.size_download), ui);
+        let size = Text::new(Label::data(&size));
+        ui.add(footer, size.color(ColorRole::TextMuted))?;
+    }
     ui.add_sized(footer, Flex::row(), Sizing::grow(1))?;
-    if let Some(button) = footer_button(store, app) {
+    if let Some(button) = button {
         let node = ui.add(footer, button)?;
         super::bind_operation(ui, hits, store, node, footer_action(store, &app.id))?;
-        if store.is_installed(&app.id) && !store.update_available(&app.id) {
-            let open = Label::key_with("store.aria.open", &[("name", &resolved(&app.name, ui))]);
-            ui.set_accessible_name(node, Some(open))?;
-        }
+        let aria = match footer_action(store, &app.id) {
+            StoreAction::Launch(_) => "store.aria.open",
+            StoreAction::Open(_) => "store.aria.details",
+            _ => return Ok(()),
+        };
+        let aria = Label::key_with(aria, &[("name", &resolved(&app.name, ui))]);
+        ui.set_accessible_name(node, Some(aria))?;
     }
     Ok(())
 }
@@ -133,16 +144,22 @@ fn footer_button(store: &Store, app: &CatalogApp) -> Option<Button> {
     } else if store.is_installed(&app.id) && !store.is_component(&app.id) {
         // a runtime component is nothing to open: its status pill says "Installed"
         Some(Button::new(Label::key("store.open")))
+    } else if store.is_chosen_missing(&app.id) {
+        // the hint above asks for it: the button leads to its page, where it is installed
+        Some(Button::new(Label::key("store.card.install")))
     } else {
         None // cards never install directly (CLICKS store.open note)
     }
 }
 
 fn footer_action(store: &Store, id: &str) -> StoreAction {
-    if store.update_available(id) {
-        StoreAction::Install(id.to_string())
+    let id = id.to_string();
+    if store.update_available(&id) {
+        StoreAction::Install(id)
+    } else if store.is_installed(&id) {
+        StoreAction::Launch(id)
     } else {
-        StoreAction::Launch(id.to_string())
+        StoreAction::Open(id)
     }
 }
 
@@ -195,13 +212,6 @@ pub(crate) fn launch_row(
     Ok(())
 }
 
-fn resolved_name(store: &Store, id: &str, ui: &Ui) -> String {
-    match store.entry(id) {
-        Some(app) => resolved(&app.name, ui),
-        None => id.to_string(),
-    }
-}
-
 /// A search/category result row: opens the app page; the trailing control
 /// reflects the app state (Open / Update / status pill).
 pub(crate) fn result_row(
@@ -230,11 +240,12 @@ pub(crate) fn result_row(
     Ok(())
 }
 
+/// The sign of an app in a list: the catalogue's; for one it does not carry the app's own in the
+/// family of the system's apps.
 pub(crate) fn catalog_icon(store: &Store, id: &str) -> IconId {
-    store
-        .entry(id)
-        .map(|a| icon_by_name(&a.icon))
-        .unwrap_or(IconId::Package)
+    let listed = store.entry(id).map(|a| icon_by_name(&a.icon));
+    let own = || ultar_ui::icon::family::app_symbol(id).map(|(_, sign)| sign);
+    listed.or_else(own).unwrap_or(IconId::Package)
 }
 
 #[cfg(test)]

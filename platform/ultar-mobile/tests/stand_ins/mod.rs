@@ -5,11 +5,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::auth::{
-    Outcome, UserInfo, Users, UsersReply, Verify, VerifyReply, SERVICE as AUTH,
+    Outcome, UserInfo, Users, UsersReply, Verify, VerifyReply, ERROR_UNREADABLE, SERVICE as AUTH,
 };
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply, Start, SERVICE as LAUNCHER};
 use ultar_bus::messages::session::{SessionOutcome, SessionReply, SessionState, SignedIn};
-use ultar_bus::{Client, ClientOptions};
+use ultar_bus::{Client, ClientOptions, ErrorCode};
 
 /// A launcher on the bus (lists five apps, records starts and whether they came with the sign
 /// of the person's tap), and the hardware services.
@@ -116,6 +116,20 @@ pub fn auth(bus: &Path, stop: &Arc<AtomicBool>, names: &'static [&'static str]) 
                     }
                 };
                 let _ = request.reply(&VerifyReply { outcome });
+            }
+        }
+    });
+}
+
+/// An authentication service that cannot read its accounts.
+pub fn auth_unreadable(bus: &Path, stop: &Arc<AtomicBool>) {
+    let (bus, stop) = (bus.to_owned(), stop.clone());
+    std::thread::spawn(move || {
+        let client = Client::connect(&bus, ClientOptions::named("authd")).unwrap();
+        let endpoint = client.register(AUTH).unwrap();
+        while !stop.load(Ordering::SeqCst) {
+            if let Ok(request) = endpoint.recv_timeout(Duration::from_millis(50)) {
+                let _ = request.fail(ErrorCode::Service(ERROR_UNREADABLE));
             }
         }
     });

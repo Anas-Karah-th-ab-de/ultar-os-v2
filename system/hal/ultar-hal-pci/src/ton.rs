@@ -44,6 +44,15 @@ impl Held {
     }
 }
 
+/// What the kernel says of a card: bits 0 and 1 the directions, twelve from bit 4 on the choice.
+fn state(bits: u64) -> (Held, u16) {
+    let held = Held {
+        plays: bits & 1 != 0,
+        records: bits & 2 != 0,
+    };
+    (held, (bits >> 4 & 0xfff) as u16)
+}
+
 /// Bit of [`Device::wait`]'s mask: a program opened, closed or wrote sound.
 pub const SND_PENDING: u64 = 1 << 62;
 /// Largest single fetch or delivery.
@@ -80,18 +89,16 @@ impl Device {
         self.ioctl(card_req(UPCI_SND_DETACH, card)?, 0).map(|_| ())
     }
 
-    /// The directions programs hold now.
-    pub fn snd_held(&self) -> io::Result<Held> {
-        self.snd_held_n(0)
+    /// The directions programs hold now, and which end of the card somebody chose: bits of
+    /// `ultar_hda::ways::Chosen`.
+    pub fn snd_state(&self) -> io::Result<(Held, u16)> {
+        self.ioctl(UPCI_SND_STATE, 0).map(state)
     }
 
-    /// The same for the process's card number `card`.
+    /// The directions programs hold of the process's card number `card`.
     pub fn snd_held_n(&self, card: u8) -> io::Result<Held> {
         let bits = self.ioctl(card_req(UPCI_SND_STATE, card)?, 0)?;
-        Ok(Held {
-            plays: bits & 1 != 0,
-            records: bits & 2 != 0,
-        })
+        Ok(state(bits).0)
     }
 
     /// Sound to play, copied into `buf` (whole frames); `None` while none waits.
@@ -165,5 +172,16 @@ mod tests {
         assert_eq!(card_req(UPCI_SND_FETCH, 2).unwrap(), 0x5552_430d);
         assert_eq!(card_req(UPCI_SND_ATTACH, 15).unwrap(), 0x555f_430c);
         assert!(card_req(UPCI_SND_STATE, 16).is_err());
+    }
+
+    #[test]
+    fn a_state_is_the_directions_and_the_choice() {
+        let records = Held {
+            plays: false,
+            records: true,
+        };
+        assert_eq!(state(0b10), (records, 0));
+        assert_eq!(state(0xabc << 4 | 0b10), (records, 0xabc));
+        assert_eq!(state(0xf_0000), (Held::default(), 0), "later bits");
     }
 }

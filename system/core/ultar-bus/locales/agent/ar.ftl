@@ -13,11 +13,12 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.now = الساعة الآن {arg0}. اليوم {arg1}، {arg2} {arg3} {arg4}.
 agent.tells.battery = البطارية: {arg0}%
 agent.tells.battery_charging = البطارية: {arg0}%، قيد الشحن
 agent.tells.no_battery = لا توجد بطارية في هذا الجهاز.
-agent.tells.sound = مستوى الصوت: {arg0}%
-agent.tells.sound_muted = الصوت مكتوم (المستوى {arg0}%)
+agent.tells.sound = مستوى الصوت: {arg0}% · الإخراج: {arg1}
+agent.tells.sound_muted = الصوت مكتوم (المستوى {arg0}%) · الإخراج: {arg1}
 agent.tells.apps = التطبيقات المثبتة: {arg0}
 agent.tells.storage = المساحة الحرة:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
@@ -98,9 +99,23 @@ agent.change.media_play_pause = تشغيل المقطع أو إيقافه مؤق
 agent.change.media_next = الانتقال إلى المقطع التالي
 agent.change.media_previous = الانتقال إلى المقطع السابق
 agent.when.manual = عند طلبك فقط
-agent.when.minutes = كل {arg0} دقيقة
+agent.when.minutes = {arg0 ->
+    [zero] كل دقيقة
+    [one] كل دقيقة
+    [two] كل دقيقتين
+    [few] كل {arg0} دقائق
+    [many] كل {arg0} دقيقة
+   *[other] كل {arg0} دقيقة
+}
 agent.when.hour = كل ساعة
-agent.when.hours = كل {arg0} ساعة
+agent.when.hours = {arg0 ->
+    [zero] كل ساعة
+    [one] كل ساعة
+    [two] كل ساعتين
+    [few] كل {arg0} ساعات
+    [many] كل {arg0} ساعة
+   *[other] كل {arg0} ساعة
+}
 agent.when.daily = كل يوم في {arg0}
 agent.when.message = عند وصول رسالة
 agent.when.device = عند توصيل جهاز
@@ -178,7 +193,14 @@ agent.manual = من الدليل، «{arg0}»: {arg1}
 agent.manual_instead = من الدليل، «{arg0}»: {arg1}
     {arg2}
 agent.undo.button = تراجع
-agent.undo.done = تم التراجع عن {arg0} من {arg1} من التغييرات.
+agent.undo.done = {arg1 ->
+    [zero] لا تغييرات للتراجع عنها.
+    [one] تم التراجع عن {arg0} من تغيير واحد.
+    [two] تم التراجع عن {arg0} من تغييرين.
+    [few] تم التراجع عن {arg0} من {arg1} تغييرات.
+    [many] تم التراجع عن {arg0} من {arg1} تغييرًا.
+   *[other] تم التراجع عن {arg0} من {arg1} تغيير.
+}
 agent.undo.nothing = لا يوجد ما يستطيع المساعد التراجع عنه.
 agent.screen.text = تعرض الشاشة هذا النص:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}

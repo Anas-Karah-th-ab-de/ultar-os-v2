@@ -12,7 +12,8 @@ use ultar_ui::tokens::Space;
 pub struct Placed {
     /// The surface.
     pub key: SurfaceKey,
-    /// Where its content goes (logical points).
+    /// Where its content is seen (logical points): of a layer larger than the room it gets less
+    /// than all ([`State::whole`]).
     pub content: Rect,
     /// Index into the window list for toplevels.
     pub window: Option<usize>,
@@ -85,7 +86,25 @@ fn rank(role: Role, locked: bool) -> u8 {
 }
 
 impl State {
-    /// Where a non-window surface goes (logical points), if it has content.
+    /// Where all of a placed surface's content goes (logical points): of a layer larger than the
+    /// room it gets the beginning is seen, the rest is cut off (N-171). It is drawn from here on
+    /// in its own size, and the pointer and touch find their point from here on.
+    pub fn whole(&self, placed: &Placed) -> Rect {
+        match placed.window {
+            Some(_) => placed.content,
+            None => self.layer_whole(placed.key).unwrap_or(placed.content),
+        }
+    }
+
+    /// The same of the layer `key`.
+    pub(super) fn layer_whole(&self, key: SurfaceKey) -> Option<Rect> {
+        let seen = self.layer_rect(key)?;
+        let (w, h) = self.surface(key)?.logical_size()?;
+        let x = if self.rtl() { seen.max_x() - w } else { seen.x };
+        Some(Rect::new(x, seen.y, w, h))
+    }
+
+    /// Where a non-window surface is seen (logical points), if it has content.
     pub fn layer_rect(&self, key: SurfaceKey) -> Option<Rect> {
         let s = self.surface(key)?;
         let (w, h) = s.logical_size()?;
@@ -126,7 +145,7 @@ impl State {
     /// A popup stays inside its parent's content (and the work area of the
     /// parent's output): it can neither cover the shell's panels, other
     /// apps' windows nor reach another display. A popup larger than that is
-    /// shrunk to it.
+    /// cut off there, not squeezed ([`State::whole`]).
     fn popup_rect(
         &self,
         key: SurfaceKey,
@@ -293,7 +312,9 @@ impl State {
             }
             Role::InputPanel => (screen.w, screen.h * 2 / 5),
             Role::Overlay => (screen.w / 4, screen.h / 8),
-            Role::Popup { .. } | Role::Toplevel | Role::SystemDialog => (0, 0),
+            // its own size, but for a sheet the keyboard on the screen leaves less (`sheets.rs`)
+            Role::Popup { .. } => (self.session.shell.lowered.get(&key).copied()).unwrap_or((0, 0)),
+            Role::Toplevel | Role::SystemDialog => (0, 0),
         };
         let serial = self.next_serial();
         let rtl = self.rtl();

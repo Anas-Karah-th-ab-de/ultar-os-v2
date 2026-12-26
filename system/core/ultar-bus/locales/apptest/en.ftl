@@ -1,7 +1,13 @@
 # The test mode for one's own applications (ultar-apptestd, OFFEN-PLAN 5.16): the question to an
 # administrator, why a test cannot begin, how it ended, what was found and what helps, and the
 # decisions of the gate. Arabic is the source.
-apptest.ask = Test {arg0} – at most {arg1} requests a second, {arg2} in all, for {arg3} minutes. Confirm only what is yours or what its owner asked you to test
+apptest.ask = Test {arg0} – at most {arg1 ->
+    [one] 1 request
+   *[other] {arg1} requests
+} a second, {arg2} in all, for {arg3 ->
+    [one] 1 minute
+   *[other] {arg3} minutes
+}. Confirm only what is yours or what its owner asked you to test
 apptest.refused.busy = A test is running already
 apptest.refused.person = Nobody is signed in
 apptest.refused.none = No application was named

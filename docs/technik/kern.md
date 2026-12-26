@@ -46,7 +46,7 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 ## Schutz des Kerns
 
 - Kein Speicher des Kerns ist zugleich schreibbar und ausführbar; die CI verlangt null solche Seiten. Für Programme gilt dasselbe
-  (`schutztest`), außer für den Code von Bibliotheken unter 64 KiB (N-163, in Arbeit).
+  (`schutztest`), seit 25.12.2026 auch für den Code von Bibliotheken unter 64 KiB (N-163, `winetest`).
 - Programme und Kern liegen bei jedem Start an anderen Adressen.
 - SMEP, SMAP, UMIP und NX sind Pflicht, KPTI läuft nur auf betroffenen Prozessoren.
 - Zufall kommt aus einem ChaCha20-Generator, der erst nach ausreichender Entropie ausgibt.
@@ -69,7 +69,14 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   endet mit `ECHILD`, wenn alle weg sind (`proc/grave.rs`, seit 25.12.2026; davor blieben sie stehen). Prüfung: `spawntest`.
 - **Große Dateien** (`bigfile.rs`): Eine Datei unter 64 MiB liest der Kern beim Öffnen ganz, eine größere seitenweise. Reicht der Speicher
   für das Ganze nicht – eine kleine Gruppe, oder der freie Speicher liegt in Stücken –, geht es bei jeder Größe seitenweise (seit
-  25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher.
+  25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher. Seit dem
+  26.12.2026 gilt das auch für den Start eines Programms (`proc/source.rs`). Davor startete nach einigen Minuten Netzlast keines
+  von 2 MiB mehr, obwohl 70 % des Speichers frei waren. Prüfung: `grenztest grenzen`.
+- **Platz im Voraus** (`fallocate`, `fdcalls.rs`; auf ext4 seit 26.12.2026): Eine große Datei bekommt ihre Blöcke, ohne dass sie geschrieben
+  werden; sie lesen sich als Nullen, und was hineingeschrieben wird, liegt darin. Der Platz ist sicher, solange die Datei offen ist. Nach
+  `fsync` oder `close` gibt die nächste Änderung zurück, was noch leer ist. Auf ext3 und FAT werden Nullen geschrieben. Eine Datei, die ganz im
+  Speicher liegt (unter 64 bis 256 MiB, je nach Gerät), bekommt ihren Platz erst beim Speichern; vorher wird nur geprüft, ob er da ist.
+  Prüfung: `platztest` in `ext4-gross.sh`.
 - **Feste Adressen** (`vmplace.rs`, `own_view_first`; `paging/sicht.rs`, seit 25.12.2026): In der Sicht, die alle Programme teilen, liegt unter
   16 TiB der Speicher der Maschine. Frei sind dort nur Fenster unter 2 GiB, und auch die nicht immer: eines belegt manche Firmware, eines öffnet
   erst ab 4 GiB Speicher. Besteht ein Programm auf einer Adresse, die es so nicht gibt (`MAP_FIXED`, `MAP_FIXED_NOREPLACE`, oder es ist selbst
@@ -90,8 +97,8 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   ab, wird der Bereich nicht eingebaut. Prüfung: Tor AUSPACKEN, `fdtest datei`.
 - **Ein Abschluss des Journals** kostet zwei Flushes, vor und nach dem Abschlussblock, seit 25.12.2026 auch auf `/data` mit Prüfsumme je Block
   (`ext4/journal.rs`; davor vier: Die Marken machten je Auftrag einen eigenen). Nach einem Stromausfall darf dort das Ende des Journals unlesbar
-  sein; der nächste Start nimmt es als Ende. Ein älterer Kern hält das für einen Schaden: Er bindet `/data` nur lesbar ein, verloren geht
-  nichts. Das endet, sobald ein Kern ab diesem Stand einmal gestartet hat. Prüfung: Tor STROMAUSFALL, `tools/fuzz/kern`.
+  sein; der nächste Start nimmt es als Ende. Ein älterer Kern hält das für einen Schaden: Was da ist, bleibt lesbar, aber Neues nimmt er nur
+  in den Speicher. Das endet, sobald ein Kern ab diesem Stand einmal gestartet hat. Prüfung: Tor STROMAUSFALL, `tools/fuzz/kern`.
 - **Volle Platte:** Die Blöcke einer gelöschten Datei gibt der Kern erst weiter, wenn das Löschen auf der Platte steht. Ist sonst nichts
   mehr frei, bringt er es vorher dorthin; die nächste Datei geht also sofort (`ext4/journal.rs`, `make_room`). Sind alle Inodes vergeben,
   heißt die Antwort `ENOSPC` (seit 26.12.2026; davor `EIO`). Prüfung: `ext4-durable.sh`, `tools/fuzz/kern`.
@@ -118,13 +125,34 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   `EXDEV` heißt nur noch „anderes Dateisystem“. Prüfung: `fdtest datei`, `stick-schreiben.sh`, `personen.sh`.
 - **Wo nichts geschrieben werden kann, sagen es alle gleich** (`syscall/statfs.rs`, `fs_late.rs`, seit 25.12.2026; davor meldete `statfs` jeden
   Ort als beschreibbar, N-159): `EROFS` beim Versuch und bei `access`, `ST_RDONLY` in `statfs` und `fstatfs`, `ro` in `/proc/mounts`. Das gilt für
-  Laufwerke anderer Systeme, für nur lesbare Einhängungen einer Zelle und für ein ext4, dessen Journal sich nicht mehr schreiben lässt. Bei
-  dem landeten Dateien davor im Speicher und waren nach dem Neustart weg. `ST_NOEXEC` gilt je Einhängung; `ST_NOSUID` und `ST_NODEV`
+  Laufwerke anderer Systeme, für nur lesbare Einhängungen einer Zelle, für ein ext4, dessen Journal sich nicht mehr schreiben lässt, und für die
+  Startpartition `/boot/efi` (seit 26.12.2026): Sie schreibt nur der Kern, auf dem Installationsmedium auch der Installer seine vorbereiteten
+  Dateien. Nur über `/`, dem versiegelten System, liegt eine Schicht im Speicher. `ST_NOEXEC` gilt je Einhängung; `ST_NOSUID` und `ST_NODEV`
   meldet der Kern nicht, `/proc/self/mountinfo` gibt es nicht. Prüfung: `fdtest nurlesen`, `zelltest`, `platten-fehler.sh`.
+- **Lässt sich `/data` nicht schreiben**, ist es nur lesbar, nie ein Ordner im Speicher (`fs.rs`, `data_mount`, seit 26.12.2026). Das trifft ein ext4
+  mit einem Merkmal, das der Kern nicht kennt, und eines, dessen Journal beschädigt ist. Ist die Datenpartition noch verschlüsselt oder gar nicht
+  zu lesen, ist `/data` leer und nimmt auch nichts an; nur der erste Prozess (`ultar-init`) legt dort Ordner an, damit die Dienste starten, und
+  auch in ihnen entsteht keine Datei (`folder_of_init`). Davor galten neue Dateien als gespeichert und waren nach dem Neustart weg. Das System
+  startet trotzdem, wer zuletzt da war, kann sich anmelden, und `ultar-volumed` sagt der Person, dass nichts mehr gespeichert wird. Was dann
+  geht und was nicht, steht in [dienste-und-bus.md](dienste-und-bus.md). Prüfung: Tore PLATTEN-FEHLER, CRYPTTEST, DATEN-NUR-LESEN.
 - **Sperren:** `flock` gilt je geöffneter Datei (`flock.rs`), `fcntl` für Bereiche einer Datei je Prozess oder je geöffneter Datei
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Je Benutzer höchstens 1024 von jeder Art. Prüfung: `fdtest`.
 - **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an
   einen Faden, der es sperrt, wartet bei ihm, auch wenn andere Fäden es durchlassen; davor beendete es das ganze Programm. Prüfung: `weckertest`.
+- **Eigene Zeitgeber eines Programms** (`timer_create` und Verwandte, `ptimer.rs`, seit 26.12.2026; davor endete `timeout` aus dem
+  Ubuntu-Bereich sofort mit 125 und startete nichts): bis zu 128 je Prozess, mit Laufzeit oder Uhrzeit, einmal oder wiederholt. Ihr Signal
+  geht an den Prozess oder einen Faden und nennt Zeitgeber, Wort und verpasste Male. Ein Kind und ein mit `execve` gestartetes Programm
+  haben keinen. Zeitgeber für Rechenzeit lehnt der Kern ab (`EINVAL`). Prüfung: `weckertest`.
+- **Anhalten und weiterlaufen** (`signal/stop.rs`, seit 26.12.2026; davor geschah bei diesen Signalen nichts, N-168): `SIGSTOP` und, wenn das
+  Programm nichts anderes will, `SIGTSTP`, `SIGTTIN` und `SIGTTOU` halten einen Prozess mit allen Fäden an. `SIGCONT` lässt ihn weiterlaufen,
+  `SIGKILL` beendet ihn, wie er steht, alles andere wartet. Er bekommt keinen Prozessor (`T` in `/proc`) und nimmt keine Sperre des Kerns mit:
+  Ein Aufruf läuft zu Ende, ein Warten geht darunter weiter. Sein Elternteil erfährt es wie unter Linux (`SIGCHLD`, `wait4`, `waitid`).
+  `setsid` beginnt eine Sitzung, und in eine Gruppe kommt nur, wer zu ihrer Sitzung gehört. `/dev/tty` ist das Terminal der Sitzung (davor
+  immer die Kernkonsole), `ttyname` nennt es (davor keines). Am Pseudoterminal hält Strg+Z den Vordergrund an; wer aus dem Hintergrund liest
+  oder das Terminal umstellt, wird angehalten. So gehen `fg` und `bg` einer Shell. Strenger als Linux, wie bei `kill`: Dieses Anhalten und
+  das `SIGHUP` am Ende einer Shell treffen nur, was sie gestartet hat, nicht jeden in derselben Gruppe. PID 1 hält niemand an. Ein
+  angehaltener Treiber bedient einen Kern, der auf ihn wartet, trotzdem. `ultar-init` schickt einem Dienst nach `SIGTERM` auch `SIGCONT`. Es
+  fehlen `tostop` und das `SIGHUP`, wenn die andere Seite des Terminals schließt. Prüfung: `halttest`, Tor SSH.
 - **Programmlader:** Sein Name in der Programmdatei endet am ersten Nullbyte, wie unter Linux (`proc/loader.rs`).
 - **Warten auf ein Wort im Speicher:** `futex` wie unter Linux, auch zwei Wörter auf einmal, Umhängen und Masken (`syscall/futex.rs`);
   Sperren, die Vorrang vererben, lehnt der Kern ab. Endet der Halter einer Sperre der C-Bibliothek, erfährt es der Nächste
@@ -167,11 +195,16 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **VPN:** `ultar-vpnd` spricht WireGuard, auch mit IPv6 im Tunnel. Bei einem vollen Tunnel lässt der Kern nur den Tunnel, den Server und
   das eigene Netz hinaus. Die Sperre bleibt, wenn der Dienst abstürzt, und gilt schon ab dem Einschalten: Der Kern liest vor dem ersten
   Paket die Firmware-Variable `UltarVpnSperre`. Nur „VPN aus“ oder das Löschen des Tunnels öffnet sie; einen Schalter „ohne Sperre“
-  gibt es nicht.
+  gibt es nicht. Ein Tunnel, der nicht starten konnte, steht deshalb weiter als eingeschaltet da, und die Einstellungen sagen, dass das
+  Gerät vom Internet getrennt ist (bis 26.12.2026 stand der Schalter auf „aus“, und niemand sah, warum nichts mehr ging).
 - **Netz ringsum:** Eine App mit „nur Internet“ erreicht nichts, was am Netz einer Karte hängt, auch dann nicht, wenn dort öffentliche
   Adressen vergeben sind (bei IPv6 der Normalfall). Hinter dem Router beginnt das Internet (`isolation/net.rs`, `zell-netz-e2e.sh`).
 - **Internet teilen:** Der Kern gibt Geräten hinter einer zweiten Karte seinen Weg ins Internet (NAT, `weiter.rs`), ins eigene Netz nur
   mit Erlaubnis. Sperren und VPN gelten mit. Ab Werk aus.
+- **Netzwechsel:** Welches Gerät im eigenen Netz eine IPv4-Adresse hat (ARP), merkt sich der Kern je Karte und fragt nach 30 s neben dem
+  nächsten Paket nach; nach einem Wechsel von Kabel, WLAN oder Adresse fragt er gleich (`socket/arp.rs`, `ip6/src/neigh.rs`). Bis zum
+  26.12.2026 galt die erste Antwort bis zum Neustart: In einem anderen Netz, dessen Router dieselbe Adresse hat (etwa zwei FRITZ!Boxen ab
+  Werk), oder nach dem Tausch des Routers kam über IPv4 nichts mehr zurück. Prüfung: Tor DHCP-KONFLIKT.
 - **Verlust:** TCP schickt verlorene Segmente einzeln nach (SACK, Zeitstempel).
 - **Fälschung:** Wer nur Adressen und Ports einer Verbindung kennt, bringt nichts hinein: Ein Segment gilt nur mit passender Bestätigung (RFC 5961)
   und ohne Zeitangabe weit in der Zukunft (seit 25.12.2026). Prüfung: Tor TCP-VERLUST.
@@ -212,26 +245,28 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Gesetzte Zeiten nach hartem Halt und neuem Einhängen gleich, auf ext4, FAT und exFAT; `e2fsck` und `fsck` ohne Befund | QEMU/KVM, 25.12.2026 (`ext4-durable.sh`, `stick-schreiben.sh`); Gerät offen |
 | Internet teilen | über WLAN: Gerät, 25.12.2026; über ein zweites Kabel: QEMU/KVM, 25.12.2026 |
 | IPv6, Sperre des VPN, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026. Am Gerät ließ sich IPv6 ein- und ausschalten und bildete seine eigene Adresse; ein Anschluss mit IPv6 fehlt dort (OFFEN-PLAN 3.18), VPN und Verlust sind offen (8.3, 8.5) |
+| In einem Netz, dessen Router die Adresse des vorigen hat, geht IPv4 gleich weiter; nach dem Tausch des Routers bei stehendem Kabel nach gut 30 s | QEMU/KVM, 26.12.2026 (`dhcp-konflikt.sh`); WLAN am Gerät offen |
 | Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
 | Ein Ordner mit Sockets zieht um, auch beim Wechsel der Person (N-158) | QEMU/KVM, 25.12.2026 (`fdtest`, `stick-schreiben.sh`, `personen.sh`); Gerät offen |
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |
 | Neben einem Laufwerk mit 750 kB/s kommt eine Taste nach 10 ms beim Programm an (längste 37 ms), auch während ein stummes USB-Gerät eingerichtet wird, und mit zwei Prozessoren auch neben einem Programm, dessen zweiter Faden auf den schreibenden wartet | QEMU/KVM, 25.12.2026 (`nebenher.sh`); Gerät offen |
 | Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`, OFFEN-PLAN 3.9) |
+| Platz im Voraus (`fallocate`) auf ext4 und ext3, auch nach hartem Stopp | QEMU/KVM, 26.12.2026 (`platztest`, Tor GROSSDATEI); Gerät offen |
+| Anhalten und Weiterlaufen mit allen Fäden, aus dem Warten, in Gruppen und am Terminal; Strg+C, Strg+Z, `jobs`, `bg` und `fg` über SSH mit bash und busybox (N-168). `halttest` besteht unverändert unter Linux 6.18 | QEMU/KVM, 26.12.2026 (`halttest`, `ssh-e2e.sh`); Gerät offen |
 
 ## Grenzen
 
 - Keine ladbaren Module, kein ARM64, kein Schlafzustand. Warten zwei Prozesse mit `fcntl` aufeinander, wird das nicht erkannt; ein Signal beendet das Warten.
 - Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
 - Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
-- `fallocate` geht nur im Speicher, nicht auf der Platte. `/proc/loadavg` zeigt immer 0.00.
+- `fallocate` kennt nur das gewöhnliche Belegen, keine Löcher (`EOPNOTSUPP`; `posix_fallocate` geht). `/proc/loadavg` zeigt immer 0.00.
 
 | Bekannte Lücke | Nummer |
 |---|---|
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 118 s statt 409 s und 1 401 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
-| Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
+| Unter Last zerfällt der freie Speicher in Stücke: In QEMU mit 1 GiB fand sich nach gut zwei Minuten Netzlast und Programmstarts kein freier Block von 4 MiB mehr, bei 718 MB frei. Was mehr am Stück braucht, etwa eine große Datei zum Schreiben, kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
-| Programme lassen sich nicht anhalten: `SIGSTOP` und Strg+Z im Terminal wirken nicht (N-168) | – |
-| Fragt ein Faden den Kern ständig, kommt ein zeitkritischer Faden desselben Programms zu selten dran: der Tonfaden von `ultar-audiod` am G1 nur etwa alle 50 ms (25.12.2026, abgeleitet aus 20 Aussetzern je Sekunde). Ein Dienst mit so einem Faden fragt den Kern daneben selten und hält Vorrat (N-166) | – |
+| Fragt ein Faden den Kern ständig, kommt ein zeitkritischer Faden desselben Programms zu selten dran: der Tonfaden von `ultar-audiod` am G1 nur etwa alle 50 ms (25.12.2026, abgeleitet aus 20 Aussetzern je Sekunde). Ein Dienst mit so einem Faden fragt den Kern daneben selten und hält Vorrat (aufgefallen bei N-166) | – |
 
 ## Prüfen
 

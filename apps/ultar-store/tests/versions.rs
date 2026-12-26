@@ -37,7 +37,7 @@ fn media_installed(version: &str) -> InstalledApp {
         id: "media".into(),
         version: version.into(),
         size: Some(38 << 20),
-        last_used_ms: None,
+        about: None,
     }
 }
 

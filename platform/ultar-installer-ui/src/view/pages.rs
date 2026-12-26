@@ -16,14 +16,11 @@ use ultar_ui::widgets::{
 
 /// Title and subtitle of a page.
 pub(crate) fn header(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError> {
-    let n = step.page().number();
+    let key = cx.page_key(step);
     let col = cx.ui.add(content, Flex::column())?;
     let title = TextSpec::title(TypeSize::S20);
-    cx.ui.add(
-        col,
-        Text::new(k(&format!("installer.page.{n}"))).spec(title),
-    )?;
-    body_muted(cx.ui, col, k(&format!("installer.page.{n}.sub")))?;
+    cx.ui.add(col, Text::new(k(&key)).spec(title))?;
+    body_muted(cx.ui, col, k(&format!("{key}.sub")))?;
     Ok(())
 }
 
@@ -293,16 +290,29 @@ fn account(cx: &mut Cx<'_>, card: NodeId) -> Result<(), UiError> {
     Ok(())
 }
 
+/// What was not written, and the way out: the same restart as on the last page (started from the
+/// medium, it installs or repairs again).
+fn failed(cx: &mut Cx<'_>, card: NodeId, failure: &ultar_bus::Text) -> Result<(), UiError> {
+    let repairs = cx.model.wizard.repairs();
+    let failed = match repairs {
+        true => "installer.repair.failed",
+        false => "installer.failed",
+    };
+    let bar = InfoBar::new(Tone::Danger, k(failed));
+    let bar = bar.message(crate::i18n::label(failure, cx.tr));
+    cx.ui.add(card, bar)?;
+    if repairs {
+        body_muted(cx.ui, card, k("installer.repair.failed.sub"))?;
+    }
+    let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
+    cx.act(card, restart, Act::Restart)?;
+    Ok(())
+}
+
 fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError> {
     let card = cx.ui.add(content, Card::padded())?;
     if let Some(failure) = &cx.model.failure {
-        let bar = InfoBar::new(Tone::Danger, k("installer.failed"))
-            .message(crate::i18n::label(failure, cx.tr));
-        cx.ui.add(card, bar)?;
-        // the way out: the same restart as on the last page (started from the medium, it installs again)
-        let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
-        cx.act(card, restart, Act::Restart)?;
-        return Ok(());
+        return failed(cx, card, failure);
     }
     // The company logo while the system is written and on the last page.
     let head = cx.ui.add(
@@ -324,13 +334,7 @@ fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError>
         )?;
     }
     if step == Step::Done {
-        cx.ui.add(
-            card,
-            InfoBar::new(Tone::Success, k("installer.done")).message(k("installer.done.sub")),
-        )?;
-        let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
-        cx.act(card, restart, Act::Restart)?;
-        return Ok(());
+        return done(cx, card);
     }
     let (done, total) = cx.model.progress;
     let value = if total == 0 {
@@ -343,6 +347,27 @@ fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError>
         .add(card, Progress::new(k("installer.progress")).value(value))?;
     cx.view.progress = Some(bar);
     muted(cx.ui, card, k("installer.progress.note"))?;
+    Ok(())
+}
+
+/// The last page: it is done, and the restart.
+fn done(cx: &mut Cx<'_>, card: NodeId) -> Result<(), UiError> {
+    let w = &cx.model.wizard;
+    let done = match w.repairs() {
+        true => "installer.repair.done",
+        false => "installer.done",
+    };
+    let bar = InfoBar::new(Tone::Success, k(done));
+    cx.ui.add(card, bar.message(k(&format!("{done}.sub"))))?;
+    // (a repair chooses no model: what was chosen when it was installed stays)
+    let assistant = !w.repairs() && w.components.contains(&Component::Assistant);
+    if assistant && w.prefs.assistant.from_stick() {
+        let bar = InfoBar::new(Tone::Info, k("installer.done.stick"))
+            .message(k("installer.done.stick.sub"));
+        cx.ui.add(card, bar)?;
+    }
+    let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
+    cx.act(card, restart, Act::Restart)?;
     Ok(())
 }
 

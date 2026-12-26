@@ -341,7 +341,10 @@ app.settings.account.unavailable = The account service is not available
 app.settings.account.offline = Offline
 app.settings.account.offline.sub = The last known state is shown; nothing is lost.
 app.settings.account.failed = Sign-in failed
-app.settings.account.failed.sub = {reason}. {n} attempts left.
+app.settings.account.failed.sub = { $n ->
+    [one] { $reason }. 1 attempt left.
+   *[other] { $reason }. { $n } attempts left.
+}
 app.settings.account.no_server = No account server yet
 app.settings.account.locked = The account is locked for now
 app.settings.account.locked.sub = { $n ->
@@ -541,7 +544,7 @@ app.settings.mesh.grant.call = Calls and sound
 app.settings.mesh.grant.call.sub = Calls and notifications show up here, and sound can play on it
 app.settings.mesh.unpair = Unpair
 app.settings.mesh.unpair.title = Unpair this device?
-app.settings.mesh.unpair.text = { $name } is forgotten. Open offers fail, and it needs a new code to come back.
+app.settings.mesh.unpair.text = { $name } is forgotten. Open offers and shares end, and it needs a new code to come back.
 app.settings.mesh.pair.show = Pair a device
 app.settings.mesh.pair.show.text = Scan the code with the other device's camera. Or choose “{ $name }” there under Settings › Mesh › Nearby devices and type the number. Valid for five minutes and five attempts; the device is paired only after you confirm on the other device.
 app.settings.mesh.pair.qr = QR code for pairing
@@ -653,9 +656,17 @@ app.settings.helper.done = Done
 app.settings.helper.failed = Failed
 app.settings.helper.refused = Not allowed
 app.settings.helper.unconfirmed = Not confirmed
-app.settings.helper.ago.minutes = {n} min ago · {what}
-app.settings.helper.ago.hours = {n} h ago · {what}
-app.settings.helper.ago.days = {n} d ago · {what}
+app.settings.helper.line = { $ago } · { $what }
+app.settings.helper.ago.minutes = { $n ->
+    [0] just now
+    [one] { $n } min ago
+   *[other] { $n } min ago
+}
+app.settings.helper.ago.hours = { $n } h ago
+app.settings.helper.ago.days = { $n ->
+    [one] 1 day ago
+   *[other] { $n } days ago
+}
 app.settings.helper.area.help = Help
 app.settings.helper.area.apps = Apps
 app.settings.helper.area.sound = Sound
@@ -1217,7 +1228,10 @@ app.settings.models.error.gone = The pack is no longer there.
 # Assistant › Routines (board HelperFlows, OFFEN-PLAN 5.10)
 app.settings.flows.title = Routines
 app.settings.flows.sub = What you ask for again and again, the assistant keeps as a routine. Dangerous steps ask at every run.
-app.settings.flows.count = { $n } routines
+app.settings.flows.count = { $n ->
+    [one] 1 routine
+   *[other] { $n } routines
+}
 app.settings.flows.open_page = Open routines
 app.settings.flows.back = Back to the assistant
 app.settings.flows.page = Assistant routines
@@ -1282,7 +1296,13 @@ app.settings.memory.sub = The assistant keeps nothing on its own. Everything her
 app.settings.memory.sub.short = The assistant keeps nothing on its own.
 app.settings.memory.back = Back to Assistant
 app.settings.memory.open = Notes and tasks
-app.settings.memory.counts = { $notes } notes · { $tasks } tasks
+app.settings.memory.counts = { $notes ->
+    [one] 1 note
+   *[other] { $notes } notes
+} · { $tasks ->
+    [one] 1 task
+   *[other] { $tasks } tasks
+}
 app.settings.memory.notes = Notes
 app.settings.memory.notes.sub = Kept because you said "remember …"
 app.settings.memory.notes.none = No notes.
@@ -1331,7 +1351,7 @@ app.settings.memory.error.gone = This entry no longer exists.
 app.settings.memory.asking = Another question is waiting for your answer in the system dialog.
 app.settings.memory.error.text = The words are empty or too long (one line, at most 400 bytes).
 
-# Entwicklerzugang (Entwurf Welle 4), Seiten unter einem Bereich, Grenzen des Cloud-Modells
+# Entwicklerzugang, Seiten unter einem Bereich, Grenzen des Cloud-Modells
 app.settings.page.back = Back
 app.settings.developer.title = Developer access
 app.settings.developer.sub = A command line over the network (SSH) – only for allowed keys.
@@ -1369,6 +1389,7 @@ app.settings.developer.error.known = This key is allowed already.
 app.settings.developer.error.full = The list is full (64 keys at most).
 app.settings.developer.error.not_confirmed = Nobody confirmed the change. Everything stays as it was.
 app.settings.developer.error.storage = The list could not be written.
+app.settings.cloud.limit.title = Cloud model: use and limits
 app.settings.cloud.limit.requests = Requests today
 app.settings.cloud.limit.tokens = Tokens this month
 app.settings.cloud.limit.of = { $used } of at most { $most }
@@ -1381,7 +1402,7 @@ app.settings.cloud.limit.reached.month = The assistant asks the cloud model agai
 app.settings.cloud.limit.helper = Requests with the bought helper key this month
 app.settings.cloud.limit.saved = The limit is saved.
 
-# Ton: Geräte für Gespräche, Ausgabe je App (Entwurf Welle 4)
+# Ton: Geräte für Gespräche, Ausgabe je App
 app.settings.sound.calls = Calls
 app.settings.sound.calls.sub = For example a headset for calls while the music stays in the speakers.
 app.settings.sound.calls.output = Output for calls
@@ -1391,7 +1412,7 @@ app.settings.sound.as_output = As the output in use
 app.settings.sound.unplugged = { $device } (not connected)
 app.settings.sound.apps.output = Output of { $app }
 
-# IPv6 auf der Netzseite (Entwurf Welle 4)
+# IPv6 auf der Netzseite
 app.settings.net.ipv6 = IPv6
 app.settings.net.ipv6.sub = The newer addresses of the internet, beside IPv4.
 app.settings.net.ipv6.waiting = No address yet
@@ -1416,7 +1437,8 @@ app.settings.net.ipv6.error.address = This is not a valid address with a prefix 
 app.settings.net.ipv6.error.router = The router's address is not valid.
 app.settings.net.ipv6.error.dns = Name servers: at most four IPv6 addresses.
 
-# Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+# Bildschirmleser auf der Seite Bedienhilfen
+app.settings.reader.title = Screen reader
 app.settings.reader.no_voice = The screen reader has no voice on this device
 app.settings.reader.no_voice.sub = The speech output (package espeak-ng) is not installed. Without it nothing is heard, even with the screen reader on.
 app.settings.reader.keys = Keys of the screen reader
@@ -1465,7 +1487,7 @@ app.settings.permission.ui_overlay = Appear over other windows
 app.settings.permission.ui_system-dialog = Show system questions
 app.settings.permission.ui_client-header = Draw its own window header
 
-# Benachrichtigungen je App (Entwurf Welle 4)
+# Benachrichtigungen je App
 app.settings.notify.apps = Apps
 app.settings.notify.apps.sub = Choose for each app how its notifications reach you.
 app.settings.notify.open = Notifications from { $app }
@@ -1478,7 +1500,7 @@ app.settings.notify.state.silent = Without sound
 app.settings.notify.state.no_banner = With sound, not shown on the screen
 app.settings.notify.state.list = Only in the list
 app.settings.notify.state.important = Important: shown during do not disturb as well
-# Sharing › Test your application (draft of wave 4, OFFEN-PLAN 5.16)
+# Sharing › Test your application (OFFEN-PLAN 5.16)
 app.settings.apptest.title = Test your application
 app.settings.apptest.sub = Looks at which ports of an application are open and what its pages give away.
 app.settings.apptest.open = Open the test mode
@@ -1486,7 +1508,10 @@ app.settings.apptest.never = No test yet
 app.settings.apptest.asking = Waiting for the confirmation in the system dialog
 app.settings.apptest.asking.sub = No request goes out before that.
 app.settings.apptest.running = The test is running
-app.settings.apptest.count = {sent} of at most {most} requests · {found} findings
+app.settings.apptest.count = { $found ->
+    [one] { $sent } of at most { $most } requests · one finding
+   *[other] { $sent } of at most { $most } requests · { $found } findings
+}
 app.settings.apptest.stop = Stop
 app.settings.apptest.own = Only for applications that are yours
 app.settings.apptest.own.sub = Or when the owner asked you to. Testing other people’s computers is a crime in many countries. An application on the internet has to show your code first.
@@ -1498,10 +1523,14 @@ app.settings.apptest.start = Test
 app.settings.apptest.last = Last test
 app.settings.apptest.nothing = Nothing found
 app.settings.apptest.nothing.sub = That does not mean it is safe: open ports and what the pages give away were looked at.
-app.settings.apptest.sent = {sent} requests, every decision written down
+app.settings.apptest.sent = { $sent ->
+    [one] One request, every decision written down
+   *[other] { $sent } requests, every decision written down
+}
+app.settings.apptest.ended = { $end } · { $sent }
+app.settings.apptest.finding = { $place } · { $advice }
 app.settings.apptest.journal = Journal
-app.settings.apptest.journal.show = Show
-app.settings.apptest.journal.hide = Hide
+app.settings.apptest.journal.hide = Hide the journal
 app.settings.apptest.weight.high = Urgent
 app.settings.apptest.weight.medium = Important
 app.settings.apptest.weight.low = Advisable
@@ -1603,6 +1632,8 @@ app.settings.net.vpn.off = Off
 app.settings.net.vpn.connecting = “{name}” is connecting
 app.settings.net.vpn.up = Connected through “{name}”
 app.settings.net.vpn.failed = “{name}” could not start
+app.settings.net.vpn.shut = This device is cut off from the internet
+app.settings.net.vpn.shut.text = While this tunnel is switched on and not up, nothing goes around it. Switch it off to use the internet without it.
 app.settings.net.vpn.all = Everything goes through the tunnel · {server}
 app.settings.net.vpn.some = Only the other network goes through the tunnel · {server}
 app.settings.net.vpn.switch = Switch the tunnel “{name}” on

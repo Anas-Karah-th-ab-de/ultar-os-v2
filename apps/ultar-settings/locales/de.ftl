@@ -341,7 +341,10 @@ app.settings.account.unavailable = Der Kontodienst ist nicht verfügbar
 app.settings.account.offline = Offline
 app.settings.account.offline.sub = Der letzte bekannte Stand wird gezeigt; nichts geht verloren.
 app.settings.account.failed = Anmeldung fehlgeschlagen
-app.settings.account.failed.sub = {reason}. Noch {n} Versuche.
+app.settings.account.failed.sub = { $n ->
+    [one] { $reason }. Noch 1 Versuch.
+   *[other] { $reason }. Noch { $n } Versuche.
+}
 app.settings.account.no_server = Noch kein Kontoserver
 app.settings.account.locked = Das Konto ist vorübergehend gesperrt
 app.settings.account.locked.sub = { $n ->
@@ -541,7 +544,7 @@ app.settings.mesh.grant.call = Anrufe und Ton
 app.settings.mesh.grant.call.sub = Anrufe und Benachrichtigungen erscheinen hier, Ton kann hier laufen
 app.settings.mesh.unpair = Kopplung aufheben
 app.settings.mesh.unpair.title = Kopplung mit diesem Gerät aufheben?
-app.settings.mesh.unpair.text = { $name } wird vergessen. Offene Angebote schlagen fehl, und es braucht einen neuen Code.
+app.settings.mesh.unpair.text = { $name } wird vergessen. Offene Angebote und Freigaben enden, und es braucht einen neuen Code.
 app.settings.mesh.pair.show = Gerät koppeln
 app.settings.mesh.pair.show.text = Scanne den Code mit der Kamera des anderen Geräts. Oder wähle dort unter Einstellungen › Verbund › Geräte in der Nähe „{ $name }“ und tippe die Zahl ein. Fünf Minuten gültig, fünf Versuche; gekoppelt wird erst nach deiner Bestätigung am anderen Gerät.
 app.settings.mesh.pair.qr = QR-Code zum Koppeln
@@ -653,9 +656,17 @@ app.settings.helper.done = Erledigt
 app.settings.helper.failed = Fehlgeschlagen
 app.settings.helper.refused = Nicht erlaubt
 app.settings.helper.unconfirmed = Nicht bestätigt
-app.settings.helper.ago.minutes = vor {n} Min. · {what}
-app.settings.helper.ago.hours = vor {n} Std. · {what}
-app.settings.helper.ago.days = vor {n} T. · {what}
+app.settings.helper.line = { $ago } · { $what }
+app.settings.helper.ago.minutes = { $n ->
+    [0] gerade eben
+    [one] vor { $n } Min.
+   *[other] vor { $n } Min.
+}
+app.settings.helper.ago.hours = vor { $n } Std.
+app.settings.helper.ago.days = { $n ->
+    [one] vor 1 Tag
+   *[other] vor { $n } Tagen
+}
 app.settings.helper.area.help = Hilfe
 app.settings.helper.area.apps = Apps
 app.settings.helper.area.sound = Ton
@@ -1217,7 +1228,10 @@ app.settings.models.error.gone = Das Paket ist nicht mehr da.
 # Assistent › Abläufe (Tafel HelperFlows, OFFEN-PLAN 5.10)
 app.settings.flows.title = Abläufe
 app.settings.flows.sub = Was du immer wieder verlangst, hält der Assistent als Ablauf fest. Gefährliche Schritte fragen bei jedem Lauf.
-app.settings.flows.count = { $n } Abläufe
+app.settings.flows.count = { $n ->
+    [one] 1 Ablauf
+   *[other] { $n } Abläufe
+}
 app.settings.flows.open_page = Abläufe öffnen
 app.settings.flows.back = Zurück zum Assistenten
 app.settings.flows.page = Abläufe des Assistenten
@@ -1282,7 +1296,13 @@ app.settings.memory.sub = Der Assistent merkt sich nichts von selbst. Alles hier
 app.settings.memory.sub.short = Der Assistent merkt sich nichts von selbst.
 app.settings.memory.back = Zurück zum Assistenten
 app.settings.memory.open = Notizen und Aufgaben
-app.settings.memory.counts = { $notes } Notizen · { $tasks } Aufgaben
+app.settings.memory.counts = { $notes ->
+    [one] 1 Notiz
+   *[other] { $notes } Notizen
+} · { $tasks ->
+    [one] 1 Aufgabe
+   *[other] { $tasks } Aufgaben
+}
 app.settings.memory.notes = Notizen
 app.settings.memory.notes.sub = Gemerkt, weil du „merk dir …“ gesagt hast
 app.settings.memory.notes.none = Keine Notizen.
@@ -1331,7 +1351,7 @@ app.settings.memory.error.gone = Diesen Eintrag gibt es nicht mehr.
 app.settings.memory.asking = Eine andere Frage wartet im Systemdialog auf deine Antwort.
 app.settings.memory.error.text = Der Text ist leer oder zu lang (eine Zeile, höchstens 400 Byte).
 
-# Entwicklerzugang (Entwurf Welle 4), Seiten unter einem Bereich, Grenzen des Cloud-Modells
+# Entwicklerzugang, Seiten unter einem Bereich, Grenzen des Cloud-Modells
 app.settings.page.back = Zurück
 app.settings.developer.title = Entwicklerzugang
 app.settings.developer.sub = Eine Kommandozeile über das Netz (SSH) – nur für erlaubte Schlüssel.
@@ -1369,6 +1389,7 @@ app.settings.developer.error.known = Dieser Schlüssel ist schon erlaubt.
 app.settings.developer.error.full = Die Liste ist voll (höchstens 64 Schlüssel).
 app.settings.developer.error.not_confirmed = Niemand hat die Änderung bestätigt. Alles bleibt, wie es war.
 app.settings.developer.error.storage = Die Liste ließ sich nicht schreiben.
+app.settings.cloud.limit.title = Cloud-Modell: Verbrauch und Grenzen
 app.settings.cloud.limit.requests = Anfragen heute
 app.settings.cloud.limit.tokens = Token in diesem Monat
 app.settings.cloud.limit.of = { $used } von höchstens { $most }
@@ -1381,7 +1402,7 @@ app.settings.cloud.limit.reached.month = Der Helfer fragt das Cloud-Modell erst 
 app.settings.cloud.limit.helper = Anfragen mit dem gekauften Helfer-Schlüssel in diesem Monat
 app.settings.cloud.limit.saved = Die Grenze ist gespeichert.
 
-# Ton: Geräte für Gespräche, Ausgabe je App (Entwurf Welle 4)
+# Ton: Geräte für Gespräche, Ausgabe je App
 app.settings.sound.calls = Gespräche
 app.settings.sound.calls.sub = Zum Beispiel ein Kopfhörer für Gespräche, während die Musik in den Lautsprechern bleibt.
 app.settings.sound.calls.output = Ausgabe für Gespräche
@@ -1391,7 +1412,7 @@ app.settings.sound.as_output = Wie die Ausgabe in Gebrauch
 app.settings.sound.unplugged = { $device } (nicht angeschlossen)
 app.settings.sound.apps.output = Ausgabe von { $app }
 
-# IPv6 auf der Netzseite (Entwurf Welle 4)
+# IPv6 auf der Netzseite
 app.settings.net.ipv6 = IPv6
 app.settings.net.ipv6.sub = Die neueren Adressen des Internets, zusätzlich zu IPv4.
 app.settings.net.ipv6.waiting = Noch keine Adresse
@@ -1416,7 +1437,8 @@ app.settings.net.ipv6.error.address = Das ist keine gültige Adresse mit Präfix
 app.settings.net.ipv6.error.router = Die Adresse des Routers ist nicht gültig.
 app.settings.net.ipv6.error.dns = Namensserver: höchstens vier IPv6-Adressen.
 
-# Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+# Bildschirmleser auf der Seite Bedienhilfen
+app.settings.reader.title = Bildschirmleser
 app.settings.reader.no_voice = Der Bildschirmleser hat auf diesem Gerät keine Stimme
 app.settings.reader.no_voice.sub = Die Sprachausgabe (Paket espeak-ng) ist nicht installiert. Ohne sie ist nichts zu hören, auch wenn der Bildschirmleser an ist.
 app.settings.reader.keys = Tasten des Bildschirmlesers
@@ -1465,7 +1487,7 @@ app.settings.permission.ui_overlay = Über anderen Fenstern erscheinen
 app.settings.permission.ui_system-dialog = Fragen des Systems stellen
 app.settings.permission.ui_client-header = Eigene Kopfzeile des Fensters zeichnen
 
-# Benachrichtigungen je App (Entwurf Welle 4)
+# Benachrichtigungen je App
 app.settings.notify.apps = Apps
 app.settings.notify.apps.sub = Lege für jede App fest, wie dich ihre Benachrichtigungen erreichen.
 app.settings.notify.open = Benachrichtigungen von { $app }
@@ -1478,7 +1500,7 @@ app.settings.notify.state.silent = Ohne Ton
 app.settings.notify.state.no_banner = Mit Ton, erscheint nicht auf dem Bildschirm
 app.settings.notify.state.list = Nur in der Liste
 app.settings.notify.state.important = Wichtig: erscheint auch bei „Nicht stören“
-# Freigaben › Eigene Anwendung prüfen (Entwurf Welle 4, OFFEN-PLAN 5.16)
+# Freigaben › Eigene Anwendung prüfen (OFFEN-PLAN 5.16)
 app.settings.apptest.title = Eigene Anwendung prüfen
 app.settings.apptest.sub = Sieht nach, welche Anschlüsse einer Anwendung offen sind und was ihre Seiten verraten.
 app.settings.apptest.open = Prüfmodus öffnen
@@ -1486,7 +1508,10 @@ app.settings.apptest.never = Noch keine Prüfung
 app.settings.apptest.asking = Wartet auf die Bestätigung im Systemdialog
 app.settings.apptest.asking.sub = Vorher geht keine Anfrage hinaus.
 app.settings.apptest.running = Die Prüfung läuft
-app.settings.apptest.count = {sent} von höchstens {most} Anfragen · {found} Funde
+app.settings.apptest.count = { $found ->
+    [one] { $sent } von höchstens { $most } Anfragen · ein Fund
+   *[other] { $sent } von höchstens { $most } Anfragen · { $found } Funde
+}
 app.settings.apptest.stop = Anhalten
 app.settings.apptest.own = Nur für Anwendungen, die dir gehören
 app.settings.apptest.own.sub = Oder wenn der Besitzer dich beauftragt hat. Fremde Rechner zu prüfen ist in vielen Ländern strafbar. Eine Anwendung im Internet muss vorher deinen Code zeigen.
@@ -1498,10 +1523,14 @@ app.settings.apptest.start = Prüfen
 app.settings.apptest.last = Letzte Prüfung
 app.settings.apptest.nothing = Nichts gefunden
 app.settings.apptest.nothing.sub = Das heißt nicht, dass sie sicher ist: geprüft sind offene Anschlüsse und das, was die Seiten von sich verraten.
-app.settings.apptest.sent = {sent} Anfragen, jede Entscheidung aufgeschrieben
+app.settings.apptest.sent = { $sent ->
+    [one] Eine Anfrage, jede Entscheidung aufgeschrieben
+   *[other] { $sent } Anfragen, jede Entscheidung aufgeschrieben
+}
+app.settings.apptest.ended = { $end } · { $sent }
+app.settings.apptest.finding = { $place } · { $advice }
 app.settings.apptest.journal = Protokoll
-app.settings.apptest.journal.show = Zeigen
-app.settings.apptest.journal.hide = Ausblenden
+app.settings.apptest.journal.hide = Protokoll ausblenden
 app.settings.apptest.weight.high = Dringend
 app.settings.apptest.weight.medium = Wichtig
 app.settings.apptest.weight.low = Empfohlen
@@ -1603,6 +1632,8 @@ app.settings.net.vpn.off = Aus
 app.settings.net.vpn.connecting = „{name}“ wird verbunden
 app.settings.net.vpn.up = Verbunden über „{name}“
 app.settings.net.vpn.failed = „{name}“ konnte nicht starten
+app.settings.net.vpn.shut = Das Gerät ist vom Internet getrennt
+app.settings.net.vpn.shut.text = Solange dieser Tunnel eingeschaltet ist und nicht steht, geht nichts an ihm vorbei. Schalte ihn aus, um ohne ihn ins Internet zu gehen.
 app.settings.net.vpn.all = Alles geht durch den Tunnel · {server}
 app.settings.net.vpn.some = Nur das andere Netz geht durch den Tunnel · {server}
 app.settings.net.vpn.switch = Tunnel „{name}“ einschalten

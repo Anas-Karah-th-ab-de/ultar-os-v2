@@ -235,17 +235,24 @@ pub(crate) fn beside(
         .spawn(work);
 }
 
+/// How a change of the Store asks the person, and the place it has while it does ([`beside`]).
+pub(crate) struct Asking<'a> {
+    pub ask: &'a dyn Fn(&Change) -> bool,
+    pub place: Place,
+}
+
 /// Answers the Store's `install` or `uninstall` and the App-Builder's `install_made` on a thread
 /// of its own, asking first where [`Change`] says so.
 pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
     let launcher = Arc::clone(launcher);
-    beside(request, (&WAITING, MAX_WAITING), move |request, _place| {
+    beside(request, (&WAITING, MAX_WAITING), move |request, place| {
         let caller = request.caller().to_owned();
-        let asking = |change: &Change| ask(&launcher, &caller, change);
+        let ask = |change: &Change| ask(&launcher, &caller, change);
+        let asking = Some(Asking { ask: &ask, place });
         let _ = match request.method() {
-            "install" | "install_made" => crate::record::install(request, &launcher, Some(&asking)),
-            "uninstall" => crate::record::uninstall(request, &launcher, Some(&asking)),
-            "rollback" => crate::record::rollback(request, &launcher, Some(&asking)),
+            "install" | "install_made" => crate::record::install(request, &launcher, asking),
+            "uninstall" => crate::record::uninstall(request, &launcher, asking),
+            "rollback" => crate::record::rollback(request, &launcher, asking),
             _ => request.fail(ErrorCode::UnknownMethod),
         };
     });

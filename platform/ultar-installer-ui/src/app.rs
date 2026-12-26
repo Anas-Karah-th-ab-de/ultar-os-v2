@@ -1,16 +1,18 @@
 //! The installer app: model, services and widget tree; what each click does (CLICKS.md
-//! `installer.*`). Writing to a disk is not done here: [`InstallerApp::take_install`] hands
-//! the confirmed plan to the caller, which runs [`crate::engine::write::execute`].
+//! `installer.*`). Writing to a disk is not done here: [`InstallerApp::take_install`] and
+//! [`InstallerApp::take_repair`] hand the confirmed plan to the caller, which runs
+//! [`crate::engine::write::execute`] or [`crate::engine::repair::execute`].
 
 use crate::action::Act;
 use crate::components::{self, Effect, Scope};
+use crate::engine::repair::{RepairConfirmation, RepairPlan};
 use crate::engine::PartRole;
 use crate::engine::{EngineError, EraseConfirmation, Plan};
 use crate::model::Model;
 use crate::ports::{Devices, PlanStore};
 use crate::secret::Secret;
 use crate::view::{self, View};
-use crate::wizard::{DiskMode, Encryption, Step, Wizard};
+use crate::wizard::{Encryption, Step, Wizard};
 use ultar_bus::{Text, TextArg};
 use ultar_i18n::Lang;
 use ultar_ui::event::{Action, ActionKind, Event, Response};
@@ -37,6 +39,7 @@ pub struct InstallerApp {
     devices: Box<dyn Devices>,
     plans: Box<dyn PlanStore>,
     install: Option<(EraseConfirmation, Plan)>,
+    repair: Option<(RepairConfirmation, RepairPlan)>,
     exit: Option<Exit>,
     toast: u32,
 }
@@ -67,6 +70,7 @@ impl InstallerApp {
             devices,
             plans,
             install: None,
+            repair: None,
             exit: None,
             toast: 0,
         };
@@ -80,6 +84,7 @@ impl InstallerApp {
 
     /// Rebuilds the window from the model.
     pub fn rebuild(&mut self) -> Result<(), UiError> {
+        self.model.wizard.name_disk(self.ui.translator());
         view::build(&mut self.ui, &self.model, &mut self.view)
     }
 
@@ -116,6 +121,11 @@ impl InstallerApp {
     /// The confirmed installation, once (the caller writes it).
     pub fn take_install(&mut self) -> Option<(EraseConfirmation, Plan)> {
         self.install.take()
+    }
+
+    /// The confirmed repair, once (the caller writes it).
+    pub fn take_repair(&mut self) -> Option<(RepairConfirmation, RepairPlan)> {
+        self.repair.take()
     }
 
     /// Progress of the writing.
@@ -246,16 +256,19 @@ impl InstallerApp {
                 self.rebuild()
             }
             (Act::DiskSelect, Selected(i)) => {
-                w.choose_disk(i);
+                w.offer_disk(i);
                 self.rebuild()
             }
             (Act::DiskMode, Selected(i)) => {
-                w.layout.mode = [DiskMode::Whole, DiskMode::Beside, DiskMode::Manual]
-                    .get(i)
-                    .copied()
-                    .unwrap_or_default();
-                w.replan();
+                if let Some(mode) = w.modes().get(i) {
+                    w.set_mode(*mode);
+                }
                 self.rebuild()
+            }
+            (Act::RepairName, ActionKind::TextChanged) => {
+                let typed = self.ui.text(node).map(str::to_owned).unwrap_or_default();
+                w.layout.repair.typed = typed;
+                view::footer_state(&mut self.ui, &self.model, &self.view)
             }
             (Act::DiskShare, ValueChanged(v)) => {
                 w.layout.share = v.round().clamp(0.0, 100.0) as u8;
@@ -391,11 +404,12 @@ impl InstallerApp {
             return Ok(());
         }
         if w.step == Step::Summary {
-            return match w.confirm_install() {
-                Ok(pending) => {
-                    self.install = Some(pending);
-                    self.rebuild()
-                }
+            let confirmed = match w.repairs() {
+                true => w.confirm_repair().map(|repair| self.repair = Some(repair)),
+                false => w.confirm_install().map(|new| self.install = Some(new)),
+            };
+            return match confirmed {
+                Ok(()) => self.rebuild(),
                 Err(reason) => self.say(Tone::Warning, Text::key(reason)),
             };
         }
@@ -410,7 +424,7 @@ impl InstallerApp {
         let w = &mut self.model.wizard;
         match w.step {
             Step::Drivers => self.load_devices(),
-            Step::Disk if w.disk.is_none() && !w.disks.is_empty() => w.choose_disk(0),
+            Step::Disk if w.disk.is_none() && !w.disks.is_empty() => w.offer_disk(0),
             _ => {}
         }
         self.rebuild()

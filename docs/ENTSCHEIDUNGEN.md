@@ -25,6 +25,7 @@ Neue Entscheidungen kommen oben in die passende Tabelle. Eine überholte Entsche
 
 | Nr | Datum | Entscheidung |
 |---|---|---|
+| P-07 | 25.12.2026 | 146 von 150 Tafeln der Welle 4 sind freigegeben, 144 davon stehen in `design/boards`. Offen sind 13 (`design/entwuerfe`): `CompactCameraText` soll sich ändern, `BackupSetup` und `TasksPerformance` haben sich nach der Freigabe geändert, `ExplorerLocked`, `HelperGlow` und `SheetBeyond` sind ohne Urteil, und sieben des Browsers sind neu (drei zu Zertifikaten, vier zum schmalen Fenster) |
 | P-01 | 21.12.2026 | Release 1 umfasst Desktop-Alltag, Verbund, Helfer und Programme anderer Systeme |
 | P-02 | 20.12.2026 | Release 1 heißt 0.9.9, nicht 1.0.0 |
 | P-03 | 20.12.2026 | Zielgruppen sind Behörden, Unternehmen, Entwickler und Betreiber lokaler KI; das Handy gehört nicht zur Positionierung |
@@ -57,6 +58,7 @@ und 25.12.2026; „Punkt“ ist die Nummer im [Plan](OFFEN-PLAN.md).
 | A-04 | 3.2 | Schlafzustand des Rechners (S3, S0ix); Schlaf von Apps ohne Fenster | den ersten kann der Kern nicht; der zweite spart am Referenzgerät nur 0,1 von 16 Watt |
 | A-05 | 6.5c | Rechenleistung an andere Geräte verleihen | – |
 | A-06 | 7.24 | Treiber als eigener Prozess: Vorgabe wird eine Klasse erst nach ihrem Gerätelauf, zuerst WLAN, dann Ton | bis die Klasse 24 Stunden am Gerät in Gebrauch war |
+| A-41 | 4.5a, 4.12 | Bildkopie durch die Grafikeinheit und Ton über den Bildschirm | bis beides am Gerät belegt ist; am 26.12.2026 scheiterte es dort, die Ursachen sind behoben |
 
 ### Erst nach 1.0
 
@@ -108,7 +110,7 @@ und 25.12.2026; „Punkt“ ist die Nummer im [Plan](OFFEN-PLAN.md).
 
 | Nr | Punkt | Entscheidung |
 |---|---|---|
-| A-32 | – | Fehlende Tafeln werden nach dem Designsystem entworfen und gebaut (`design/entwuerfe`); die Freigabe des Inhabers steht aus |
+| A-32 | – | Fehlende Tafeln werden nach dem Designsystem entworfen und gebaut (`design/entwuerfe`); freigeben kann sie nur der Inhaber (P-07) |
 | A-33 | 9.14 | Prüfdateien für Office-Formate kommen aus Apache POI |
 | A-34 | – | Ein rotes Tor wird nicht zusammengeführt, und eine Prüfung wird nicht gelockert, damit sie grün wird |
 

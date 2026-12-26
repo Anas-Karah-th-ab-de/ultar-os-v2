@@ -320,8 +320,21 @@ pub fn power_menu(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), U
 /// Most apps named in the question before signing out.
 const MAX_NAMED: usize = 6;
 
-/// "Sign out?" in the power menu's place: the apps that end, then the answer (draft of wave 4,
-/// the owner's approval is open).
+/// An app that ends: its symbol and its name.
+fn ending(b: &mut Builder<'_>, list: NodeId, id: &str, m: &Mobile) -> Result<(), UiError> {
+    let app = m.app(id);
+    let row = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
+    let row = b.flex(list, row, Sizing::AUTO)?;
+    let symbol = Icon::new(app.map_or(IconId::Apps, |app| app.icon));
+    b.add(row, symbol.color(ColorRole::TextMuted), Sizing::AUTO)?;
+    let name = app.map_or(Label::data(id), super::app_label);
+    let name = Text::new(name).spec(TextSpec::new(TypeSize::S15));
+    b.add(row, name, Sizing::grow(1))?;
+    Ok(())
+}
+
+/// "Sign out?" in the power menu's place: the apps that end, then the answer (board
+/// CompactSignOut).
 fn sign_out(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     let column = Flex::column().gap(Space::S12);
     let title = Label::key("mobile.power.sign_out.title");
@@ -332,9 +345,7 @@ fn sign_out(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     b.add(d, text.color(ColorRole::TextMuted), Sizing::AUTO)?;
     let open = crate::model::session::open_apps(m);
     for id in open.iter().take(MAX_NAMED) {
-        let name = m.app(id).map_or(Label::data(id), super::app_label);
-        let name = Text::new(name).spec(TextSpec::new(TypeSize::S15));
-        b.add(d, name, Sizing::AUTO)?;
+        ending(b, d, id, m)?;
     }
     if open.len() > MAX_NAMED {
         let more = i64::try_from(open.len() - MAX_NAMED).unwrap_or(i64::MAX);

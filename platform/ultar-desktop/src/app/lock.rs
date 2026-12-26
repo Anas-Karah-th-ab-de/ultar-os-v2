@@ -8,8 +8,7 @@ use crate::host::{Host, HostEvent};
 use crate::lock::{view, LockEffect, LockState, Stage};
 use crate::model::time::{Clock, LocalTime, SystemClock};
 use crate::ports::bus::BusPorts;
-use crate::ports::AuthPort;
-use crate::ports::LockCall;
+use crate::ports::{AuthPort, LockCall, PortError};
 use crate::view::{Look, Target};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
@@ -516,20 +515,11 @@ impl LockApp {
         let Some(ports) = &self.ports else {
             return;
         };
-        if let Ok(users) = ports.users() {
-            let wanted = self.user.clone();
-            self.state.user = users
-                .iter()
-                .find(|u| Some(&u.name) == wanted.as_ref())
-                .or_else(|| users.first())
-                .cloned();
-            self.state.users = users;
-            // "No user on this device" was shown before the list came; now there is one.
-            if self.state.user.is_some()
-                && self.state.error == Some(crate::lock::SignInError::NoUser)
-            {
-                self.state.error = None;
-            }
+        match ports.users() {
+            Ok(users) => self.state.accounts(Some(users), self.user.as_deref()),
+            // (`auth::ERROR_UNREADABLE`)
+            Err(PortError::Refused) => self.state.accounts(None, None),
+            Err(_) => {}
         }
     }
 

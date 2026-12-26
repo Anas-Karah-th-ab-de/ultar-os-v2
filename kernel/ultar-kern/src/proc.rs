@@ -4,10 +4,10 @@
 //! Programme laufen in Ring 3. Systemaufrufe folgen den Linux-Nummern (x86_64), damit unveränderte statische
 //! Linux-Programme – etwa `busybox` aus Ubuntu – auf dem Ultar-Kern laufen.
 
-use crate::fs;
 use crate::isolation::rights::Rights;
 use crate::paging::{AddrSpace, USER_LOW, USER_LOW_END};
 use crate::trap::{ultar_back, ultar_resume, TrapFrame};
+use alloc::borrow::Cow;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -25,6 +25,7 @@ pub mod list;
 mod loader;
 pub mod nap;
 pub mod robust;
+mod source;
 
 pub const KSTACK: usize = 128 * 1024;
 /// Depth of the kernel stack (bytes from its top) beyond which [`run_one`] reports the thread: the
@@ -44,6 +45,7 @@ pub const PIE_BASE: u64 = 0x5555_5555_4000;
 pub use crate::pipe::Pipe;
 pub use grave::{bury, bury_all};
 use grave::tell_parent;
+pub use source::Source;
 
 /// Highest descriptor number + 1 of one process (the table is a vector indexed by number).
 pub const MAX_FDS: usize = 65536;
@@ -273,7 +275,9 @@ impl Drop for Fd {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Wait {
     Input,
-    Child(i64),
+    /// A child (its kernel-wide number; minus that of a group: one of the group; 0: any), and what of it
+    /// (`signal::stop::WSTOPPED` …)
+    Child(i64, u8),
     #[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
     Pipe,
     Sleep(u64),
@@ -296,7 +300,7 @@ pub enum Wait {
 impl Wait {
     /// Whether the thread makes its system call again when it goes on (else the call is done and has its result).
     pub fn again(self) -> bool {
-        matches!(self, Wait::Input | Wait::Child(_) | Wait::Pipe | Wait::Net(_) | Wait::Poll(..) | Wait::Tick(_))
+        matches!(self, Wait::Input | Wait::Child(..) | Wait::Pipe | Wait::Net(_) | Wait::Poll(..) | Wait::Tick(_))
     }
 }
 
@@ -372,6 +376,18 @@ pub struct Places {
     pub stack_room: u64,
 }
 
+/// The program a process runs, as it was started.
+#[derive(Clone)]
+pub struct Program {
+    /// Its path as the process itself sees it
+    pub exe: String,
+    /// Its path on the host
+    pub exe_host: String,
+    pub cmdline: Vec<String>,
+    /// Hilfsvektor (auxv) wie beim Start auf den Stapel gelegt – für /proc/<pid>/auxv
+    pub auxv: Vec<u8>,
+}
+
 /// Zustand einer Fadengruppe (= ein Linux-„Prozess“)
 pub struct Group {
     /// Address space; shared (`Arc`) with a `vfork` child (`CLONE_VM|CLONE_VFORK`) until that child
@@ -384,21 +400,22 @@ pub struct Group {
     /// where the next `mmap` goes and where the main stack ends (drawn anew at every start, [`Layout`])
     pub vm: Places,
     pub umask: u32,
-    pub exe: String,
-    pub cmdline: Vec<String>,
+    pub prog: Program,
     pub sigact: [SigAct; 65],
-    /// Hilfsvektor (auxv) wie beim Start auf den Stapel gelegt – für /proc/<pid>/auxv
-    pub auxv: Vec<u8>,
     /// Isolation: mount namespace, root, pid namespace of children, rights (shared by the threads)
     pub iso: crate::isolation::Isolation,
-    /// Host path of the running program (`exe` is the path the process itself sees)
-    pub exe_host: String,
     /// Resource group (see groups.rs) the threads of this process belong to
     pub res: u16,
     /// processor time and wake-ups of this group, and of its children that ended and were waited for
     pub acct: (crate::acct::Acct, crate::acct::Acct),
     /// Grenzen (`getrlimit`/`setrlimit`/`prlimit64`, rlimit.rs): vererbt über `fork`, bleiben über `execve`
     pub rlim: crate::rlimit::Grenzen,
+    /// Session: the kernel-wide number of the process that called `setsid`
+    pub sid: u64,
+    /// Stopped by a signal (`signal/stop.rs`)
+    pub stop: crate::signal::stop::Stop,
+    /// What the `SIGCHLD` that waits for this process tells
+    pub kid: Option<crate::signal::stop::Kid>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -537,6 +554,12 @@ impl Proc {
     /// goes straight into the kernel. Else it was taken off its processor in user code and only goes on there.
     pub fn needs_turn(&self) -> bool {
         self.aside || self.again || self.quit || self.killed.is_some() || self.pending & !self.sigmask != 0
+    }
+
+    /// Whether the thread gets no processor now, though it may be ready: its process is stopped (`signal/stop.rs`), or its
+    /// group is put to sleep or out of time (`groups/share.rs`).
+    pub fn held(&self) -> bool {
+        self.g.stop.on() || crate::groups::share::stands_still(self.g.res)
     }
 
     /// The thread may run again: ready, waiting for a processor from now on (`ready_at`).
@@ -840,28 +863,20 @@ fn u64le(b: &[u8], o: usize) -> u64 {
     crate::le::u64_at(b, o).unwrap_or(0)
 }
 
-/// Where the program header table of `data` lies: (offset, entry size, number of entries), if it
-/// lies whole inside the file. The numbers come from the file: their sum must not wrap.
-fn ph_table(data: &[u8]) -> Option<(usize, usize, usize)> {
-    let phoff = usize::try_from(u64le(data, 32)).ok()?;
-    let phent = u16le(data, 54) as usize;
-    let phnum = u16le(data, 56) as usize;
-    let end = phoff.checked_add(phent.checked_mul(phnum)?)?;
-    (data.len() >= 64 && phent >= 56 && end <= data.len()).then_some((phoff, phent, phnum))
-}
-
-/// The bytes `off..off + len` of `data`, if the file holds them (the numbers come from the file).
-fn file_part(data: &[u8], off: u64, len: u64) -> Option<&[u8]> {
-    let off = usize::try_from(off).ok()?;
-    data.get(off..off.checked_add(usize::try_from(len).ok()?)?)
+/// The program header table of `data`, if it lies whole inside the file: where, size of an entry, the entries.
+fn ph_table(data: &Source) -> Option<(u64, usize, Cow<'_, [u8]>)> {
+    let head = data.part(0, 64)?;
+    let (phoff, phent, phnum) = (u64le(&head, 32), u16le(&head, 54), u16le(&head, 56));
+    let table = (phent >= 56).then(|| data.part(phoff, phent * phnum)).flatten()?;
+    Some((phoff, phent as usize, table))
 }
 
 /// Segmente eines ELF an `base` laden; liefert (Ende, Programmkopf-Adresse)
-fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64), &'static str> {
-    let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
+fn load_segments(sp: &mut AddrSpace, data: &Source, base: u64) -> Result<(u64, u64), &'static str> {
+    let (phoff, phent, table) = ph_table(data).ok_or(ELF_BAD)?;
     let mut top = 0u64;
     let mut phdr = 0u64;
-    for p in data[phoff..].chunks_exact(phent).take(phnum) {
+    for p in table.chunks_exact(phent) {
         let pt = u32le(p, 0);
         if pt == 6 {
             phdr = base.wrapping_add(u64le(p, 16));
@@ -873,8 +888,10 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
         let va = base.wrapping_add(u64le(p, 16));
         let memsz = u64le(p, 40);
         // the file's part of the segment (offset and size from the file: lies whole inside it)
-        let file = file_part(data, u64le(p, 8), u64le(p, 32)).ok_or(ELF_BAD)?;
-        let (off, filesz) = (u64le(p, 8), file.len());
+        let (off, filesz) = (u64le(p, 8), u64le(p, 32));
+        if !data.holds(off, filesz) {
+            return Err(ELF_BAD);
+        }
         if base == 0 && sp.low_window(va, va.saturating_add(memsz)).is_none() {
             return Err(OUTSIDE_USER);
         }
@@ -884,18 +901,18 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
         let wrapped = base.checked_add(u64le(p, 16)) != Some(va);
         let outside = wrapped || memsz > 1 << 34 || va.checked_add(memsz).is_none_or(|e| e > STACK_TOP) || base != 0 && va < 0x1000_0000_0000;
         // more file bytes than the segment holds would be copied past its end (Linux: ENOEXEC)
-        if outside || filesz as u64 > memsz {
+        if outside || filesz > memsz {
             return Err(ELF_BAD);
         }
         let (w, x) = (flags & 2 != 0, flags & 1 != 0);
-        copy_to(sp, va, file, w, x)?;
-        let mut a = (va + filesz as u64 + 4095) & !4095;
+        data.copy_to(sp, va, (off, filesz), (w, x))?;
+        let mut a = (va + filesz + 4095) & !4095;
         while a < va + memsz {
             sp.map(a, w, x).ok_or(NO_MEMORY)?;
             a += 4096;
         }
         if phdr == 0 && off == 0 {
-            phdr = va + phoff as u64;
+            phdr = va + phoff;
         }
         top = top.max(va + memsz);
     }
@@ -925,16 +942,17 @@ fn fixed_brk_limit(sp: &AddrSpace, brk: u64) -> u64 {
 ///
 /// `read`: reads a file by the path the program names (the dynamic loader); the caller resolves it in the
 /// view of the process that will run the program.
-pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read: &dyn Fn(&str) -> Option<Arc<Vec<u8>>>) -> Result<Image, &'static str> {
-    if data.len() < 64 || &data[0..4] != b"\x7fELF" || data[4] != 2 || data[5] != 1 || u16le(data, 18) != 62 {
-        return Err("kein x86_64-ELF-Programm");
-    }
-    let typ = u16le(data, 16);
+pub fn load_elf(data: &Source, argv: &[String], envp: &[String], path: &str, read: &dyn Fn(&str) -> Option<Source>) -> Result<Image, &'static str> {
+    let fits = |h: &Cow<'_, [u8]>| h.starts_with(b"\x7fELF\x02\x01") && u16le(h, 18) == 62;
+    let head = data.part(0, 64).filter(fits).ok_or("kein x86_64-ELF-Programm")?;
+    let typ = u16le(&head, 16);
     let lay = Layout::draw();
     let stack_top = lay.stack_top;
-    let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
-    let interp = data[phoff..].chunks_exact(phent).take(phnum).find(|p| u32le(p, 0) == 3);
-    let interp = interp.map(|p| loader::name(data, u64le(p, 8), u64le(p, 32)));
+    let (_, phent, table) = ph_table(data).ok_or(ELF_BAD)?;
+    let interp = match table.chunks_exact(phent).find(|p| u32le(p, 0) == 3) {
+        Some(p) => Some(loader::name(&data.up_to(u64le(p, 8), u64le(p, 32), 4096).ok_or(NO_MEMORY)?, 0, 4096)),
+        None => None,
+    };
     let base = match typ {
         2 => {
             if !WINDOW_OK.load(Ordering::Relaxed) {
@@ -946,20 +964,19 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
         _ => return Err("ELF-Typ nicht unterstützt"),
     };
     // bound to an address that only a view of its own has (`paging/sicht.rs`): it gets one
-    let mut parts = data[phoff..].chunks_exact(phent).take(phnum).filter(|p| u32le(p, 0) == 1);
+    let mut parts = table.chunks_exact(phent).filter(|p| u32le(p, 0) == 1);
     let own_view = typ == 2 && parts.any(|p| crate::paging::only_own_view(u64le(p, 16), u64le(p, 16).saturating_add(u64le(p, 40))));
     let mut sp = AddrSpace::new(own_view).ok_or(NO_MEMORY)?;
     let (top, phdr) = load_segments(&mut sp, data, base)?;
     let mut auxv: Vec<u8> = Vec::new();
-    let prog_entry = base.checked_add(u64le(data, 24)).ok_or(OUTSIDE_USER)?;
+    let prog_entry = base.checked_add(u64le(&head, 24)).ok_or(OUTSIDE_USER)?;
     let (entry, interp_base) = match interp {
         Some(ip) => {
             let idata = read(&ip).ok_or("Programmlader (ld.so) nicht gefunden")?;
-            if idata.len() < 64 || &idata[0..4] != b"\x7fELF" || u16le(&idata, 16) != 3 {
-                return Err("Programmlader ist kein ELF");
-            }
+            let fits = |h: &Cow<'_, [u8]>| h.starts_with(b"\x7fELF") && u16le(h, 16) == 3;
+            let head = idata.part(0, 64).filter(fits).ok_or("Programmlader ist kein ELF")?;
             load_segments(&mut sp, &idata, lay.interp)?;
-            (lay.interp.checked_add(u64le(&idata, 24)).ok_or(OUTSIDE_USER)?, lay.interp)
+            (lay.interp.checked_add(u64le(&head, 24)).ok_or(OUTSIDE_USER)?, lay.interp)
         }
         None => (prog_entry, 0),
     };
@@ -1003,7 +1020,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     for (k, v) in [
         (3u64, phdr),
         (4, phent as u64),
-        (5, phnum as u64),
+        (5, (table.len() / phent) as u64),
         (6, 4096),
         (7, interp_base),
         (8, 0),
@@ -1109,8 +1126,8 @@ pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: c
 
 /// [`spawn_treiber`] for a driver program the kernel carries in its own image (`data`, a static
 /// program: nothing is read from a disk - it is the driver of one, `proc/carried.rs`).
-pub fn spawn_treiber_image(data: &[u8], name: &str, argv: Vec<String>, window: crate::svcdev::pci::DeviceWindow) -> Result<u64, String> {
-    let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_data(data, name, argv, Vec::new(), Some(new_pid()), crate::groups::SYSTEM, Rights::DEVICE_HANDLE));
+pub fn spawn_treiber_image(data: &'static [u8], name: &str, argv: Vec<String>, window: crate::svcdev::pci::DeviceWindow) -> Result<u64, String> {
+    let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_data(&Source::Carried(data), name, argv, Vec::new(), Some(new_pid()), crate::groups::SYSTEM, Rights::DEVICE_HANDLE));
     let mut p = made?;
     p.g.iso.devices = Some(window);
     p.g.iso.netz_aus = true; // as `netz = "aus"` in the service files of the drivers
@@ -1229,13 +1246,13 @@ fn spawn_as(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
 }
 
 fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
-    let data = fs::read_all(path).ok_or_else(|| alloc::format!("{path}: nicht gefunden"))?;
+    let data = Source::open(path).map_err(|_| alloc::format!("{path}: nicht gefunden"))?;
     spawn_data(&data, path, argv, envp, want, res, rights)
 }
 
 /// [`spawn_in`] for a program whose file content is `data` (`path` is only its name).
-fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
-    let img = load_elf(data, &argv, &envp, path, &|p| fs::read_all(p)).map_err(|e| alloc::format!("{path}: {e}"))?;
+fn spawn_data(data: &Source, path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
+    let img = load_elf(data, &argv, &envp, path, &|p| Source::open(p).ok()).map_err(|e| alloc::format!("{path}: {e}"))?;
     let kstack = crate::kstack::KStack::new(KSTACK).ok_or_else(|| alloc::format!("{path}: {NO_MEMORY}"))?;
     let pids = crate::groups::PidCharge::new(res).ok_or_else(|| alloc::format!("{path}: zu viele Prozesse"))?;
     let pid = want.unwrap_or_else(|| NEXT_PID.fetch_add(1, Ordering::Relaxed));
@@ -1246,15 +1263,15 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
         vm: Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
         umask: 0o22,
-        exe: String::from(path),
+        prog: Program { exe: String::from(path), exe_host: String::from(path), cmdline: argv.clone(), auxv: img.auxv.clone() },
         acct: Default::default(),
-        cmdline: argv.clone(),
         sigact: [SigAct::default(); 65],
-        auxv: img.auxv.clone(),
         iso: crate::isolation::Isolation { rights, ..crate::isolation::Isolation::host() },
-        exe_host: String::from(path),
         res,
         rlim: Default::default(),
+        sid: pid,
+        stop: Default::default(),
+        kid: None,
     };
     let p = Proc {
         pid,
@@ -1355,7 +1372,7 @@ fn run_one() -> Option<bool> {
                 }
             }
             let waits = p.state == State::Ready;
-            if (waits || matches!(p.state, State::Running(_))) && !crate::groups::share::stands_still(p.g.res) {
+            if (waits || matches!(p.state, State::Running(_))) && !p.held() {
                 crate::groups::share::present(p.g.res, p.tune.class(), waits, look);
             }
         }
@@ -1373,8 +1390,8 @@ fn run_one() -> Option<bool> {
             if ps[i].state != State::Ready || ps[i].on_cpu || is_busy(&ps[i]) {
                 continue;
             }
-            // (a thread of a group that is held or out of time runs only to end, groups/freeze.rs, share.rs)
-            let held = ps[i].killed.is_none() && crate::groups::share::stands_still(ps[i].g.res);
+            // (a thread that is held runs only to end)
+            let held = ps[i].killed.is_none() && ps[i].held();
             // (a thread whose sibling works in the kernel on another core is passed: `nap`)
             if !held && !nap::blocked(&ps[i]) {
                 let class = if fair { 0 } else { ps[i].tune.class() as usize };
@@ -1420,6 +1437,14 @@ fn run_one() -> Option<bool> {
         let aside = core::mem::take(&mut p.aside);
         // (the pages its signal frame needs are its group's)
         match if p.again { Ok(false) } else { crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) } {
+            Ok(_) if p.g.stop.on() => {
+                // it stands still instead (`signal/stop.rs`)
+                p.aside = aside;
+                let t = p.tgid;
+                crate::signal::stop::settle(&mut ps, t);
+                crate::paging::mark::clear();
+                return Some(true);
+            }
             Ok(handler) => {
                 *p.frame = fr;
                 // straight into the kernel again: nobody gets in between
@@ -1488,8 +1513,10 @@ fn run_one() -> Option<bool> {
         let mut ps = PROCS.lock();
         let mut ended = None;
         let mut left = false;
+        let mut stops = None;
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
             p.on_cpu = false;
+            stops = p.g.stop.on().then_some(p.tgid);
             // a leader that ended itself has left its stack: now its parent can take it
             left = p.pid == p.tgid && p.ended().is_some();
             p.booked(ran, in_kernel);
@@ -1519,6 +1546,9 @@ fn run_one() -> Option<bool> {
         }
         if left {
             tell_parent(&mut ps, me);
+        }
+        if let Some(tgid) = stops {
+            crate::signal::stop::settle(&mut ps, tgid);
         }
     }
     if let Some(over) = crate::apic::sched_stack_deep() {
@@ -1722,7 +1752,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                 }
                 Wait::Net(s) => net_wakes(p, s, now),
                 Wait::Poll(g, t) => poll_wakes(p, g, t, now, input),
-                Wait::Child(_) | Wait::Vfork(_) => over,
+                Wait::Child(..) | Wait::Vfork(_) => over,
                 Wait::Tick(e) => crate::apic::epoch() != e,
             };
             if go {
@@ -1731,7 +1761,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                     Wait::Net(_) => 1,
                     Wait::Futex(..) => 2,
                     Wait::Sleep(_) => 3,
-                    Wait::Child(_) | Wait::Vfork(_) => 4,
+                    Wait::Child(..) | Wait::Vfork(_) => 4,
                     _ => 5,
                 });
                 p.make_ready();
@@ -1744,7 +1774,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
 fn child_wait_over(ps: &[Box<Proc>], kids: &list::Kids, me: u64, w: Wait) -> bool {
     let lives = |c: u64| ps.iter().any(|p| p.pid == c && p.pid == p.tgid && !matches!(p.state, State::Zombie(_)));
     match w {
-        Wait::Child(pid) => kids.over(ps, me, pid),
+        Wait::Child(pid, what) => kids.over(ps, me, pid, what),
         Wait::Vfork(c) => vfork_done(c, lives(c)),
         _ => false,
     }
@@ -1941,6 +1971,16 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
 static ENDING: AtomicU64 = AtomicU64::new(0);
 const ENDING_MAX: u64 = 16;
 
+/// Takes the event descriptors out of the table of a process that ends: none of its threads waits for them any more, and
+/// nothing happened to them. Another process that has them, too, does not hear of it – its edge-triggered `epoll_wait` told
+/// of the last event once more.
+fn let_go_quietly(fds: &mut [Option<Fd>]) {
+    let quiet = |k: &FdKind| matches!(k, FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) | FdKind::Inotify(_));
+    for d in fds.iter_mut().flatten().filter(|d| quiet(&d.kind)) {
+        d.kind = FdKind::Null;
+    }
+}
+
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie
 fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
     let cpu = crate::percpu::id();
@@ -1971,6 +2011,7 @@ fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
     // (none of its own threads waits any more: who wakes now is another process)
     robust::group(ps, tgid);
     if let Some(mut g) = g {
+        g.stop.over(0);
         // the memory it had at the end counts for `ru_maxrss` (a parent's `wait4`)
         crate::acct::note_rss(&mut g);
         let mut fds = core::mem::take(&mut g.fds);
@@ -1980,6 +2021,7 @@ fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
         // needs this lock (proc::lend). Until then the descriptions keep the content, so an open of
         // the same path reads what was written (ofile.rs). Everything else goes at once: pipes and
         // sockets tell their peers, the memory is free when the parent's `wait` returns.
+        let_go_quietly(&mut fds);
         // (the table itself is kept: a process that ends for lack of memory needs none for it)
         fds.retain(|d| d.as_ref().is_some_and(|d| matches!(d.kind, FdKind::File { .. })));
         let mapped = space.as_ref().map(|s| crate::filemap::changed_by(s)).unwrap_or_default();
@@ -1990,6 +2032,7 @@ fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
         }
     }
     ENDING.fetch_add(1, Ordering::Relaxed);
+    crate::signal::stop::parent_ended(ps, tgid);
     leave_children(ps, tgid);
     end_pid_namespace(ps, tgid);
     ENDING.fetch_sub(1, Ordering::Relaxed);
@@ -2157,7 +2200,7 @@ fn book_lap(me: u64) -> (Option<i32>, bool) {
         .map(|p| {
             p.booked(ran, in_kernel);
             crate::rlimit::cpu_pruefen(p);
-            (p.killed, crate::groups::share::stands_still(p.g.res))
+            (p.killed, p.held())
         })
         .unwrap_or((None, false))
 }
@@ -2177,7 +2220,7 @@ pub fn on_timer(f: &mut TrapFrame) {
         Some(st) => exit_thread(st, true),
         None => {}
     }
-    // its group was put to sleep or used up its time (groups/freeze.rs, share.rs): off until it goes on
+    // it is stopped, or its group was put to sleep or used up its time (`Proc::held`): off until it goes on
     if held {
         switch_out(f, None);
     }
@@ -2205,7 +2248,7 @@ pub fn on_timer(f: &mut TrapFrame) {
             wake(&mut ps);
             crate::itimer::fire(&mut ps);
         });
-        let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !crate::groups::share::stands_still(p.g.res)).count();
+        let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !p.held()).count();
         let s = ps.iter().find(|p| p.pid == me).map(|p| p.pending & !p.sigmask != 0).unwrap_or(false);
         (o, s)
     };
@@ -2618,7 +2661,7 @@ pub fn ns_ref(tgid: u64, kind: &str) -> Option<crate::isolation::NsRef> {
 pub fn each_state(mut each: impl FnMut(&Proc, &TrapFrame, &[String])) {
     if let Some(ps) = PROCS.try_lock() {
         for p in ps.iter() {
-            each(p, &p.frame, &p.g.cmdline);
+            each(p, &p.frame, &p.g.prog.cmdline);
         }
     }
 }

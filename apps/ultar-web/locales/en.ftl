@@ -91,6 +91,7 @@ web.error.invalid = This address is not valid.
 web.error.scheme = The browser does not open this kind of address.
 web.crashed = This page stopped working. Reload to try again.
 web.engine-gone = The page engine has ended; the browser shows no pages until it is started again
+web.unsaved = The browser could not save this. Maybe no space is left.
 web.offline.no_tor = Pages cannot be opened: the protected connection (Tor) did not start, and no page is loaded without it. Open the browser again.
 web.offline.no_engine = Pages cannot be shown: the page engine did not start. Open the browser again.
 web.handoff.failed = The file could not be shown in its folder.
@@ -187,7 +188,7 @@ web.menu.zoom_percent = {percent} %
 
 web.paste.cut = The text was too long: only its beginning was pasted.
 
-# Bibliothek: Lesezeichen und Verlauf verwalten (Entwurf Welle 4)
+# Bibliothek: Lesezeichen und Verlauf verwalten
 web.menu.history_all = Full history…
 web.menu.bookmarks_all = Manage bookmarks…
 web.library.title = Library
@@ -216,7 +217,7 @@ web.library.span.today = Today
 web.library.span.all = Everything
 web.library.forget = Delete
 
-# Kennwörter sichern (Entwurf Welle 4)
+# Kennwörter sichern
 web.vault.file_name = Passwords
 web.vault.err.old = This file uses a format older than KDBX 4: it can be read, not written. Save it once as KDBX 4 in KeePassXC.
 web.vault.err.foreign = The file holds something that would be lost by saving. Nothing was changed.

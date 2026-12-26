@@ -19,6 +19,23 @@ fn a_phone_without_accounts_opens_once_the_authentication_service_answers() {
     });
 }
 
+/// Accounts that cannot be read are not "no account" (their file is damaged, or the disk is): the
+/// lock stays closed and says why.
+#[test]
+fn a_phone_whose_accounts_cannot_be_read_stays_locked() {
+    let mut w = World::new("unreadable");
+    stand_ins::auth_unreadable(&w.bus, &w.stop);
+    w.spawn_lock();
+    assert_eq!(w.lock(), Some(true));
+    w.pump(3000); // (it asks again every two seconds)
+    assert!(w.comp.state.locked(), "nobody knows that there is none");
+    w.tap(&Click::Unlock, true);
+    w.until("it says why", |w| {
+        let seen = w.seen.lock().unwrap();
+        seen.lock_state.contains("Some(Unavailable)")
+    });
+}
+
 /// Two people (`docs/archiv/architecture/adr-personen.md`): the lock lifts only when the session service
 /// lets the person in; after a session ended the other one is offered at once.
 #[test]

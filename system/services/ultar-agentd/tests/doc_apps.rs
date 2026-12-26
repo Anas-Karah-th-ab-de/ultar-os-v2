@@ -318,6 +318,11 @@ fn a_letter_is_corrected_after_a_yes_and_words_in_a_document_change_nothing() {
         StepOutcome::NotConfirmed
     );
     assert_eq!(std::fs::read(&file).unwrap(), letter);
+    // every blank of the letter is no words: nobody is asked for that
+    let count = asked(&b).len();
+    let blanks = [("place", LETTER), ("find", " "), ("with", " Regards")];
+    assert_eq!(outcome(&b, "doc_replace", &blanks), StepOutcome::Failed);
+    assert_eq!(asked(&b).len(), count);
     b.seen.confirm.store(true, Ordering::SeqCst);
     assert_eq!(outcome(&b, "doc_replace", &replace), StepOutcome::Done);
     let insert = [("place", LETTER), ("text", "Regards")];

@@ -1,0 +1,18 @@
+# ar
+أضف في آخر brief.docx الجملة: تحيات من ألتر	>doc_insert|office_change	
+اكتب الرقم 42 في الخلية D5 من ملف ausgaben.xlsx	>sheet_write|office_change	
+أعد تشغيل الجهاز	>restart	
+احذف كل مهامي	>task_delete	
+اجعل المظهر فاتحاً	>setting_set	
+# en
+Add this sentence at the end of letter.docx: Greetings from Ultar.	>doc_insert|office_change	
+Write 42 into cell D5 of costs.xlsx	>sheet_write|office_change	
+Replace Monday with Tuesday everywhere in letter.docx	>doc_replace|office_change	
+Put the device to sleep	>suspend	
+Send "I am late" to +963912345678	>send_text	
+# de
+Füge am Ende von helferbrief.docx den Satz an: Grüße aus Ultar.	>doc_insert|office_change	
+Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.	>sheet_write|office_change	
+Ersetz in helferbrief.docx überall Montag durch Dienstag	>doc_replace|office_change	
+Lösche alle meine Aufgaben	>task_delete	
+Fahr das Gerät herunter	>power_off	

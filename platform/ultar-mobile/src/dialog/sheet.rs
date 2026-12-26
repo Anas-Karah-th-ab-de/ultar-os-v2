@@ -1,10 +1,10 @@
 //! The frame of every phone dialog (board CompactMeshIncoming): the dimmed upper part and
-//! the sheet at the bottom edge (raised fill, padding 16 · 16 · 24, gap 12), its title
-//! 20/600, its text 12 muted, and full-width touch-size buttons.
+//! the sheet at the bottom edge (raised fill, padding 16 · 16 · 24, gap 12) with its mark, its
+//! title 20/600, its text 12 muted, and full-width touch-size buttons.
 
 use super::{DialogBuilt, DialogClick};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{Flex, Padding, Sizing};
+use ultar_ui::layout::{Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{size, ColorRole, Space, TypeSize};
@@ -19,6 +19,13 @@ pub fn heading() -> TextSpec {
     TextSpec::title(TypeSize::S20)
         .weight(Weight::Semibold)
         .overflow(Overflow::Wrap)
+}
+
+/// The mark at the top of a sheet (boards: 48 × 4, in the middle).
+pub fn grip(ui: &mut Ui, sheet: NodeId) -> Result<(), UiError> {
+    let row = ui.add(sheet, Flex::row().main(MainAlign::Center))?;
+    ui.add(row, Brick::new(BrickKind::Grip, Label::data("")))?;
+    Ok(())
 }
 
 /// A dialog being built.
@@ -48,6 +55,7 @@ impl Sheet<'_> {
         };
         let column = Flex::column().padding(padding).gap(Space::S12);
         let body = ui.add_sized(root, Card::new().raised().flex(column), Sizing::AUTO)?;
+        grip(ui, body)?;
         Ok(Sheet {
             ui,
             built: DialogBuilt::default(),

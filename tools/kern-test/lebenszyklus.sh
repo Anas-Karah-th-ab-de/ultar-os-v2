@@ -41,8 +41,11 @@ LOADER_FEATURES=labor step env -u CARGO_TARGET_DIR bash scripts/build-loader.sh
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
 PROGRAMS="ultar-init ultar-busd ultar-logd ultar-settingsd ultar-devd ultar-updated uupdate ultar-firstboot ultar-install-headless lebenslauf"
+SERVICES="logd bus settingsd devd firstboot updated"; MORE=()
+# the device check also brings a model pack on its stick (OFFEN-PLAN 5.14c)
+[ "${TEIL:-zyklus}" != geraet ] || { PROGRAMS="$PROGRAMS ultar-modeld"; SERVICES="$SERVICES modeld"; MORE=(-p ultar-modeld); }
 RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 step cargo build --release --target x86_64-unknown-linux-gnu \
-  -p ultar-init -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-update -p ultar-installer-ui -p ab-agent --bins
+  -p ultar-init -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-update -p ultar-installer-ui -p ab-agent "${MORE[@]}" --bins
 UT=${CARGO_TARGET_DIR:-target}
 BIN=$UT/x86_64-unknown-linux-gnu/release
 for p in $PROGRAMS uupdate-sign; do [ -x "$BIN/$p" ] || fail "program missing: $BIN/$p"; done
@@ -81,7 +84,7 @@ tree() { # version index
   cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
   cp "$W/release.ed25519" "$R/etc/ultar/update-keys/"
   chmod -R go-w "$R/etc/ultar" # a checkout made under umask 002: a key directory a group may write to is refused
-  for s in logd bus settingsd devd firstboot updated; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done
+  for s in $SERVICES; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done
   cat >"$R/etc/ultar/services/install-headless.toml" <<'SERVICE'
 exec = "/usr/bin/ultar-install-headless"
 args = ["--source", "/dev/ultar/medium", "--disks-dir", "/dev/ultar/disk", "--spec", "/boot/efi/ultar-install.conf"]

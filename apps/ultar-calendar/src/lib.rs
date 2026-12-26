@@ -19,6 +19,7 @@ pub mod i18n;
 pub mod now;
 pub mod port;
 pub mod sheet;
+pub mod typed;
 pub mod view;
 
 pub use app::{CalendarApp, Effect};

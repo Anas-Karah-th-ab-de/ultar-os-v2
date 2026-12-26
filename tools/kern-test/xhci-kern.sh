@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The kernel's own xHCI driver (OFFEN-PLAN 4.7b, 7.18): with its interrupt on (feature xhci-irq, off in the shipped
-# kernel) under a pointer that does not stop moving, and with a controller that gives up and is set up again while
+# The kernel's own xHCI driver (OFFEN-PLAN 4.7b, 7.18): its interrupt (feature xhci-irq, on by default) under a
+# pointer that does not stop moving, and a controller that gives up and is set up again while
 # the system runs. Unbinding: treiber-abbau.sh. IMG=<start image> (out/ultar-kern-esp.img), OUT=<log>, TESTKERN=<efi>
 # (else built here), SEKUNDEN=<pointer movement, 40>. Verdict: XHCI-KERN: ALLES OK.
 set -uo pipefail

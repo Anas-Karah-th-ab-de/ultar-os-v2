@@ -1,5 +1,5 @@
 //! Contract of the Code-Werkstatt's helper service (`ultar-codewerk-agent`, in the cell of the
-//! app `km-code-craft.codewerk`): the tools the helper uses to program an app in Rust (stage W3
+//! system app `codewerk`): the tools the helper uses to program an app in Rust (stage W3
 //! of docs/archiv/WERKSTATT-PLAN.md) and to study a Windows program and rebuild it (stage W5).
 //!
 //! One call, [`Act`], carries the tool's name and its arguments; the service knows a fixed list
@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 /// Name of the service on the bus.
 pub const SERVICE: &str = "codewerk";
 /// The app whose cell offers the service (the launcher's id).
-pub const APP: &str = "km-code-craft.codewerk";
+pub const APP: &str = "codewerk";
 /// How long a caller waits for an answer: a first build compiles the app kit of the toolchain.
 pub const CALL_TIMEOUT_MS: u64 = 20 * 60 * 1000;
 /// Most arguments of one call.

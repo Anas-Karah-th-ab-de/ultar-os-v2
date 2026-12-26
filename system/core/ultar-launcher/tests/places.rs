@@ -212,6 +212,43 @@ fn sharing_again_gives_the_app_the_item_as_it_is_now() {
     assert_eq!(launcher.share_list().len(), 1);
 }
 
+/// (G1, 2026-12-26: a share outlived "End pairing"; paired again, the device had it again.)
+#[test]
+fn what_was_shared_with_a_device_ends_with_the_pairing() {
+    let (world, launcher) = setup("places-parting");
+    std::fs::write(world.path("areas/documents/plan.txt"), b"plan").unwrap();
+    let place = "files://documents/plan.txt";
+    for target in ["mesh:dev1", "mesh:dev2", "app:store.notes"] {
+        launcher.share_add(FILES, place, target).unwrap();
+    }
+    let targets = || -> Vec<String> {
+        let shares = launcher.share_list().into_iter();
+        shares.map(|s| s.target).collect()
+    };
+    let gone = || launcher.peer_gone("system.mesh", &["dev1".into(), "dev9".into()]);
+    // the disk refuses: it is over at once, but not said to be, for a restart would bring it back
+    let table = world.path("state/shares");
+    let kept = std::fs::read(&table).unwrap();
+    std::fs::remove_file(&table).unwrap();
+    std::fs::create_dir(&table).unwrap();
+    assert_eq!(gone(), Err(Refusal::Storage));
+    assert_eq!(targets(), ["mesh:dev2", "app:store.notes"]);
+    std::fs::remove_dir(&table).unwrap();
+    std::fs::write(&table, kept).unwrap();
+    // asked again: now the file says the same
+    assert_eq!(gone(), Ok(0));
+    assert_eq!(targets(), ["mesh:dev2", "app:store.notes"]);
+    let text = std::fs::read_to_string(&table).unwrap();
+    assert!(!text.contains("dev1") && text.contains("dev2"));
+    let asks = PeerList {
+        device: "dev1".into(),
+        path: Vec::new(),
+    };
+    let sees = launcher.peer_list("system.mesh", &asks).unwrap();
+    assert!(sees.is_empty(), "paired again it begins with nothing");
+    assert_eq!(gone(), Ok(0));
+}
+
 #[test]
 fn a_paired_device_sees_only_what_is_shared_with_it() {
     let (world, launcher) = setup("places-peer");

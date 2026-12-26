@@ -332,13 +332,20 @@ static void waiting(void) {
     check(waitpid(c, NULL, 0) == c && ok, "inotify: poll waits for it");
     int ep = epoll_create1(0);
     struct epoll_event ev = {.events = EPOLLIN | EPOLLET, .data.u32 = 7}, got = {0};
-    ok = epoll_ctl(ep, EPOLL_CTL_ADD, ino, &ev) == 0 && epoll_wait(ep, &got, 1, 0) == 0;
+    int none = epoll_ctl(ep, EPOLL_CTL_ADD, ino, &ev) == 0 ? epoll_wait(ep, &got, 1, 0) : -2;
     c = soon("w3");
-    ok = ok && epoll_wait(ep, &got, 1, 9000) == 1 && got.data.u32 == 7 && got.events == EPOLLIN;
-    ok = waitpid(c, NULL, 0) == c && ok && epoll_wait(ep, &got, 1, 0) == 0;
+    int one = epoll_wait(ep, &got, 1, 9000), kind = got.events;
+    ok = waitpid(c, NULL, 0) == c && got.data.u32 == 7;
+    /* (a process that has the same descriptors and ends is no event) */
+    if ((c = fork()) == 0) _exit(0);
+    ok = waitpid(c, NULL, 0) == c && ok;
+    int again = epoll_wait(ep, &got, 1, 0);
     c = soon("w4");
-    ok = ok && epoll_wait(ep, &got, 1, 9000) == 1 && read(ino, b, sizeof b) == 64;
-    check(waitpid(c, NULL, 0) == c && ok, "inotify: epoll too, and edge triggered once per event");
+    int next = epoll_wait(ep, &got, 1, 9000);
+    ssize_t bytes = read(ino, b, sizeof b);
+    ok = waitpid(c, NULL, 0) == c && ok && none == 0 && one == 1 && kind == EPOLLIN && again == 0 && next == 1 && bytes == 64;
+    if (!ok) printf("       epoll: %d before, %d (%#x), %d again, %d for the next, %zd bytes\n", none, one, kind, again, next, bytes);
+    check(ok, "inotify: epoll too, and edge triggered once per event");
     alarm(0);
     unlink("w1"), unlink("w2"), unlink("w3"), unlink("w4");
     close(ep), close(ino);

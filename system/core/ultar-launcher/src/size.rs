@@ -1,5 +1,5 @@
 //! How much room an installed app takes: its program and its own data (`launcher.list`,
-//! `AppStatus::size_bytes`).
+//! `AppStatus::size_bytes`; its data alone: `launcher.about`).
 //!
 //! * Only the app's own folders are walked: its program directory
 //!   ([`crate::programs::dir`]), its data directory and what it published. Every folder is
@@ -13,7 +13,9 @@
 //! * An app without a program directory of the launcher (an app of another system, a
 //!   launcher without `programs_root`) gets no number: its data alone would not be "the
 //!   app's size". A package whose program is part of the system image counts with what its
-//!   package unpacked and its data – not with the program in the image.
+//!   package unpacked and its data – not with the program in the image. That sum says little
+//!   (a note of 42 bytes and the data), so `launcher.about` tells of such an app what its data
+//!   alone takes ([`Taken::data`]).
 //! * Results are kept ([`Sizes`]): for an app that does not run until it is installed,
 //!   removed or ended again (nobody else writes its folders), for a running app and for a
 //!   failed walk [`KEEP`]. One `launcher.list` spends at most [`LIST_TIME`] measuring; what
@@ -27,7 +29,6 @@ use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::AppStatus;
 
 /// How long the size of a running app (and a walk without a result) is kept.
 pub const KEEP: Duration = Duration::from_secs(30);
@@ -62,9 +63,30 @@ pub struct Roots {
     pub data: Vec<PathBuf>,
 }
 
+/// What one app takes, by whose it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Taken {
+    /// Bytes below its program directory.
+    pub program: u64,
+    /// Bytes of its own data.
+    pub data: u64,
+}
+
+impl Taken {
+    /// Both together (`AppStatus::size_bytes`).
+    pub fn sum(self) -> u64 {
+        self.program.saturating_add(self.data)
+    }
+}
+
 /// The bytes below `roots`, or `None`: the program is not a real directory, a bound of
 /// `limits` was hit, or something could not be read.
 pub fn measure(roots: &Roots, limits: Limits) -> Option<u64> {
+    measure_parts(roots, limits).map(Taken::sum)
+}
+
+/// Like [`measure`], with the program and the data apart.
+pub fn measure_parts(roots: &Roots, limits: Limits) -> Option<Taken> {
     let mut walk = Walk {
         left: limits.entries,
         deadline: Instant::now() + limits.time,
@@ -73,10 +95,14 @@ pub fn measure(roots: &Roots, limits: Limits) -> Option<u64> {
     if !walk.root(&roots.program)? {
         return None;
     }
+    let program = std::mem::take(&mut walk.bytes);
     for root in &roots.data {
         walk.root(root)?;
     }
-    Some(walk.bytes)
+    Some(Taken {
+        program,
+        data: walk.bytes,
+    })
 }
 
 fn dir_flags() -> OFlags {
@@ -150,7 +176,7 @@ impl Walk {
 pub(crate) struct Sizes {
     /// Counts what was forgotten: a walk that began before does not come back.
     epoch: u64,
-    known: BTreeMap<AppId, (Instant, Option<u64>)>,
+    known: BTreeMap<AppId, (Instant, Option<Taken>)>,
 }
 
 impl Sizes {
@@ -167,21 +193,22 @@ impl Sizes {
     }
 
     /// What is known about `id` and still holds (`live`: one of its instances runs).
-    fn held(&self, id: &AppId, live: bool, now: Instant) -> Option<Option<u64>> {
-        let (at, bytes) = self.known.get(id)?;
+    fn held(&self, id: &AppId, live: bool, now: Instant) -> Option<Option<Taken>> {
+        let (at, taken) = self.known.get(id)?;
         let young = now.saturating_duration_since(*at) < KEEP;
-        (young || (bytes.is_some() && !live)).then_some(*bytes)
+        (young || (taken.is_some() && !live)).then_some(*taken)
     }
 }
 
-/// What one `launcher.list` still has to measure: place in the list, app, folders.
+/// What one `launcher.list` (or `launcher.about`) still has to measure: place in the list, app,
+/// folders.
 pub(crate) struct Pending {
     pub(crate) epoch: u64,
     pub(crate) apps: Vec<(usize, AppId, Roots)>,
 }
 
 impl Core {
-    /// What one `launcher.list` begins with.
+    /// What such a call begins with.
     pub(crate) fn pending_sizes(&self) -> Pending {
         Pending {
             epoch: self.sizes.epoch,
@@ -189,7 +216,7 @@ impl Core {
         }
     }
 
-    /// The size of `id` if it is known and still holds; else `None`, with the app noted in
+    /// What `id` takes if it is known and still holds; else `None`, with the app noted in
     /// `pending` as place `index` (unless the launcher holds no programs at all).
     pub(crate) fn size(
         &self,
@@ -197,9 +224,9 @@ impl Core {
         index: usize,
         now: Instant,
         pending: &mut Pending,
-    ) -> Option<u64> {
-        if let Some(bytes) = self.sizes.held(id, self.live(id), now) {
-            return bytes;
+    ) -> Option<Taken> {
+        if let Some(taken) = self.sizes.held(id, self.live(id), now) {
+            return taken;
         }
         let paths = &self.config.paths;
         let program = crate::programs::dir(paths.apps.programs_root.as_ref()?, id);
@@ -213,20 +240,24 @@ impl Core {
 }
 
 impl Launcher {
-    /// Measures what `pending` names (not under the lock; at most [`LIST_TIME`]), writes
-    /// the numbers into `apps` and keeps them – unless a folder changed meanwhile.
-    pub(crate) fn fill_sizes(&self, apps: &mut [AppStatus], pending: Pending, now: Instant) {
+    /// Measures what `pending` names (not under the lock; at most [`LIST_TIME`]), tells `each`
+    /// the place in the list with what was found there, and keeps it – unless a folder changed
+    /// meanwhile.
+    pub(crate) fn fill_sizes(
+        &self,
+        pending: Pending,
+        now: Instant,
+        mut each: impl FnMut(usize, Option<Taken>),
+    ) {
         let deadline = now + LIST_TIME;
         let mut measured = Vec::new();
         for (index, id, roots) in pending.apps {
             if Instant::now() >= deadline {
                 break;
             }
-            let bytes = measure(&roots, Limits::APP);
-            if let Some(app) = apps.get_mut(index) {
-                app.size_bytes = bytes;
-            }
-            measured.push((id, bytes));
+            let taken = measure_parts(&roots, Limits::APP);
+            each(index, taken);
+            measured.push((id, taken));
         }
         if measured.is_empty() {
             return;
@@ -234,8 +265,8 @@ impl Launcher {
         let mut core = lock(&self.core);
         if core.sizes.epoch == pending.epoch {
             let at = Instant::now();
-            for (id, bytes) in measured {
-                core.sizes.known.insert(id, (at, bytes));
+            for (id, taken) in measured {
+                core.sizes.known.insert(id, (at, taken));
             }
         }
     }

@@ -8,7 +8,8 @@
 # Update-Bündeln n0 (N), n1 (N+1), defekt (N+2, ein Block nach dem Signieren geändert)), kern-n.efi, lebenslauf, paket.json.
 # Alle installierten Kerne und Rettungsabbilder sind der Laborkern mit `ferntest` (das Gerät kommt nach einer Frist von
 # selbst zurück); der Kern, der vom Stick startet, bleibt der des Mediums. Update-Schlüssel: Wegwerfschlüssel dieses
-# Pakets. Nie veröffentlichen: Laborkern, offener Entwicklungsschlüssel.
+# Pakets; ebenso der für Modellpakete, dessen privater Teil als modell.pem beiliegt (vorbereiten.py installieren --modell).
+# Nie veröffentlichen: Laborkern, offener Entwicklungsschlüssel, modell.pem.
 # SB_DB=<Ordner mit db.key, db.crt>: jedes EFI-Programm des Pakets bekommt vor dem Ultar-Anhang Authenticode mit diesem
 # Prüfschlüssel (nie der Schlüssel einer Lieferung) – für einen Lauf mit eingeschaltetem Secure Boot (docs/archiv/integration/secure-boot.md).
 # KERN_FERNTEST=<efi>, BIN=<Ordner mit uupdate-sign, lebenslauf>, UVERITY_MK=<Programm>, VERBUND_PROBEN=<Archiv>: schon
@@ -89,6 +90,10 @@ wert() { sed -n "s/^$1=//p" "$T/update.conf" | head -1; }
 
 # 2) Je Fassung System (Update-Schlüssel, update.conf), Kern, Rettungsabbild
 "$BIN/uupdate-sign" keygen --secret "$T/release.secret" --public "$T/pruef.ed25519" --lang en >/dev/null || fail "Schlüssel"
+# für Modellpakete vom Stick (5.14c, modell.py): Das Modell liegt auf dem Gerät, dort wird unterschrieben
+(umask 077; openssl genpkey -algorithm ed25519 -out "$OUT/modell.pem" 2>/dev/null) || fail "Schlüssel für Modellpakete"
+openssl pkey -in "$OUT/modell.pem" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n' >"$T/modell.ed25519"
+grep -qxE '[0-9a-f]{64}' "$T/modell.ed25519" || fail "Schlüssel für Modellpakete"
 V=$(wert version); IFS=. read -r A B C <<<"$V"
 version() { echo "$A.$B.$((C + $1))"; } # n+0 = die Fassung des Mediums, dann fortlaufend
 for i in 0 1 2; do
@@ -98,9 +103,12 @@ for i in 0 1 2; do
   printf '%s\n' "rm /etc/ultar/update.conf" "write $T/update-$i.conf /etc/ultar/update.conf" "sif /etc/ultar/update.conf uid 0" \
     "sif /etc/ultar/update.conf gid 0" "sif /etc/ultar/update.conf mode 0100644" "write $T/pruef.ed25519 /etc/ultar/update-keys/pruef.ed25519" \
     "sif /etc/ultar/update-keys/pruef.ed25519 uid 0" "sif /etc/ultar/update-keys/pruef.ed25519 gid 0" \
-    "sif /etc/ultar/update-keys/pruef.ed25519 mode 0100644" >"$T/befehle"
+    "sif /etc/ultar/update-keys/pruef.ed25519 mode 0100644" "write $T/modell.ed25519 /etc/ultar/trusted-keys/lebenszyklus.ed25519" \
+    "sif /etc/ultar/trusted-keys/lebenszyklus.ed25519 uid 0" "sif /etc/ultar/trusted-keys/lebenszyklus.ed25519 gid 0" \
+    "sif /etc/ultar/trusted-keys/lebenszyklus.ed25519 mode 0100644" >"$T/befehle"
   debugfs -w -f "$T/befehle" "$S" >"$T/debugfs.log" 2>&1
   debugfs -R "cat /etc/ultar/update.conf" "$S" 2>/dev/null | cmp -s - "$T/update-$i.conf" || fail "update.conf der Fassung $IDX"
+  debugfs -R "cat /etc/ultar/trusted-keys/lebenszyklus.ed25519" "$S" 2>/dev/null | cmp -s - "$T/modell.ed25519" || fail "Modellschlüssel der Fassung $IDX"
   e2fsck -fn "$S" >"$T/fsck.log" 2>&1 || { tail -5 "$T/fsck.log"; fail "Systemabbild $IDX"; }
   bash tools/release/mkverity.sh "$S" $IDX --sign-lab >/dev/null || fail "Verity $IDX"
   for r in kernel rescue; do

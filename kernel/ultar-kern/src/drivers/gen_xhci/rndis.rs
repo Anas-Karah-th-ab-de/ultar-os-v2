@@ -16,7 +16,7 @@ use crate::iommu::dma_alloc;
 use super::free_dma_page;
 use super::net_common::{controllers, rd32, wr32, InEp, RX_MAX, TD};
 use super::{w32, Desc, Hc};
-use crate::driver::{NetDev, Result, NET};
+use crate::driver::{NetDev, Result};
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -257,19 +257,10 @@ pub(super) fn attach(
     // Empfangsfläche + Sendepuffer, Empfang armieren
     let in_ep = InEp::new(hc.dma, in_dci).ok_or("kein Speicher")?;
     let tx = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
-    let mut nl = NET.lock();
-    let name = format!("usb{}", nl.len());
-    crate::kprintln!(
-        "[usb-net] {name}: RNDIS (slot {slot}) MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
-        mac[0],
-        mac[1],
-        mac[2],
-        mac[3],
-        mac[4],
-        mac[5]
-    );
-    nl.push(Box::new(RndisHandle { name: name.clone(), hc_index: hc.index, slot, in_dci, out_dci, mac, tx, full: false }));
-    drop(nl);
+    let name = crate::driver::add_usb(mac, |name| {
+        crate::kprintln!("[usb-net] {name}: RNDIS (slot {slot}) MAC {}", mac.map(|b| format!("{b:02x}")).join(":"));
+        Box::new(RndisHandle { name: String::from(name), hc_index: hc.index, slot, in_dci, out_dci, mac, tx, full: false })
+    });
     {
         let mut list = NICS.lock();
         let mut nic = Nic { hc_index: hc.index, slot, name: name.clone(), in_ep, tx, rx: VecDeque::new() };

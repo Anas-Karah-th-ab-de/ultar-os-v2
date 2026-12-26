@@ -1,27 +1,20 @@
-//! Text on paper in the document tab (OFFEN-PLAN 5.2b and 5.7): "Read text" offers what stands on
-//! the sheet to be copied, and the words of scanned pages go into the PDF.
+//! Text on paper in the document tab (OFFEN-PLAN 5.7): the words of scanned pages go into the PDF.
+//! ("Read text": `still.rs`.)
 //! `ULTAR_CAMERA_OUT=<dir>` writes pictures of the window.
 #![allow(clippy::unwrap_used)]
 
 mod common;
 
-use common::{find, key, middle, named, press, root, show, window, Cameras, Lens, DESK};
+use common::paper::{self, reading, until, Desk};
+use common::{find, key, middle, press, root, show, Cameras, Lens, DESK};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-use ultar_bus::messages::ocr::Read;
-use ultar_camera::app::{CameraApp, Notice, Wish};
-use ultar_camera::frame::Frame;
+use std::time::Instant;
+use ultar_camera::app::{CameraApp, Notice};
 use ultar_camera::store::Places;
 use ultar_i18n::Lang;
 use ultar_office::pdf::PdfDoc;
-use ultar_textscan::{Reader, TextError, TextLine};
+use ultar_textscan::TextLine;
 use ultar_ui::event::Key;
-use ultar_ui::widgets::Label;
-use ultar_ui::Size;
-
-const PHONE: Size = Size { w: 360.0, h: 760.0 };
 
 fn line(text: &str, x: u32, y: u32, w: u32) -> TextLine {
     TextLine {
@@ -45,61 +38,12 @@ fn receipt() -> Vec<TextLine> {
     ]
 }
 
-/// What the text recognition of these tests was given, and what it waits for.
-struct Desk {
-    seen: Arc<Mutex<Vec<Vec<u8>>>>,
-    /// One word lets it read one picture.
-    go: Sender<()>,
-}
-
-/// Reads `lines` in every picture, each when it is let.
-fn reading(lines: Vec<TextLine>) -> (Arc<Reader>, Desk) {
-    let seen: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
-    let (go, wait): (Sender<()>, Receiver<()>) = channel();
-    let (keep, wait) = (Arc::clone(&seen), Mutex::new(wait));
-    let reader = move |asked: Read| {
-        keep.lock().unwrap().push(asked.data);
-        match wait.lock().unwrap().recv() {
-            Ok(()) => Ok(lines.clone()),
-            Err(_) => Err(TextError::Failed),
-        }
-    };
-    (Arc::new(reader), Desk { seen, go })
-}
-
 /// The document tab with a sheet in the picture.
-fn document(name: &str, lang: Lang, size: Size) -> (CameraApp, Lens, Desk, PathBuf) {
-    let dir = root(name);
-    let cameras = Cameras::new(1);
-    let (reader, desk) = reading(receipt());
-    let app = window(&cameras, Places::in_areas(&dir), lang, size);
-    let mut app = app.with_text(reader);
-    assert!(
-        find(&mut app, "camera.text").is_none(),
-        "only for documents"
-    );
-    key_mode(&mut app);
-    let lens = cameras.lens(0);
-    show(&mut app, &lens, middle(640, 480));
+fn document(name: &str) -> (CameraApp, Lens, Desk, PathBuf) {
+    let (reader, desk) = reading(|_| receipt());
+    let picture = middle(640, 480);
+    let (app, lens, dir) = paper::document(name, (Lang::En, DESK), picture, reader);
     (app, lens, desk, dir)
-}
-
-fn key_mode(app: &mut CameraApp) {
-    common::choose(app, "camera.mode", 2);
-}
-
-/// Looks at the window until `done`.
-fn until(app: &mut CameraApp, done: impl Fn(&mut CameraApp) -> bool) {
-    let end = Instant::now() + Duration::from_secs(30);
-    while !done(app) {
-        assert!(Instant::now() < end, "it comes: {:?}", app.notice());
-        std::thread::sleep(Duration::from_millis(3));
-        app.poll(Instant::now()).unwrap();
-    }
-}
-
-fn has_line(app: &mut CameraApp, text: &str) -> bool {
-    named(app, &Label::data(text)).is_some()
 }
 
 fn pdf_of(dir: &Path) -> PdfDoc {
@@ -115,66 +59,16 @@ fn words(doc: &PdfDoc, page: usize) -> Vec<String> {
 }
 
 #[test]
-fn the_text_of_the_sheet_is_copied() {
-    let (mut app, _, desk, _) = document("sheet", Lang::En, DESK);
-    press(&mut app, "camera.text");
-    assert!(find(&mut app, "camera.text.title").is_some());
-    common::dump(&mut app, "text-reading-en");
-    // the keys stay with the dialog: no page is taken behind it
-    key(&mut app, Key::Space);
-    assert!(app.pages().is_empty());
-    desk.go.send(()).unwrap();
-    until(&mut app, |app| has_line(app, "Kaffee"));
-    // it was given the sheet, straightened, without the table around it
-    let seen = desk.seen.lock().unwrap().clone();
-    assert_eq!(seen.len(), 1);
-    let sheet = Frame::from_jpeg(&seen[0]).unwrap();
-    assert!((300..340).contains(&sheet.w) && (220..260).contains(&sheet.h));
-    let far = (sheet.w - 16, sheet.h - 16);
-    let corners = [sheet.at(15, 15)[0], sheet.at(far.0, far.1)[0]];
-    assert!(
-        corners.iter().all(|v| *v > 200),
-        "{corners:?} of {}×{}",
-        sheet.w,
-        sheet.h
-    );
-    let row = named(&mut app, &Label::data("4,20")).unwrap();
-    common::act_at(
-        &mut app,
-        row,
-        ultar_ui::event::ActionKind::Activated,
-        Instant::now(),
-    );
-    assert_eq!(app.take_wish(), Some(Wish::Copy("4,20".into())));
-    press(&mut app, "textscan.copy_table");
-    let table = "Tee\t3,50\nKaffee\t4,20";
-    assert_eq!(app.take_wish(), Some(Wish::Copy(table.into())));
-    press(&mut app, "textscan.close");
-    assert!(find(&mut app, "camera.text.title").is_none());
-    assert!(find(&mut app, "camera.text").is_some());
-}
-
-#[test]
-fn what_could_not_be_read_is_said_and_tried_again() {
-    let (mut app, _, desk, _) = document("again", Lang::En, DESK);
-    let Desk { seen, go } = desk;
-    drop(go);
-    press(&mut app, "camera.text");
-    until(&mut app, |app| find(app, "textscan.again").is_some());
-    press(&mut app, "textscan.again");
-    until(&mut app, |app| find(app, "textscan.again").is_some());
-    assert_eq!(seen.lock().unwrap().len(), 2);
-    // without somebody who reads there is no button
+fn without_somebody_who_reads_there_is_no_button() {
     let cameras = Cameras::new(1);
-    let dir = root("nobody");
-    let mut app = common::desk(&cameras, Places::in_areas(&dir));
-    key_mode(&mut app);
+    let mut app = common::desk(&cameras, Places::in_areas(&root("nobody")));
+    common::choose(&mut app, "camera.mode", 2);
     assert!(find(&mut app, "camera.text").is_none());
 }
 
 #[test]
 fn the_words_of_the_pages_go_into_the_file() {
-    let (mut app, lens, desk, dir) = document("words", Lang::En, DESK);
+    let (mut app, lens, desk, dir) = document("words");
     for count in 1..=2 {
         show(&mut app, &lens, middle(640, 480));
         press(&mut app, "camera.scan");
@@ -214,7 +108,7 @@ fn the_words_of_the_pages_go_into_the_file() {
 
 #[test]
 fn nobody_has_to_wait_for_the_text() {
-    let (mut app, _, desk, dir) = document("now", Lang::En, DESK);
+    let (mut app, _, desk, dir) = document("now");
     press(&mut app, "camera.scan");
     desk.go.send(()).unwrap();
     until(&mut app, |app| app.pages()[0].text.is_some());
@@ -236,38 +130,11 @@ fn nobody_has_to_wait_for_the_text() {
 
 #[test]
 fn a_document_that_was_to_be_saved_outlives_the_window() {
-    let (mut app, _, _desk, dir) = document("leave", Lang::En, DESK);
+    let (mut app, _, _desk, dir) = document("leave");
     press(&mut app, "camera.scan");
     app.leave(Instant::now()).unwrap();
     assert!(!dir.join("documents/Scans").exists(), "nobody saved it");
     press(&mut app, "camera.finish");
     app.leave(Instant::now()).unwrap();
     assert_eq!(pdf_of(&dir).pages(), 1);
-}
-
-/// The window in three languages, on a desk and on a phone; on the phone nothing hangs out.
-#[test]
-fn the_text_stands_in_every_form() {
-    for (lang, name) in [(Lang::Ar, "ar"), (Lang::En, "en"), (Lang::De, "de")] {
-        for (size, form) in [(DESK, "desk"), (PHONE, "phone")] {
-            let (mut app, _, desk, _) = document(&format!("{form}-{name}"), lang, size);
-            common::dump(&mut app, &format!("document-{form}-{name}"));
-            press(&mut app, "camera.text");
-            desk.go.send(()).unwrap();
-            until(&mut app, |app| has_line(app, "Kaffee"));
-            common::dump(&mut app, &format!("text-{form}-{name}"));
-            for part in ["textscan.close", "textscan.copy_table", "textscan.copy_all"] {
-                let node = find(&mut app, part).unwrap();
-                let place = app.ui.rect(node).unwrap();
-                assert!(
-                    place.x >= 0.0 && place.x + place.w <= size.w,
-                    "{part}: {place:?}"
-                );
-                assert!(
-                    place.y >= 0.0 && place.y + place.h <= size.h,
-                    "{part}: {place:?}"
-                );
-            }
-        }
-    }
 }

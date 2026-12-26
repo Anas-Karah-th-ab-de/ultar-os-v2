@@ -41,6 +41,68 @@ fn mapping(quad: &Quad, w: f32, h: f32) -> Option<[f64; 8]> {
     Some(out)
 }
 
+/// Where a page that was made straight lies on the picture it was cut from.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Plane {
+    /// From the page to the picture, and back.
+    to: [f64; 9],
+    back: [f64; 9],
+}
+
+fn through(m: &[f64; 9], p: (f32, f32)) -> (f32, f32) {
+    let (x, y) = (f64::from(p.0), f64::from(p.1));
+    let z = m[6] * x + m[7] * y + m[8];
+    let (u, v) = (m[0] * x + m[1] * y + m[2], m[3] * x + m[4] * y + m[5]);
+    ((u / z) as f32, (v / z) as f32)
+}
+
+impl Plane {
+    /// The page is the picture itself.
+    pub const WHOLE: Plane = Plane {
+        to: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        back: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+    };
+
+    /// Of the page [`warp`] makes of the sheet `quad` (`None`: it makes none).
+    pub fn of(quad: &Quad) -> Option<Plane> {
+        let (w, h) = size(quad)?;
+        let [a, b, c, d, e, f, g, h] = mapping(quad, w - 1.0, h - 1.0)?;
+        // (back it goes through the adjugate: a factor falls out in the division)
+        let back = [
+            e - f * h,
+            c * h - b,
+            b * f - c * e,
+            f * g - d,
+            a - c * g,
+            c * d - a * f,
+            d * h - e * g,
+            b * g - a * h,
+            a * e - b * d,
+        ];
+        let to = [a, b, c, d, e, f, g, h, 1.0];
+        Some(Plane { to, back })
+    }
+
+    /// The place on the picture of the place `p` on the page.
+    pub fn on(&self, p: (f32, f32)) -> (f32, f32) {
+        through(&self.to, p)
+    }
+
+    /// The place on the page of the place `p` on the picture.
+    pub fn under(&self, p: (f32, f32)) -> (f32, f32) {
+        through(&self.back, p)
+    }
+}
+
+/// Width and height of the page the sheet `quad` becomes; `None` for corners that span no area.
+fn size(quad: &Quad) -> Option<(f32, f32)> {
+    // corners are pixel centres: a side of length n spans n + 1 pixels
+    let w = quad.side(0).max(quad.side(2)) + 1.0;
+    let h = quad.side(1).max(quad.side(3)) + 1.0;
+    let shrink = (MAX_PAGE / w.max(h)).min(1.0);
+    (w >= 3.0 && h >= 3.0).then(|| ((w * shrink).round(), (h * shrink).round()))
+}
+
 /// The colour of the picture at a place between pixels (the four around it, weighted).
 fn sample(frame: &Frame, u: f64, v: f64) -> [u8; 3] {
     let (mx, my) = (f64::from(frame.w - 1), f64::from(frame.h - 1));
@@ -65,15 +127,7 @@ fn sample(frame: &Frame, u: f64, v: f64) -> [u8; 3] {
 
 /// The sheet `quad` of the picture as a straight page; `None` for corners that span no area.
 pub fn warp(frame: &Frame, quad: &Quad) -> Option<Frame> {
-    // corners are pixel centres: a side of length n spans n + 1 pixels
-    let mut w = quad.side(0).max(quad.side(2)) + 1.0;
-    let mut h = quad.side(1).max(quad.side(3)) + 1.0;
-    if w < 3.0 || h < 3.0 {
-        return None;
-    }
-    let shrink = (MAX_PAGE / w.max(h)).min(1.0);
-    w = (w * shrink).round();
-    h = (h * shrink).round();
+    let (w, h) = size(quad)?;
     let m = mapping(quad, w - 1.0, h - 1.0)?;
     let (pw, ph) = (w as u32, h as u32);
     let mut rgb = Vec::with_capacity(pw as usize * ph as usize * 3);
@@ -103,6 +157,29 @@ mod tests {
         let page = warp(&table, &Quad(inner)).unwrap();
         assert!(page.w > 350 && page.h > 250, "{}x{}", page.w, page.h);
         assert!(page.rgb.iter().all(|v| *v > 200), "only paper on the page");
+    }
+
+    #[test]
+    fn a_place_on_the_page_is_found_on_the_picture_and_back() {
+        let corners = [(120.0, 60.0), (520.0, 90.0), (500.0, 400.0), (90.0, 380.0)];
+        let quad = Quad(corners);
+        let plane = Plane::of(&quad).unwrap();
+        let (w, h) = size(&quad).unwrap();
+        let page = [
+            (0.0, 0.0),
+            (w - 1.0, 0.0),
+            (w - 1.0, h - 1.0),
+            (0.0, h - 1.0),
+        ];
+        let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).hypot(a.1 - b.1) < 0.05;
+        for (p, corner) in page.into_iter().zip(corners) {
+            assert!(near(plane.on(p), corner), "{p:?}: {:?}", plane.on(p));
+            assert!(near(plane.under(corner), p), "{corner:?}");
+        }
+        let inside = (w * 0.3, h * 0.7);
+        assert!(near(plane.under(plane.on(inside)), inside));
+        assert!(near(Plane::WHOLE.on(inside), inside));
+        assert!(Plane::of(&Quad([(3.0, 3.0); 4])).is_none());
     }
 
     #[test]

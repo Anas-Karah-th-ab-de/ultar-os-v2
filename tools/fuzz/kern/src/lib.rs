@@ -150,6 +150,9 @@ pub mod driver {
         fn name(&self) -> String;
         fn mac(&self) -> [u8; 6];
         fn link(&self) -> Option<bool>;
+        fn detached(&self) -> bool {
+            false
+        }
     }
 
     /// A driver of the kernel (`driver.rs` `Driver`, the part the modules in devices.rs use).

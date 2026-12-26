@@ -5,12 +5,16 @@
 use crate::decor::{TitleKey, TITLEBAR};
 use crate::geom::{Rect, Region};
 use crate::output::Output;
-use crate::pixels::{self, CornerMask, Image, Shadow};
+use crate::pixels::{self, Image, Shadow};
 use crate::state::{Placed, State};
 use std::collections::HashMap;
 use ultar_surface::proto::{CursorShape, PointerSize};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{self, ColorRole, Radius};
+
+mod surface;
+
+use surface::{covers, paint};
 
 pub use crate::cursor::{cursor_image, cursor_rect, CURSOR};
 
@@ -51,18 +55,11 @@ pub fn to_device(o: &Output, r: Rect) -> Rect {
     r.translate(-o.x, -o.y).scale_round(o.scale())
 }
 
-/// The pointer in device pixels of `o`, clamped into the frame: the magnifier's
-/// centre (a pointer on another output clamps to the nearest edge).
+/// The magnifier's centre in device pixels of `o`, clamped into the frame (a pointer on another
+/// output clamps to the nearest edge).
 fn pointer_center(state: &State, o: &Output) -> (i32, i32) {
-    let at = to_device(
-        o,
-        Rect::new(
-            state.pointer.x.floor() as i32,
-            state.pointer.y.floor() as i32,
-            1,
-            1,
-        ),
-    );
+    let (x, y) = state.magnifier_middle();
+    let at = to_device(o, Rect::new(x, y, 1, 1));
     (
         at.x.clamp(0, o.width as i32 - 1),
         at.y.clamp(0, o.height as i32 - 1),
@@ -393,110 +390,6 @@ fn paint_secure_frame(
     crate::secure_ring::paint(frame, clip, f, t, r, color);
 }
 
-/// Paints one placed surface (with shadow and title bar for windows).
-fn paint(
-    state: &State,
-    o: &Output,
-    placed: &Placed,
-    frame: &mut Image,
-    clip: &Rect,
-    (mask, shadow): (&CornerMask, Option<&Shadow>),
-) {
-    let Some(surface) = state.surface(placed.key) else {
-        return;
-    };
-    let Some(image) = surface.image.as_ref() else {
-        return;
-    };
-    let content = to_device(o, placed.content);
-    if content.intersect(clip).is_none() && placed.window.is_none() {
-        return;
-    }
-    let window = placed.window.and_then(|i| state.windows.get(i));
-    let corners = window.filter(|w| w.floating()).map(|_| mask);
-    if let Some(w) = window {
-        let f = to_device(o, w.frame);
-        if let Some(shadow) = shadow {
-            shadow.paint(frame, clip, (&f, mask.radius() as i32));
-        }
-        if let Some((_, title)) = w.title.cache.as_ref().filter(|_| w.decorated()) {
-            let t = Rect::new(f.x, f.y, f.w, content.y - f.y);
-            let piece = Piece {
-                dest: t,
-                src: title,
-                opaque: true,
-            };
-            paint_part(frame, clip, &piece, corners.map(|m| (m, false)));
-        }
-    }
-    if image.width() as i32 == content.w && image.height() as i32 == content.h {
-        let piece = Piece {
-            dest: content,
-            src: image,
-            opaque: surface.opaque,
-        };
-        paint_part(frame, clip, &piece, corners.map(|m| (m, true)));
-    } else {
-        pixels::scale(frame, content, clip, image, surface.opaque);
-    }
-    if let Some(w) = window {
-        crate::viewed_frame::paint_window(state, o, (w, mask.radius()), frame, clip);
-        crate::origin_tag::paint(state, o, w, frame, clip);
-    }
-    if let Some(w) = window.filter(|w| w.framed() && w.decorated()) {
-        paint_secure_frame(state, o, (w, mask.radius()), frame, clip);
-    }
-}
-
-/// Pixels to put somewhere.
-struct Piece<'a> {
-    dest: Rect,
-    src: &'a Image,
-    opaque: bool,
-}
-
-/// Paints one part of a window (title bar or content); `corners` rounds
-/// the top corners, or the bottom ones when its flag is set.
-fn paint_part(
-    frame: &mut Image,
-    clip: &Rect,
-    piece: &Piece<'_>,
-    corners: Option<(&CornerMask, bool)>,
-) {
-    let dest = piece.dest;
-    let Some(visible) = dest.intersect(clip) else {
-        return;
-    };
-    let draw = |frame: &mut Image, area: Rect| {
-        if let Some(a) = area.intersect(&visible) {
-            let src_rect = a.translate(-dest.x, -dest.y);
-            if piece.opaque {
-                pixels::copy(frame, a.x, a.y, piece.src, src_rect, &a);
-            } else {
-                pixels::blend(frame, a.x, a.y, piece.src, src_rect, &a);
-            }
-        }
-    };
-    let Some((mask, bottom)) = corners else {
-        draw(frame, dest);
-        return;
-    };
-    let n = mask.radius() as i32;
-    if dest.h < n || dest.w < 2 * n {
-        draw(frame, dest);
-        return;
-    }
-    // Rows with corners: middle strip; other rows: everything.
-    let (corner_y, rest_y) = if bottom {
-        (dest.max_y() - n, dest.y)
-    } else {
-        (dest.y, dest.y + n)
-    };
-    draw(frame, Rect::new(dest.x + n, corner_y, dest.w - 2 * n, n));
-    draw(frame, Rect::new(dest.x, rest_y, dest.w, dest.h - n));
-    mask.apply(frame, dest, &visible, piece.src, bottom);
-}
-
 /// Width and height of the tiles a damaged rectangle is composed in: small
 /// enough that a tile is often covered by one window (nothing below it is
 /// drawn), large enough that rows stay long.
@@ -518,30 +411,6 @@ fn tiles(rect: &Rect) -> impl Iterator<Item = Rect> + '_ {
             )
         })
     })
-}
-
-/// Whether `placed` hides everything below it inside `clip`.
-fn covers(state: &State, o: &Output, placed: &Placed, clip: &Rect) -> bool {
-    let Some(s) = state.surface(placed.key) else {
-        return false;
-    };
-    if !s.opaque || s.image.is_none() {
-        return false;
-    }
-    let content = to_device(o, placed.content);
-    let window = placed.window.and_then(|i| state.windows.get(i));
-    let solid = match window {
-        Some(w) if w.floating() => {
-            let r = (Radius::Card.points() as f64 * o.scale()).ceil() as i32;
-            Rect::new(content.x, content.y, content.w, content.h - r)
-        }
-        _ => content,
-    };
-    let scaled = s
-        .image
-        .as_ref()
-        .is_some_and(|i| i.width() as i32 != content.w || i.height() as i32 != content.h);
-    !scaled && solid.contains_rect(clip)
 }
 
 /// The origin badge of a window: none on a system dialog; "Helper" while the shell marks

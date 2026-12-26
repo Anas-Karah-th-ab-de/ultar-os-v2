@@ -103,7 +103,7 @@ impl Ui {
                     let mut node = self.part(owner, i, Role::Radio, row);
                     node.name = Some(option.clone());
                     node.state.disabled = group.is_unavailable(i);
-                    node.description = group.reason(i).cloned();
+                    (node.value, node.description) = group.says(i);
                     node.state.checked = Some(group.selected == Some(i));
                     node.state.focused = focused && group.current() == i;
                     node.position = Some((i + 1, count));
@@ -164,7 +164,11 @@ impl Ui {
         for (i, line) in text.lines.iter().enumerate() {
             let at = line.rect.offset(rect.x, rect.y);
             let cell = !line.note.is_empty();
-            let role = if cell { Role::Cell } else { Role::Text };
+            let role = match (cell, text.press) {
+                (true, _) => Role::Cell,
+                (false, true) => Role::Button,
+                (false, false) => Role::Text,
+            };
             let mut node = self.part(owner, i, role, at);
             node.name = Some(Label::data(&line.text));
             node.description = cell.then(|| Label::data(&line.note));

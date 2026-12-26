@@ -70,39 +70,6 @@ impl FileScan {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_walk_through_places_that_changed_meanwhile_is_dropped() {
-        let root = std::env::temp_dir().join(format!("desk-scan-{}", std::process::id()));
-        std::fs::create_dir_all(root.join("documents/A")).unwrap();
-        std::fs::write(root.join("documents/A/a.txt"), "x").unwrap();
-        std::fs::write(root.join("documents/b.txt"), "x").unwrap();
-        let mut scan = FileScan::new(Some(root.clone()));
-        let place = vec![root.join("documents/A").display().to_string()];
-        let take = |scan: &mut FileScan, places: &[String]| {
-            while scan.running.is_some() {
-                if let Some(index) = scan.finished(places) {
-                    return Some(index.files.len());
-                }
-                std::thread::sleep(std::time::Duration::from_millis(2));
-            }
-            None
-        };
-        scan.start(&[]);
-        assert_eq!(
-            take(&mut scan, &place),
-            None,
-            "all areas, but one folder is wanted now"
-        );
-        scan.start(&place);
-        assert_eq!(take(&mut scan, &place), Some(1));
-        let _ = std::fs::remove_dir_all(&root);
-    }
-}
-
 /// The search is open (the start surface or the overview, where results are shown).
 fn searching(d: &Desktop) -> bool {
     matches!(d.open, Open::Start(_) | Open::Overview)
@@ -138,5 +105,38 @@ impl DesktopApp {
             self.side.files.start(&self.shell.d.overview.places);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_walk_through_places_that_changed_meanwhile_is_dropped() {
+        let root = std::env::temp_dir().join(format!("desk-scan-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("documents/A")).unwrap();
+        std::fs::write(root.join("documents/A/a.txt"), "x").unwrap();
+        std::fs::write(root.join("documents/b.txt"), "x").unwrap();
+        let mut scan = FileScan::new(Some(root.clone()));
+        let place = vec![root.join("documents/A").display().to_string()];
+        let take = |scan: &mut FileScan, places: &[String]| {
+            while scan.running.is_some() {
+                if let Some(index) = scan.finished(places) {
+                    return Some(index.files.len());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            None
+        };
+        scan.start(&[]);
+        assert_eq!(
+            take(&mut scan, &place),
+            None,
+            "all areas, but one folder is wanted now"
+        );
+        scan.start(&place);
+        assert_eq!(take(&mut scan, &place), Some(1));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

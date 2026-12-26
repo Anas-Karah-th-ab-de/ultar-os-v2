@@ -167,6 +167,7 @@ impl AgentService {
                 client,
                 reach: String::new(),
                 lately: String::new(),
+                now: None,
                 id,
                 shown: String::new(),
                 limits: limits.clone(),

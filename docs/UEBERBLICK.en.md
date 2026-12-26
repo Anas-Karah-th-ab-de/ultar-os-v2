@@ -63,8 +63,8 @@ Release 1 shipped as version 0.9.9 on 2026-12-20. The project rates its own prod
 
 ## What makes it different
 
-- **Its own kernel.** About 107,000 lines of Rust in the kernel, plus its own drivers. The whole code base has about 1.3 million lines of Rust.
-- **Checkable claims.** Every statement names its level of evidence. About 11,800 test functions and automatic emulator runs back it up.
+- **Its own kernel.** About 110,000 lines of Rust in the kernel, plus its own drivers. The whole code base has about 1.3 million lines of Rust.
+- **Checkable claims.** Every statement names its level of evidence. About 12,100 test functions and automatic emulator runs back it up.
 - **Small.** The compressed installation image of 0.9.9 is 221 MB.
 - **Open about limits.** What does not work is written in the same documents as what does.
 

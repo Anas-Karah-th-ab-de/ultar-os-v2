@@ -66,8 +66,8 @@ fn supervisor(dir: &std::path::Path, specs: Vec<ServiceSpec>) -> Supervisor {
     )
 }
 
-/// Reaps only this supervisor's children (tests run in parallel).
-fn reap_own(sup: &mut Supervisor) {
+/// Reaps only this supervisor's children (tests run in parallel); for it they ended at `now`.
+fn reap_own(sup: &mut Supervisor, now: Instant) {
     for status in sup.status() {
         if status.pid == 0 {
             continue;
@@ -78,7 +78,7 @@ fn reap_own(sup: &mut Supervisor) {
             Ok(WaitStatus::Signaled(_, signal, _)) => Exit::Signal(signal as i32),
             _ => continue,
         };
-        sup.on_exit(status.pid, exit, Instant::now());
+        sup.on_exit(status.pid, exit, now);
     }
 }
 
@@ -102,7 +102,7 @@ fn drive(sup: &mut Supervisor, mut done: impl FnMut(&Supervisor) -> bool) -> boo
                 }
             }
         }
-        reap_own(sup);
+        reap_own(sup, Instant::now());
     }
     false
 }
@@ -218,6 +218,22 @@ fn a_service_that_ignores_the_stop_signal_gets_the_hard_end_after_its_deadline()
     assert!(drive(&mut sup, Supervisor::shutdown_done));
     assert!(started.elapsed() >= Duration::from_millis(300));
     assert_eq!(sup.status()[0].last_exit, Some(Exit::Signal(9)));
+}
+
+/// `kill -STOP`: until 26.12.2026 such a service held the shutdown up for its whole time.
+#[test]
+fn a_service_that_was_stopped_ends_with_the_stop_signal() {
+    let dir = temp("halted");
+    let body = "exec = \"/bin/sh\"\nstop_timeout_ms = 8000\n\
+                args = [\"-c\", \"kill -STOP $$; sleep 30\"]";
+    let mut sup = supervisor(&dir, vec![spec("halted", body)]);
+    assert!(drive(&mut sup, |s| {
+        let stat = std::fs::read_to_string(format!("/proc/{}/stat", s.status()[0].pid));
+        stat.is_ok_and(|t| t.contains(") T "))
+    }));
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+    assert_eq!(sup.status()[0].last_exit, Some(Exit::Signal(15)));
 }
 
 #[test]

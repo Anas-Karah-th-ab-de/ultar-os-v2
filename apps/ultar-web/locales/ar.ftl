@@ -91,6 +91,7 @@ web.error.invalid = هذا العنوان غير صالح.
 web.error.scheme = لا يفتح المتصفح هذا النوع من العناوين.
 web.crashed = توقفت هذه الصفحة عن العمل. أعد التحميل للمحاولة مرة أخرى.
 web.engine-gone = توقّف محرّك الصفحات؛ لن يعرض المتصفح صفحات حتى يُعاد تشغيله
+web.unsaved = تعذّر على المتصفح حفظ ذلك. ربما لم تبقَ مساحة فارغة.
 web.offline.no_tor = لا يمكن فتح الصفحات: لم يبدأ الاتصال المحمي (Tor)، ولا تُحمَّل أي صفحة من دونه. أعد فتح المتصفح.
 web.offline.no_engine = لا يمكن عرض الصفحات: لم يبدأ محرك الصفحات. أعد فتح المتصفح.
 web.handoff.failed = تعذّر عرض الملف في مجلده.
@@ -187,7 +188,7 @@ web.menu.zoom_percent = {percent} %
 
 web.paste.cut = النص طويل جداً: أُلصق أوله فقط.
 
-# Bibliothek: Lesezeichen und Verlauf verwalten (Entwurf Welle 4)
+# Bibliothek: Lesezeichen und Verlauf verwalten
 web.menu.history_all = السجل كاملاً…
 web.menu.bookmarks_all = إدارة الإشارات المرجعية…
 web.library.title = المكتبة
@@ -216,7 +217,7 @@ web.library.span.today = اليوم
 web.library.span.all = كل السجل
 web.library.forget = حذف
 
-# Kennwörter sichern (Entwurf Welle 4)
+# Kennwörter sichern
 web.vault.file_name = كلمات المرور
 web.vault.err.old = هذا الملف بصيغة أقدم من KDBX 4: يمكن قراءته لا الحفظ فيه. احفظه مرة واحدة بصيغة KDBX 4 في KeePassXC.
 web.vault.err.foreign = في الملف شيء قد يضيع عند الحفظ، لذلك لم يتغير شيء.

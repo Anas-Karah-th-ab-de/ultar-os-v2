@@ -182,6 +182,7 @@ impl DesktopApp {
         let link = bus.and_then(|p| Link::connect(p, APP_ID));
         if let Some(link) = &link {
             read_services(link, &mut d);
+            link.read_notes(&mut d, clock.now_ms());
         }
         read_kept(&mut d, options, user);
         let size = screen(&host);
@@ -229,6 +230,7 @@ impl DesktopApp {
         self.sync_others(false)?;
         self.sync_figure()?;
         self.sync_watched()?;
+        self.sync_banners()?;
         self.follow_displays();
         Ok(())
     }

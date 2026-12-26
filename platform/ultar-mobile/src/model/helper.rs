@@ -187,7 +187,7 @@ fn worded(m: &Mobile, mut text: Text) -> Option<Text> {
 
 /// The helper proposes something, or takes back what it proposed (number 0).
 pub fn propose(m: &mut Mobile, card: Suggestion) {
-    let text = Some(card.text).filter(|_| card.id != 0);
+    let text = (card.id != 0).then_some(card.text);
     let text = text.and_then(|text| worded(m, text));
     m.status.helper.proposed = text.map(|text| (card.id, text));
 }

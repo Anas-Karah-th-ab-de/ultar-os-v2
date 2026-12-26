@@ -3,7 +3,8 @@
 use crate::service::Auth;
 use std::time::Duration;
 use ultar_bus::messages::auth::{
-    SetSecret, SetSecretReply, Users, UsersReply, Verify, VerifyReply, ADMIN_METHOD, SERVICE,
+    SetSecret, SetSecretReply, Users, UsersReply, Verify, VerifyReply, ADMIN_METHOD,
+    ERROR_UNREADABLE, SERVICE,
 };
 use ultar_bus::messages::auth_admin::{ManageReply, RemoveUser, UpdateUser};
 use ultar_bus::IncomingRequest;
@@ -41,9 +42,9 @@ pub fn handle(
 ) -> Result<(), BusError> {
     match request.method() {
         m if m == Users::METHOD => request.respond::<Users>(|_| {
-            Ok(UsersReply {
-                users: auth.users(),
-            })
+            let users = auth.users();
+            let known = auth.usable().then_some(UsersReply { users });
+            known.ok_or(ErrorCode::Service(ERROR_UNREADABLE))
         }),
         m if m == Verify::METHOD => request.respond::<Verify>(|v| {
             Ok(VerifyReply {

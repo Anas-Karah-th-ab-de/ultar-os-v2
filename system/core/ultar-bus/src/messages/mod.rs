@@ -27,11 +27,13 @@
 //! | `launcher.free_items` / `free` | calls (installer only) | – | `ultar-launcher` |
 //! | `launcher.opening` / `take_opening` | topic / call | no | `ultar-launcher` (an address for an app that runs) |
 //! | `launcher.cache_items` / `cache_free` | calls (installer only) | – | `ultar-launcher` |
+//! | `launcher.about` | call (the Store) | – | `ultar-launcher`: names of the installed apps, and what of their room is data |
 //! | `launcher.history` / `rollback` | calls (`rollback`: installer only) | – | `ultar-launcher` |
 //! | `launcher.job_run` / `job_stop` | calls (the mesh only) | – | `ultar-launcher` |
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
 //! | `launcher.place_areas` / `place_list` / `place_open` / `place_unlock` / `place_lock` / `share_add` / `share_list` / `share_remove` | calls (Files only) | – | `ultar-launcher`, the file broker (see [`launcher`], OFFEN-PLAN 9.5) |
 //! | `launcher.peer_list` / `peer_ticket` | calls (the mesh only) | – | `ultar-launcher`: what is shared with a paired device |
+//! | `launcher.peer_gone` | call (the mesh only) | – | `ultar-launcher`: the pairing ended, and what was shared with it |
 //! | `launcher.person_front` / `person_end` / `person_none` | calls (the session service only) | – | `ultar-launcher`: whose files and app data are in place; while nobody is in front no app starts (`docs/archiv/architecture/adr-personen.md`) |
 //! | `launcher.person_remove` | call (the account service only) | – | `ultar-launcher`: a removed account's files |
 //! | `launcher.person_wanted` | topic | no | `ultar-launcher`: it started again, who is in front? |
@@ -94,7 +96,7 @@
 //! | `sysdialog.print` | call | – | `ultar-sysdialog`, asked by the print service |
 //! | `office.tools` / `describe` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
 //! | `appbuilder.check_project` / `build_package` / `install_package` / `app_templates` / `app_start` / `app_change` / `app_show` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
-//! | `codewerk.act` | call | – | the Code-Werkstatt's service for the helper: programming an app in Rust and rebuilding a Windows program (`ultar-codewerk-agent` in the cell of the app `km-code-craft.codewerk`, see [`codewerk`]) |
+//! | `codewerk.act` | call | – | the Code-Werkstatt's service for the helper: programming an app in Rust and rebuilding a Windows program (`ultar-codewerk-agent` in the cell of the app `codewerk`, see [`codewerk`]) |
 //! | `update.progress` | topic | yes | update service (`ultar-updated`, see [`update`]) |
 //! | `camera.prepare` | call | – | camera service for apps from other systems (`ultar-camerad`) |
 //! | `net.state` | topic | yes | network service (`ultar-netd`) |
@@ -213,6 +215,7 @@ pub mod foreign_android;
 pub mod foreign_symbol;
 pub mod init;
 pub mod launcher;
+mod launcher_about;
 mod launcher_ask;
 mod launcher_end;
 mod launcher_files;

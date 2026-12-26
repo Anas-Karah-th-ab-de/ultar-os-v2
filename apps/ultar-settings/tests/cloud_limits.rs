@@ -10,6 +10,7 @@ use ultar_bus::messages::llm_cloud::{CloudState, Limits, ProviderInfo, Usage};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::service::fake::Shared;
+use ultar_settings::App;
 
 fn cloud(configured: bool) -> CloudState {
     CloudState {
@@ -56,6 +57,36 @@ fn the_use_is_shown_with_its_limit_in_every_language() {
         assert!(plain(&said).contains(&plain(month)), "{lang:?}\n{said}");
         shot(&mut app, &format!("ober-cloud-grenzen-{}", lang.code()));
     }
+}
+
+/// Board *AssistantCloudLimits*: the limits have a card of their own below the one of the key,
+/// and what is reached stands right above it.
+#[test]
+fn the_limits_have_a_card_of_their_own() {
+    let mut full = cloud(true);
+    full.usage.day_requests = 5_000;
+    // the card around the row of a control
+    let card = |app: &mut App, act: Act| {
+        let row = app.ui.parent(node(app, act)).expect("its row");
+        let card = app.ui.parent(row).expect("its card");
+        app.ui.layout();
+        app.ui.rect(card).expect("on the page")
+    };
+    for lang in LANGS {
+        let mut app = tall(&world(full.clone()), lang, "assistant", 2200.0);
+        let words = word(&app, "app.settings.cloud.limit.reached");
+        let reached = places(&mut app, &words)[0];
+        let key = card(&mut app, Act::CloudKey);
+        let limits = card(&mut app, Act::CloudRequests);
+        let order = [key, reached, limits];
+        assert!(
+            order.windows(2).all(|w| w[0].bottom() < w[1].y),
+            "{lang:?}: {order:?}"
+        );
+    }
+    // nothing to count: no card
+    let mut app = tall(&world(cloud(false)), Lang::En, "assistant", 2200.0);
+    assert!(!said(&mut app).contains("Cloud model: use and limits"));
 }
 
 #[test]

@@ -68,18 +68,35 @@ pub(crate) fn discover_page(
 }
 
 /// The hint above the components when some chosen at the installation are not installed
-/// yet: their cards carry the accent badge, the app page installs each with its rights shown.
+/// yet: their cards carry the accent badge and a button to their page, which installs each with
+/// its rights shown. One this source has no package of is named as that.
 fn chosen_hint(ui: &mut Ui, body: NodeId, store: &Store) -> Result<(), UiError> {
     let missing = store.chosen_missing().len();
-    if missing == 0 {
-        return Ok(());
-    }
-    let count = missing.to_string();
-    let bar = InfoBar::new(
-        Tone::Info,
-        Label::key_with("store.chosen.title", &[("count", count.as_str())]),
-    )
-    .message(Label::key("store.chosen.message"));
+    let absent = store.chosen_absent();
+    let lang = ui.env().lang;
+    let names: Vec<&str> = absent.iter().map(|app| app.name.text(lang)).collect();
+    let between = if lang.is_arabic_script() {
+        "\u{60c} "
+    } else {
+        ", "
+    };
+    let names = names.join(between);
+    let none = [("names", names.as_str())];
+    let (title, message) = match (missing, absent.is_empty()) {
+        (0, true) => return Ok(()),
+        (0, false) => (
+            Label::key("store.chosen.absent.title"),
+            Label::key_with("store.chosen.absent.message", &none),
+        ),
+        (count, all) => (
+            Label::key_count("store.chosen.title", "count", count as i64),
+            match all {
+                true => Label::key("store.chosen.message"),
+                false => Label::key_with("store.chosen.message-absent", &none),
+            },
+        ),
+    };
+    let bar = InfoBar::new(Tone::Info, title).message(message);
     ui.add(body, bar).map(|_| ())
 }
 

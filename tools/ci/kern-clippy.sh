@@ -3,8 +3,8 @@
 # lock files of their own, so `cargo clippy` on the workspace never saw them.
 #   kern-clippy.sh [kern] [lader] [treiber] [fuzz]     these parts side by side; the first three when none is named
 #   kern-clippy.sh --selbsttest                        the rules with a stand-in for cargo
-# kern: as it is shipped, as the test kernel (only there the lints for unused code are on, src/main.rs), and with every feature
-# at once, the laboratory's too. lader: the programs for the firmware, and the part the host tests; release and laboratory.
+# kern: as it is shipped, as the test kernel (only there the lints for unused code are on, src/main.rs), with every feature
+# at once, the laboratory's too, and without those that are on by default (the USB controllers are polled then). lader: the programs for the firmware, and the part the host tests; release and laboratory.
 # treiber: every folder of drivers/kernel with its tests (a new one is in by itself). fuzz: the workspace tools/fuzz, in the
 # job that builds it.
 # Everything is looked at, also after a finding; one is enough for exit 1 (build.warnings = deny, as in the job's other Clippy
@@ -25,9 +25,9 @@ if [ "${1:-}" = --selbsttest ]; then
     if [ "$ist" = "$rc" ] && [ "$(wc -l < "$w/rufe")" = "$rufe" ] && grep -qF -- "$text" <<<"$aus"; then echo "ok    $was"
     else echo "FAIL  $was: code $ist, $(wc -l < "$w/rufe") calls: $aus"; schlecht=1; fi
   }
-  soll "nothing found" "none" 0 $((7 + kisten)) "KERN-CLIPPY: ALLES OK ($((7 + kisten)) runs)"
-  soll "a finding in the test kernel only" "*/ultar-kern *--features konsole*" 1 3 "warning: a finding" kern
-  soll "a finding in the loader: the other parts are looked at too" "*ultar-loader*labor*" 1 $((7 + kisten)) "FEHLER (lader)"
+  soll "nothing found" "none" 0 $((8 + kisten)) "KERN-CLIPPY: ALLES OK ($((8 + kisten)) runs)"
+  soll "a finding in the test kernel only" "*/ultar-kern *--release --features konsole*" 1 4 "warning: a finding" kern
+  soll "a finding in the loader: the other parts are looked at too" "*ultar-loader*labor*" 1 $((8 + kisten)) "FEHLER (lader)"
   soll "a finding in one driver crate" "*/nat/Cargo.toml*" 1 "$kisten" "FAIL  treiber-nat" treiber
   soll "a finding in the fuzz targets" "*/fuzz/Cargo.toml --workspace*" 1 1 "FEHLER (fuzz)" fuzz
   soll "no such part" "none" 2 0 "no part kernel" kernel
@@ -52,6 +52,7 @@ kern() {
   lauf kern kernel/ultar-kern --release || rot=1
   lauf kern-konsole kernel/ultar-kern --release --features konsole || rot=1
   lauf kern-alles kernel/ultar-kern --release --all-features || rot=1
+  lauf kern-ohne kernel/ultar-kern --release --no-default-features --features konsole || rot=1
   return "$rot"
 }
 lader() {

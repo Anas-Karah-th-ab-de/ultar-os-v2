@@ -52,7 +52,7 @@ pub fn light(
     let mut buf = dev.new_buffer(w, h).map_err(|e| format!("{e}"))?;
     let Some(cpu) = dev.aperture_addr(&buf) else {
         dev.free_buffer(buf);
-        return Err(String::from("buffer outside the aperture"));
+        return Err(String::from("the processor cannot draw into a new picture on this graphics chip"));
     };
     buf.draw(|_, _| 0);
     let cfg = PlaneConfig {
@@ -310,7 +310,11 @@ pub fn hotplug_poll() {
         return;
     };
     super::sleep::again(dev);
-    if super::sleep::resting() || dev.poll_hotplug() == 0 {
+    if super::sleep::resting() {
+        return;
+    }
+    super::first::look(dev);
+    if dev.poll_hotplug() == 0 {
         return;
     }
     if lit_changed(dev) {

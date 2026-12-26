@@ -1,8 +1,9 @@
-//! The helper's page on the phone (board CompactHelper, OFFEN-PLAN 5.4, UI plan §3.4): the field to
-//! ask on top, where the on-screen keyboard never covers it; below it the requests, the newest
-//! first – what was asked, each step the helper took for it, what it answered. A step that waits
-//! for the person says so – the question itself is the system's dialog. What the helper proposes
-//! by itself stands under the field, and as a notice over the other pages of the shell.
+//! The helper's page on the phone (board CompactHelper, OFFEN-PLAN 5.4, UI plan §3.4): the
+//! conversation from the top down – what was asked, each step the helper took for it, what it
+//! answered –, and the field to ask below it. The page shows the end of the conversation; the
+//! keyboard on the screen makes it lower and never covers the field. A step that waits for the
+//! person says so – the question itself is the system's dialog. What the helper proposes by itself
+//! stands above the field, and as a notice over the other pages of the shell.
 //! Requests, details and the model's words are data.
 
 use super::assistant::parts;
@@ -127,7 +128,8 @@ fn bubble() -> Flex {
         .padding(Padding::symmetric(Space::S16, Space::S12))
 }
 
-/// One step: how it went, its area, and below it what it was about – an app by its name.
+/// One step: how it went, its area, and below it what it was about – a setting or a switch in the
+/// words the system asks for it, an app by its name.
 fn step(b: &mut Builder<'_>, reply: NodeId, step: &Step) -> Result<(), UiError> {
     let (word, tone, sign) = outcome(step.outcome);
     let row = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
@@ -137,7 +139,10 @@ fn step(b: &mut Builder<'_>, reply: NodeId, step: &Step) -> Result<(), UiError> 
     let area = Text::new(Label::key(area_key(step.area))).spec(spec.overflow(Overflow::Ellipsis));
     b.add(row, area, Sizing::grow(1))?;
     b.add(row, Badge::new(Label::key(word)).tone(tone), Sizing::AUTO)?;
-    let detail: String = app_name(&step.detail, b.ui.translator());
+    let tr = b.ui.translator();
+    let say = |text: &BusText| text_of(text, tr).unwrap_or_default();
+    let words = ultar_dialog_core::named::told(step, &|_| None, &say);
+    let detail = words.unwrap_or_else(|| app_name(&step.detail, tr));
     let detail: String = detail.chars().take(DETAIL).collect();
     if !detail.is_empty() {
         b.add(reply, small_wrap(Label::data(&detail)), Sizing::AUTO)?;
@@ -358,29 +363,29 @@ pub fn figure(ui: &mut Ui, mood: FigureMood, around: &Around) -> Result<Built, U
 pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     let helper = &m.status.helper;
     head(b, root, helper)?;
-    if helper.state.is_some() {
-        ask(b, root, helper)?;
-    }
     let column = Flex::column()
         .gap(Space::S12)
         .padding(Padding::symmetric(Space::S16, Space::S8));
-    let list = Scroll::new()
+    let mut list = Scroll::new()
         .name(Label::key("mobile.helper.talk"))
         .flex(column);
+    if !helper.talk.is_empty() {
+        list = list.from_end();
+    }
     let list = b.add(root, list, Sizing::grow(1))?;
     if helper.state.is_none() {
         return off(b, list);
-    }
-    if let Some(proposed) = &helper.proposed {
-        let card = b.add(list, Card::new().flex(bubble()), Sizing::AUTO)?;
-        proposal(b, card, proposed)?;
     }
     notes(b, list, helper)?;
     if helper.talk.is_empty() {
         welcome(b, list)?;
     }
-    for t in helper.talk.iter().rev() {
+    for t in helper.talk.iter() {
         turn(b, list, t, helper.loading())?;
     }
-    Ok(())
+    if let Some(proposed) = &helper.proposed {
+        let card = b.add(list, Card::new().flex(bubble()), Sizing::AUTO)?;
+        proposal(b, card, proposed)?;
+    }
+    ask(b, root, helper)
 }

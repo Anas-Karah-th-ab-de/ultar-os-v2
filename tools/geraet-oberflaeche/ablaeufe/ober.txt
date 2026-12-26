@@ -242,7 +242,8 @@ root? ^camera$ :: for i in $(seq 30); do grep -x camera /data/ultar/camerad/peop
 pause 3
 oeffne settings://apps
 warte Installierte Apps :: 60
-klick Kamera verwenden @683,-12
+blaettere Kamera verwenden
+klick Kamera verwenden @678,0
 root? ^weg$ :: for i in $(seq 30); do grep -qx camera /data/ultar/camerad/people/pruefer/apps || { echo weg; break; }; sleep 1; done
 foto zurueckgenommen
 neu
@@ -441,7 +442,7 @@ warte Benachrichtigungen :: 30
 da Beginnt jetzt
 foto erinnerung
 taste esc
-klick =Probe-Termin
+klick Probe-Termin
 klick =Löschen
 root? ^weg$ :: for i in $(seq 30); do grep -rqs Probe-Termin /data/ultar/calendar || { echo weg; break; }; sleep 1; done
 
@@ -485,11 +486,15 @@ anmelden
 merke buchse ausgang=(\S+) :: cat /proc/ultar/ton || echo ausgang=unbekannt
 app settings settings://sound
 warte Lautstärke :: 60
+# (spielt gerade der Bildschirm, steht die eingebaute Karte nur in der offenen Liste)
+klick Ausgabegerät @640,0
+pause 1
 gilt {buchse} = lautsprecher :: da Lautsprecher
 gilt {buchse} = kopfhoerer :: da Kopfhöreranschluss
 gilt {buchse} = line-out :: da Audioausgang
 fehlt USB Audio
 foto ton
+taste esc
 
 == urteil Das Skript urteilt über alles, dann aufräumen
 # nur nach einem ganzen Lauf der Liste sinnvoll: einzelne Abschnitte melden sonst „nicht gemacht“

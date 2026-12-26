@@ -156,17 +156,19 @@ tor UI-REGRESS 60 lauf=test -- bash tools/kern-test/ui-regress.sh
 #   eigentmp, weckziel    links only in an own tmpfs (3.13); an event wakes the threads waiting for exactly this object
 #   marktest              threads that want into the kernel while a sibling is at work there (3.32)
 #   abbildtest            what a process writes into a file through a shared mapping is there when it has ended
+#   halttest              a program is stopped and goes on: signals, wait, the terminal, busybox sh with ^Z, bg and fg (N-168)
 grundlauf() {
   local log=$TMPDIR/grundlauf.log
   QARGS="-netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" timeout 360 python3 tools/kern-test/qtest.py "$IMG" "geraete" "sicherheit" \
     "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/marktest" \
     "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/aslrtest" \
-    "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" "/bin/abbildtest -r 20" > "$log" 2>&1 || true
+    "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" "/bin/abbildtest -r 20" \
+    "/bin/halttest" > "$log" 2>&1 || true
   erwartet "$log" "" "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" \
     "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" \
     "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "MARKTEST: ALLES OK" "FENSTERTEST: ALLES OK" \
     "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "ASLRTEST: ALLES OK" \
-    "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK" "ABBILDTEST: ALLES OK"
+    "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK" "ABBILDTEST: ALLES OK" "HALTTEST: ALLES OK"
   grep -ao "\[kern\] bereit nach [0-9]* ms" "$log" || true
   echo "GRUNDLAUF: ALLES OK"
 }
@@ -273,7 +275,7 @@ tor PCI-HOTPLUG 520 frist=1800 braucht=kern,kern-recovery,programme -- bash tool
 tor TREIBER-PROZESS 180 braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-prozess.sh
 tor HELLIGKEIT-VM 30 braucht=kern,kern-recovery,programme -- bash tools/kern-test/helligkeit.sh
 tor XHCI-KERN 190 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
-tor PLATTEN-FEHLER 45 darf="a drive that does not answer" werkzeug=mke2fs,debugfs braucht=kern -- bash tools/kern-test/platten-fehler.sh
+tor PLATTEN-FEHLER 45 darf="a drive that does not answer" werkzeug=mke2fs,debugfs,e2fsck braucht=kern -- bash tools/kern-test/platten-fehler.sh
 # The boot disk driven by a process: a kernel that carries the block driver starts from virtio-blk, NVMe and AHCI through the
 # block bridge, the driver is killed while a program writes; fallback to the kernel driver
 tor START-PLATTE 230 braucht=kern,kern-start -- env -u IMG ESP="${IMG:-}" bash tools/kern-test/start-platte.sh
@@ -292,8 +294,8 @@ tor DEVD-QEMU 12 braucht=kern,programme -- bash tools/kern-test/devd-qemu.sh
 # host, renew, static address, cable out and in; two cards in two networks: the metric and a pulled cable move the default route
 tor NETZ 49 aus=NETZ braucht=kern -- bash tools/kern-test/netz-e2e.sh
 tor NETZ-ZWEI 6 aus=NETZ braucht=kern -- bash tools/kern-test/netz-zwei.sh
-# DHCP: an address another device has is declined, the next one taken (8.5); two machines: found, paired, files, one loses its power (6.2)
-tor DHCP-KONFLIKT 15 braucht=kern -- bash tools/kern-test/dhcp-konflikt.sh
+# DHCP: an address another device has is declined, the next one taken (8.5), and a router that was replaced is noticed; two machines: found, paired, files, one loses its power (6.2)
+tor DHCP-KONFLIKT 60 braucht=kern -- bash tools/kern-test/dhcp-konflikt.sh
 tor VERBUND-ZWEI 130 'urteil=^ok +VERBUND-ZWEI' braucht=kern,programme -- bash tools/kern-test/verbund-zwei.sh
 # IPv6: autoconfiguration, sockets, namespaces, barrier, firewall against a played network (3.18); the VPN and its lock (8.5)
 tor IPV6-E2E 39 braucht=kern -- bash tools/kern-test/ipv6-e2e.sh
@@ -312,7 +314,7 @@ tor EAP-PARTNER 60 root werkzeug=wpa_supplicant,unshare,openssl braucht=programm
   -- als_root env GATE_BIN="${GATE_BIN:-}" bash tools/kern-test/eap-partner.sh
 tor EAP-E2E 200 braucht=kern,programme -- bash tools/kern-test/eap-e2e.sh
 # SSH into the Ultar kernel end to end: ultar-sshd with a fresh test key only – command + uname, exit code, scp 1 MiB up/down
-# (sha256 equal), sftp ls, a foreign key and password auth rejected, sequential and parallel sessions
+# (sha256 equal), sftp ls, a foreign key and password auth rejected, sequential and parallel sessions, a shell with a terminal
 tor SSH 100 aus=SSH braucht=kern,programme -- bash tools/kern-test/ssh-e2e.sh
 # Network isolation of cells: network namespaces with their own loopback, the "internet only" barrier (no host loopback, device
 # address, LAN, broadcast; DNS only to the leased server), PDEATHSIG; single files in a cell's view and chown inside a cell
@@ -332,9 +334,11 @@ tor ZUTEILFEHLER 20 braucht=kern -- bash tools/kern-test/zuteilfehler.sh
 # Resource groups: the test brings the machine to its memory limits on purpose, once with 512 MiB and once with 2 GiB; the
 # shares of the groups (part `anteile`) also with one processor, where their order alone decides who runs (OFFEN-PLAN 7.7)
 grenztest() { # MiB [part]
+  # a small program in a file longer than the memory limit it starts under (grenztest-grenzen.c)
+  mcopy -n -o -i "$IMG" ::/bin/hallo "$TMPDIR/lang"; truncate -s 12M "$TMPDIR/lang"; mcopy -o -i "$IMG" "$TMPDIR/lang" ::/bin/lang
   MEM=$1 WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py "$IMG" "/bin/grenztest${2:+ $2}" > "$TMPDIR/grenz.log" 2>&1 || true
   grep -aE "FEHLER|GRENZTEST" "$TMPDIR/grenz.log" | tail -40 || true
-  erwartet "$TMPDIR/grenz.log" "$1 MiB: " "GRENZTEST: ALLES OK"; echo "GRENZTEST: ALLES OK ($(grep -ac '^ok ' "$TMPDIR/grenz.log") checks)"
+  erwartet "$TMPDIR/grenz.log" "$1 MiB: " "GRENZTEST: ALLES OK" ${2:-"ein Programm startet, dessen Datei"}; echo "GRENZTEST: ALLES OK ($(grep -ac '^ok ' "$TMPDIR/grenz.log") checks)"
 }
 tor "GRENZTEST (512 MiB)" 37 braucht=kern -- grenztest 512
 [ "${GRENZ_MEM:-512 2048}" = 512 ] || tor "GRENZTEST (2 GiB)" 41 braucht=kern -- grenztest 2048
@@ -351,8 +355,9 @@ tor WINE-KERN 4 aus=WINE_KERN darf="no memory for another program" braucht=kern 
 # behind the bridge, screenshot, stop, removal
 tor FOREIGN-APP-KERN 215 aus=FOREIGN_APP root werkzeug=mmdebstrap braucht=kern,programme,fremdbereich -- bash tools/kern-test/foreign-app-kern.sh
 # … and through the surfaces a person uses (2.19, 2.20): the package opened in Files, the system dialog, its window used, closed and
-# started from the grid, Settings and the removal there, read from the screen; the check for a device (geraet-fremd.sh)
-tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdbereich \
+# started from the grid, Settings and the removal there, read from the screen; the check for a device (geraet-fremd.sh); a GTK 4
+# program asks for a file and gets the system's window (9.6d)
+tor "APPS-FUNKTION (fremd)" 340 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdbereich \
   -- env PARTS=fremd MEM=4096 SHOTS=out/apps-funktion-fremd/bild bash tools/kern-test/apps-funktion.sh
 # Windows programs with the area their component has (OFFEN-PLAN 3.16): Wine's prefix, its server, a program; emulated it takes hours
 tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap braucht=kern,programme,fremdwindows \
@@ -360,6 +365,9 @@ tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap
 # … and the window of one, used as a person uses it: typed into, a menu, pulled larger and smaller, closed (OFFEN-PLAN 2.19)
 tor "FOREIGN-FENSTER (Windows)" 180 aus=WINE_E2E frist=2700 kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdwindows \
   -- env HAND=1 WINDOWS=1 SHOT=out/foreign-fenster/windows bash tools/kern-test/foreign-app-kern.sh
+# … and one that asks for a file: the system's file window comes instead of Wine's own (OFFEN-PLAN 9.6d)
+tor "APPS-FUNKTION (fremd, Windows)" 240 aus=WINE_E2E frist=2700 kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdwindows \
+  -- env PARTS=fremd APPS_ONLY=dialog-windows WINDOWS=1 MEM=4096 SHOTS=out/apps-funktion-windows/bild bash tools/kern-test/apps-funktion.sh
 # USB network: bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM cannot be driven in QEMU (the driver, like Linux,
 # picks the device's RNDIS configuration first): "TEILWEISE cdc-ecm"
 tor USBNET 16 aus=USBNET 'urteil=^USBNET: (ALLES OK|TEILWEISE cdc-ecm)' braucht=kern -- bash tools/kern-test/usb-net-e2e.sh
@@ -467,6 +475,10 @@ for lauf in usb ps2 usb-hd usb-xga bt; do
   tor "VMWARE-INPUT-E2E ($lauf)" "$([ "$lauf" = bt ] && echo 100 || echo 610)" lauf=eingabe aus=VMWARE_INPUT frist=3600 werkzeug=tesseract \
     braucht=abbild,programme -- eingabe "$lauf"
 done
+# … and the same disk when nothing can be stored on its data partition: an ext4 feature nobody here knows, a damaged journal.
+# The person signs in as before and is told, no service falls, not a byte is written
+daten_nur_lesen() { VMDK=$V/abbild/UltarOS-v2.vmdk VM_PASSWORD_FILE=$V/abbild/test.password OUT=$ULTAR_TOR_LOGS bash tools/kern-test/daten-nur-lesen.sh; }
+tor DATEN-NUR-LESEN 230 lauf=eingabe aus=VMWARE_INPUT werkzeug=tesseract,debugfs braucht=abbild -- daten_nur_lesen
 # The image without the device mesh (OFFEN-PLAN 6.6), made of the same programs, looked into, started and driven once. It needs
 # the ordinary image only so that both are not built at once: make-vmware.sh works in one folder
 ohne_verbund() { BIN=$GATE_BIN bash tools/vm/abbild-ohne-verbund.sh; }

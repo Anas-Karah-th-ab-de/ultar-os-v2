@@ -139,7 +139,7 @@ pub fn open(path: &str) -> Option<Node> {
         ["kernel", "ultar", "usb4"] => file(crate::drivers::usb4_consent::text()),
         ["kernel", "ultar", "vpn"] => file(crate::vpn::text()),
         ["kernel", "ultar", "energy"] => file(format!("{}\n", crate::takt::text())),
-        ["kernel", "ultar", "wlan"] => file(crate::drivers::iwl_dev::text()),
+        ["kernel", "ultar", "wlan"] => file(crate::drivers::wlan::text()),
         ["kernel", "ultar", "driver_abi"] => file(format!("{}\n", super::DRIVER_ABI)),
         ["kernel", "ultar", "devices"] => file(device_table()),
         ["kernel", "ultar", "drivers"] => file(driver_table()),

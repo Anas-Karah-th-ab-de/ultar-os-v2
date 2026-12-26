@@ -95,7 +95,7 @@ impl ultar_ext4grow::Disk for Planned<'_> {
     }
 
     fn write_at(&mut self, at: u64, data: &[u8]) -> IoResult<()> {
-        if at % SECTOR != 0 || data.len() as u64 % SECTOR != 0 {
+        if !at.is_multiple_of(SECTOR) || !(data.len() as u64).is_multiple_of(SECTOR) {
             return Err(ErrorKind::InvalidInput.into());
         }
         for (i, sector) in data.chunks(SECTOR as usize).enumerate() {

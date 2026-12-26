@@ -54,6 +54,7 @@ impl Ui {
             return false;
         }
         scroll.offset = target;
+        scroll.note_end(height);
         self.touch(id);
         self.hide_tooltip();
         self.close_popup(out);

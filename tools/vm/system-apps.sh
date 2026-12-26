@@ -10,6 +10,11 @@
 #                            A language is for the kernel tests, which read the screen.
 #   system_app_manifest <id> <program> <manifest arguments> <version> [<program directory, /usr/bin>]
 #                            prints the app's manifest
+#   SYSTEM_APP_HELPERS       what a system app starts beside itself: Files reads a RAR archive with ultar-unrar
+#                            (apps/ultar-files/src/fs/rar.rs). The image and the gates take it from here, so that no gate has a
+#                            program the image lacks (25.12.2026: no device could open a .rar, and apps-funktion.sh could)
+# shellcheck disable=SC2034 # read by the scripts that source this file
+SYSTEM_APP_HELPERS="ultar-unrar"
 
 system_apps() {
   local lang=$1 edition=${2:-desktop} ui settings

@@ -262,6 +262,8 @@ dialog.auth.text = «{app}» يريد: {action}
 dialog.auth.title = مطلوب إذن المسؤول
 dialog.cancel = إلغاء
 dialog.consent.title = هل تسمح بذلك؟
+dialog.consent.once = يسري الإذن على هذه الخطوة وحدها، ومرة واحدة.
+dialog.consent.allow = سماح
 dialog.owner.title = هل كنت أنت؟
 dialog.owner.voice = سمع التحكم الصوتي طلبًا بصوت آخر ولم ينفّذ منه شيئًا. إن كنت أنت المتحدث، فأكّد ذلك هنا، وبعدها يُقبل طلبك التالي.
 dialog.owner.pin = الرمز PIN لـ {user}
@@ -335,7 +337,7 @@ lock.error.no_service = خدمة التحقق لا تستجيب. حاول مجد
 lock.error.no_user = لا يوجد مستخدم على هذا الجهاز.
 lock.error.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها. يسجّل غيره الدخول بعد أن يسجّل صاحبها الخروج.
 lock.error.outside_hours = يُسمح بتسجيل الدخول بين {from} و{until}.
-lock.error.unavailable = لا يمكن تسجيل الدخول: ملف الحسابات تالف.
+lock.error.unavailable = لا يمكن تسجيل الدخول: تتعذّر قراءة الحسابات على هذا الجهاز.
 lock.error.wait = كلمة المرور غير صحيحة. حاول مجدداً بعد {seconds} ث.
 lock.error.wrong = كلمة المرور غير صحيحة.
 lock.media = التحكّم بالوسائط
@@ -558,6 +560,7 @@ desk.helper.step.refused = غير مسموح
 desk.helper.step.running = يعمل الآن
 desk.helper.step.waiting = ينتظرك
 desk.helper.why.failed = رفض النظام هذه الخطوة أو تعذّر تنفيذها.
+desk.helper.why.no_file = لا يوجد ملف بهذا الاسم.
 desk.helper.why.unconfirmed = لم تؤكّدها، فلم يحدث شيء.
 desk.helper.why.refused = مُطفأة في «ما يُسمح للمساعد به».
 desk.helper.earlier = سابقًا
@@ -605,6 +608,8 @@ desk.helper.suggestion.yes = تنفيذ
 # إشعارات خدمة الأقراص (الأقراص القابلة للإزالة، المساحة المنخفضة).
 volumed.low_space.title = مساحة التخزين على وشك الامتلاء
 volumed.low_space.body = بقي {arg0}% فقط من مساحة التخزين. احذف ما لم تعد بحاجة إليه.
+volumed.only_read.title = لم يعد بالإمكان حفظ أي شيء على هذا الجهاز
+volumed.only_read.body = ملفاتك موجودة، لكن التغييرات لا تُحفظ. انسخها إلى قرص آخر.
 accountd.remote.ring.title = يجري البحث عن هذا الجهاز
 accountd.remote.ring.body = يجعله مالكه يرنّ من حساب العميل الخاص به.
 accountd.remote.message.title = رسالة من مالك هذا الجهاز
@@ -843,6 +848,7 @@ dialog.drive.repeat = تكرار كلمة المرور
 dialog.drive.encrypt = تشفير
 dialog.drive.short = {count} أحرف على الأقل
 dialog.drive.different = كلمتا المرور مختلفتان
+dialog.drive.wrong = كلمة المرور غير صحيحة. تحقق من لغة لوحة المفاتيح ومن Caps Lock.
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
@@ -851,9 +857,9 @@ desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
 desk.reader.no_voice = لا يوجد صوت لقارئ الشاشة
 desk.reader.no_voice.body = قارئ الشاشة مفعّل، لكن حزمة النطق (espeak-ng) غير مثبّتة على هذا الجهاز، فلا يُسمع شيء.
 
-# The free half beside a docked window (draft of wave 4)
+# The free half beside a docked window
 desk.beside.title = نافذة للنصف الآخر
-# سجل الحافظة (Super+V، مسودة الموجة 4)
+# سجل الحافظة (Super+V)
 desk.clips.title = الحافظة
 desk.clips.clear = إفراغ
 desk.clips.nothing = لا شيء هنا للإفراغ. المثبَّت يبقى حتى تلغي تثبيته.

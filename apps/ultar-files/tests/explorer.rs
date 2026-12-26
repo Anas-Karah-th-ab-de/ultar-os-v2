@@ -260,6 +260,25 @@ fn on_a_phone_the_start_page_shows_the_storages_and_recent_files() {
     assert_eq!(app.state.folder, Loc::root(AreaId::Drive("USB".into())));
 }
 
+/// In the view with symbols a long name takes a second line; the symbols of a row stay at one
+/// height, in both sides of a window as well.
+#[test]
+fn the_symbols_of_a_row_stand_at_one_height() {
+    let r = Root::new();
+    r.write("documents/a.txt", b"a");
+    r.write("documents/probe-tunnel.conf", b"b");
+    let mut app = wide(&r, Lang::De);
+    press(&mut app, Target::DualPane);
+    app.ui.layout();
+    for side in [Target::Item, Target::OtherItem] {
+        let at = |name: &str| app.ui.rect(node(&app, &side(name.into())));
+        let (short, long) = (at("a.txt").unwrap(), at("probe-tunnel.conf").unwrap());
+        assert!(long.x > short.x, "{short:?} {long:?}");
+        assert_eq!(short.y, long.y, "one row");
+        assert!(long.h > short.h + 10.0, "two lines: {short:?} {long:?}");
+    }
+}
+
 /// The gate `tools/vm/vmware_input_gate.py` clicks the search field by its place (`files_field`,
 /// `files_search`, `files_wide`): whoever moves the field here moves it there too.
 #[test]

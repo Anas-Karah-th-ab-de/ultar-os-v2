@@ -21,6 +21,8 @@ use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::ui::{Ui, UiError};
 use ultar_ui::widgets::{Label, Toast, Tone};
 
+mod leave;
+
 /// The toast that says what happened.
 const SAID: u32 = 1;
 
@@ -388,6 +390,8 @@ impl CalendarApp {
 
     /// Handles the actions of one input event.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
+        // Escape presses the button that leaves a dialog, and closes it besides: one answer
+        let mut gone = false;
         for action in actions {
             match action.kind {
                 ActionKind::ToastAction(SAID) => {
@@ -399,15 +403,14 @@ impl CalendarApp {
                 ActionKind::ToastClosed(SAID) => {
                     (self.work.said, self.work.undo) = (None, None);
                 }
+                ActionKind::Closed if gone => {}
                 ActionKind::Closed if self.nodes.dialog == Some(action.node) => {
-                    self.sheet = match self.sheet.take() {
-                        Some(Sheet::Leave(editing)) => Some(Sheet::Form(editing)),
-                        _ => None,
-                    };
+                    self.leave_sheet();
                     self.rebuild()?;
                 }
                 kind => {
                     if let Some(target) = self.nodes.target(action.node) {
+                        gone |= matches!(target, Target::Cancel | Target::Back);
                         self.act(target, action.node, &kind)?;
                     }
                 }
@@ -468,46 +471,18 @@ impl CalendarApp {
                 self.sheet = Some(Sheet::Event(one, None));
             }
             Target::Edit | Target::Remove | Target::Export => self.with_event(target),
-            Target::Back | Target::Discard | Target::KeepAndClose => self.leave(target),
+            Target::Back | Target::Discard | Target::KeepAndClose => {
+                self.leave(target);
+                self.rebuild()?;
+                return self.show_fault();
+            }
             Target::One | Target::Whole => self.which(target == Target::One),
             Target::More => return self.more_menu(),
             Target::Take => self.take(),
-            Target::Cancel => self.sheet = None,
+            Target::Cancel => self.leave_sheet(),
             _ => return Ok(()),
         }
         self.rebuild()
-    }
-
-    /// The person closes the window: `true` when nothing typed is lost with it; else it asks.
-    pub fn may_close(&mut self) -> Result<bool, UiError> {
-        match self.sheet.take() {
-            Some(Sheet::Form(editing)) if editing.changed() => {
-                self.sheet = Some(Sheet::Leave(editing));
-                self.rebuild()?;
-                Ok(false)
-            }
-            sheet => {
-                let asks = matches!(sheet, Some(Sheet::Leave(_)));
-                self.sheet = sheet;
-                Ok(!asks)
-            }
-        }
-    }
-
-    /// The answer to that question.
-    fn leave(&mut self, target: Target) {
-        let Some(Sheet::Leave(editing)) = self.sheet.take() else {
-            return;
-        };
-        if target == Target::Discard {
-            self.work.effects.push(Effect::Close);
-            return;
-        }
-        self.sheet = Some(Sheet::Form(editing));
-        if target == Target::KeepAndClose {
-            self.keep();
-            self.work.closing = matches!(&self.sheet, Some(Sheet::Form(e)) if e.sent);
-        }
     }
 
     /// The buttons of an event.
@@ -577,9 +552,14 @@ impl CalendarApp {
 
     /// Sends the form to the service, or says what is wrong in it.
     pub(crate) fn keep(&mut self) {
+        let order = ultar_i18n::session::reading().date;
         let Some(Sheet::Form(editing)) = &mut self.sheet else {
             return;
         };
+        if let Some(pick) = editing.typed.wrong(order, self.now.today) {
+            editing.fault = Some(Fault::Day(pick));
+            return;
+        }
         match editing.form.put() {
             Ok(put) => {
                 editing.fault = None;

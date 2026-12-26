@@ -1,6 +1,8 @@
 //! The words the smallest help understands, in Arabic, English and German. No model is
 //! involved: a request is matched against these words and nothing else.
 
+use ultar_bus::messages::mesh::DeviceKind;
+
 /// Words that ask to open something, and the apps they can name: `(words, app id)`.
 pub const OPEN: [&str; 7] = ["افتح", "شغّل", "شغل", "open", "start", "öffne", "starte"];
 
@@ -162,6 +164,132 @@ pub const TASKS: [&str; 6] = [
     "to-do list",
     "meine aufgaben",
     "aufgabenliste",
+];
+/// Questions for the time or the day and nothing else, in small letters and without the signs and
+/// the words of [`BY_THE_WAY`]: `Wie spät ist es gerade?`, `What's today's date?`.
+pub const CLOCK: [&str; 49] = [
+    "كم الساعة",
+    "كم الساعه",
+    "ما الساعة",
+    "الساعة كم",
+    "كم الوقت",
+    "ما الوقت",
+    "ما هو الوقت",
+    "ما التاريخ",
+    "ما هو التاريخ",
+    "ما تاريخ",
+    "ما هو تاريخ",
+    "كم التاريخ",
+    "أي يوم",
+    "أي يوم هو",
+    "اي يوم",
+    "ما هو يوم",
+    "what time is it",
+    "what is the time",
+    "what s the time",
+    "whats the time",
+    "tell me the time",
+    "what day is it",
+    "what day is",
+    "which day is it",
+    "what is the day",
+    "what is the date",
+    "what s the date",
+    "what is s date",
+    "what s s date",
+    "whats the date",
+    "what date is it",
+    "tell me the date",
+    "wie spät ist es",
+    "wie spät haben wir",
+    "wie spät haben wir es",
+    "wie viel uhr ist es",
+    "wieviel uhr ist es",
+    "wie viel uhr haben wir",
+    "sag mir die uhrzeit",
+    "sag mir wie spät es ist",
+    "weißt du wie spät es ist",
+    "welche uhrzeit haben wir",
+    "welche uhrzeit ist es",
+    "welcher tag ist",
+    "welcher wochentag ist",
+    "welchen tag haben wir",
+    "welches datum ist",
+    "welches datum haben wir",
+    "der wievielte ist",
+];
+/// Words such a question may have besides.
+pub const BY_THE_WAY: [&str; 20] = [
+    "الآن",
+    "الان",
+    "اليوم",
+    "من",
+    "فضلك",
+    "لو",
+    "سمحت",
+    "now",
+    "right",
+    "today",
+    "please",
+    "currently",
+    "bitte",
+    "mal",
+    "gerade",
+    "jetzt",
+    "heute",
+    "denn",
+    "eigentlich",
+    "aktuell",
+];
+/// What people say for a device instead of its name, by its kind, in small letters: "mein Handy".
+pub const KINDS: [(DeviceKind, &[&str]); 4] = [
+    (
+        DeviceKind::Phone,
+        &[
+            "هاتف",
+            "الهاتف",
+            "هاتفي",
+            "جوال",
+            "الجوال",
+            "جوالي",
+            "موبايل",
+            "الموبايل",
+            "موبايلي",
+            "phone",
+            "mobile",
+            "smartphone",
+            "handy",
+            "telefon",
+            "mobiltelefon",
+        ],
+    ),
+    (
+        DeviceKind::Tablet,
+        &["تابلت", "الجهاز اللوحي", "جهازي اللوحي", "tablet"],
+    ),
+    (
+        DeviceKind::Desktop,
+        &[
+            "حاسوب",
+            "الحاسوب",
+            "حاسوبي",
+            "كمبيوتر",
+            "الكمبيوتر",
+            "computer",
+            "pc",
+            "laptop",
+            "notebook",
+            "rechner",
+        ],
+    ),
+    (
+        DeviceKind::Tv,
+        &["تلفاز", "التلفاز", "tv", "television", "fernseher"],
+    ),
+];
+/// Words before it that say whose it is.
+pub const WHOSE: [&str; 9] = [
+    "my", "the", "mein", "meine", "meinem", "meinen", "das", "dem", "den",
 ];
 /// Words that make a request a question about this system.
 pub const HOW: [&str; 9] = [

@@ -254,6 +254,8 @@ dialog.auth.text = „{app}“ möchte: {action}
 dialog.auth.title = Verwalter-Berechtigung nötig
 dialog.cancel = Abbrechen
 dialog.consent.title = Erlaubst du das?
+dialog.consent.once = Das gilt nur für diesen Schritt, und nur einmal.
+dialog.consent.allow = Erlauben
 dialog.owner.title = Warst du das?
 dialog.owner.voice = Die Sprachsteuerung hat eine Anfrage in einer anderen Stimme gehört und nichts davon ausgeführt. Warst du es, dann bestätige es hier. Danach gilt deine nächste Anfrage.
 dialog.owner.pin = PIN von {user}
@@ -323,7 +325,7 @@ lock.error.no_service = Der Anmeldedienst antwortet nicht. Erneut versuchen.
 lock.error.no_user = Auf diesem Gerät gibt es keinen Benutzer.
 lock.error.other_user = Nur die Person, der diese Sitzung gehört, kann sie entsperren. Andere melden sich an, nachdem sie sich abgemeldet hat.
 lock.error.outside_hours = Anmeldung ist zwischen {from} und {until} erlaubt.
-lock.error.unavailable = Anmeldung unmöglich: die Kontodatei ist beschädigt.
+lock.error.unavailable = Anmeldung unmöglich: Die Konten auf diesem Gerät lassen sich nicht lesen.
 lock.error.wait = Falsches Kennwort. Erneut in {seconds} s.
 lock.error.wrong = Falsches Kennwort.
 lock.media = Mediensteuerung
@@ -538,6 +540,7 @@ desk.helper.step.refused = Nicht erlaubt
 desk.helper.step.running = Läuft
 desk.helper.step.waiting = Wartet auf dich
 desk.helper.why.failed = Das System hat den Schritt abgelehnt oder er ging schief.
+desk.helper.why.no_file = Die Datei gibt es nicht.
 desk.helper.why.unconfirmed = Du hast nicht bestätigt, also ist nichts passiert.
 desk.helper.why.refused = Ausgeschaltet in „Was der Helfer darf“.
 desk.helper.earlier = Früher
@@ -585,6 +588,8 @@ desk.helper.suggestion.yes = Machen
 # Die Benachrichtigungen des Volumedienstes (Wechseldatenträger, wenig Speicher).
 volumed.low_space.title = Speicher fast voll
 volumed.low_space.body = Nur {arg0}% des Speichers sind frei. Entferne, was du nicht mehr brauchst.
+volumed.only_read.title = Auf diesem Gerät lässt sich nichts mehr speichern
+volumed.only_read.body = Deine Dateien sind da, aber Änderungen bleiben nicht erhalten. Kopiere sie auf ein anderes Laufwerk.
 accountd.remote.ring.title = Dieses Gerät wird gesucht
 accountd.remote.ring.body = Der Besitzer lässt es über sein Kundenkonto klingeln.
 accountd.remote.message.title = Nachricht vom Besitzer dieses Geräts
@@ -823,6 +828,7 @@ dialog.drive.repeat = Kennwort wiederholen
 dialog.drive.encrypt = Verschlüsseln
 dialog.drive.short = Mindestens {count} Zeichen
 dialog.drive.different = Die beiden Kennwörter sind verschieden
+dialog.drive.wrong = Falsches Kennwort. Prüfe die Tastatursprache und die Feststelltaste.
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
@@ -831,9 +837,9 @@ desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
 desk.reader.no_voice = Bildschirmleser ohne Stimme
 desk.reader.no_voice.body = Der Bildschirmleser ist an, aber die Sprachausgabe (Paket espeak-ng) ist auf diesem Gerät nicht installiert. Es ist nichts zu hören.
 
-# The free half beside a docked window (draft of wave 4)
+# The free half beside a docked window
 desk.beside.title = Ein Fenster für die andere Hälfte
-# Verlauf der Zwischenablage (Super+V, Entwurf Welle 4)
+# Verlauf der Zwischenablage (Super+V)
 desk.clips.title = Zwischenablage
 desk.clips.clear = Leeren
 desk.clips.nothing = Hier ist nichts zu leeren. Angeheftetes bleibt, bis du es löst.

@@ -34,7 +34,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_configuration_of_real_codecs_says_what_is_behind_the_pin() {
+    fn the_configuration_says_what_is_behind_the_pin() {
         // a laptop's speakers and microphone, its two sockets, the back of a PC, a digital output
         for (config, word) in [
             (0x9017_0110, "lautsprecher"),

@@ -396,14 +396,14 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
     let _mesh = world.mesh("system.stand_in", &["phone"]);
     let client = world.client("system.agentd");
     let dir = world.subdir("kept");
-    let files = vec!["files".to_owned()];
     let shelf = ultar_agentd::usual::Shelf::open(&dir);
-    shelf.keep("Work", files, Vec::new()).unwrap();
+    shelf.keep("Work", vec!["files".into()], vec![]).unwrap();
     let log = log_sink::LogSink::new(&world.dir);
     let tools = BusTools {
         client: &client,
         reach: "all".to_owned(),
         lately: "nothing".to_owned(),
+        now: None,
         id: 1,
         shown: String::new(),
         limits: Limits::default(),

@@ -112,6 +112,25 @@ rot = 'FAIL  RECHTETEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a program cannot make a timer of its own: today's `timeout` ends at once and starts nothing"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = '222 => Res::Val(crate::ptimer::sys_create(a[0], a[1], a[2])),'
+neu = '222 => Res::Val(-38),'
+rot = 'FAIL  WECKERTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "the timers of a program live on in the one that takes its place: a signal it never asked for ends it"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = """    p.clear_tid = 0;
+    crate::ptimer::forget(p.tgid);
+"""
+neu = """    p.clear_tid = 0;
+"""
+rot = 'FAIL  WECKERTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "a folder below a missing one is made in memory: it is gone with what is in it, and nobody is told"
 datei = "kernel/ultar-kern/src/syscall.rs"
 alt = """    if let Err(e) = folder_of(&loc.host) {
@@ -215,9 +234,17 @@ rot = 'FAIL  MARKTEST: ALLES OK'
 tor = ["GRUNDLAUF"]
 fehler = "the ended children of a program that ignores SIGCHLD stay in the process list as long as it runs"
 datei = "kernel/ultar-kern/src/proc/grave.rs"
-alt = 'if !crate::signal::child_ended(ps, parent) {'
-neu = 'if !crate::signal::child_ended(ps, parent) && parent == 0 {'
+alt = 'if !crate::signal::child_changed(ps, parent, tgid, News::Ended(status)) {'
+neu = 'if !crate::signal::child_changed(ps, parent, tgid, News::Ended(status)) && parent == 0 {'
 rot = 'FAIL  SPAWNTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF", "APPS-FUNKTION (fremd)"]
+fehler = "getpeername of a local socket says yes and writes no address: no Linux program has the system's file window"
+datei = "kernel/ultar-kern/src/uds.rs"
+alt = 'Kind::Listening | Kind::Unbound if peer => return Some(-ENOTCONN),'
+neu = '_ if peer => return Some(0),'
+rot = 'FAIL  FDTEST: ALLES OK|dialog: FEHLER .*own dialog'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
@@ -226,6 +253,22 @@ datei = "kernel/ultar-kern/src/isolation/signals.rs"
 alt = 'user == t.g.iso.cred.uid && user.iter()'
 neu = 'user.iter()'
 rot = 'FAIL  ZELLTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a program that was stopped computes on"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'self.g.stop.on() || crate::groups::share::stands_still(self.g.res)'
+neu = 'crate::groups::share::stands_still(self.g.res)'
+rot = 'FAIL  HALTTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "who joins the group of a program ends it: a shell ends, and SIGHUP goes to all in the group of its stopped job"
+datei = "kernel/ultar-kern/src/signal/stop.rs"
+alt = 'if is_descendant(ps, tgid, to) {'
+neu = 'if to != 0 {'
+rot = 'FEHLER whom it did not start gets no SIGHUP by that'
 
 [[probe]]
 tor = ["KPTI"]
@@ -265,6 +308,7 @@ fehler = "the other processors leave the keyboard and the network to a first one
 datei = "kernel/ultar-kern/src/proc/between.rs"
 alt = 'if me != 0 && !runs() || now'
 neu = 'if me != 0 || now'
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow disk: (READ|POLL|NETZ|keys and the network)'
 
 [[probe]]
@@ -297,6 +341,7 @@ fehler = "a slow drive is written in large pieces: whoever wants another file wa
 datei = "kernel/ultar-kern/src/fs_long.rs"
 alt = '    if took > LONG_NS {'
 neu = '    if took == u64::MAX {'
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow disk: a question for a file waits'
 
 [[probe]]
@@ -305,6 +350,7 @@ fehler = "whoever only looks after the disks now and then waits behind the piece
 datei = "kernel/ultar-kern/src/fs_turns.rs"
 alt = 'self.pausing.load(Ordering::Relaxed) == 0 && self.try_lock().is_some()'
 neu = 'true'
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow stick: keys and the network'
 
 [[probe]]
@@ -314,6 +360,7 @@ datei = "kernel/ultar-kern/src/drivers/gen_xhci/disk.rs"
 alt = 'let mut way = Way::Listed(self.hc, self.left.clone());'
 neu = """let mut all = super::HC.lock();
         let mut way = Way::Held(all.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?);"""
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow stick: (READ|POLL|NETZ|keys and the network)'
 
 [[probe]]
@@ -637,6 +684,15 @@ stuecke = ["kern-xhci"]
 rot = 'FAIL  controller gave up'
 
 [[probe]]
+tor = ["XHCI-KERN"]
+fehler = "every other interrupt of the USB controller does not announce its reports"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/irq.rs"
+alt = 'ANNOUNCED.store(true, Ordering::Release);'
+neu = 'ANNOUNCED.store(COUNT.load(Ordering::Relaxed) % 2 == 0, Ordering::Release);'
+stuecke = ["kern-xhci"]
+rot = 'FAIL  interrupts came and announced the reports'
+
+[[probe]]
 tor = ["PLATTEN-FEHLER"]
 fehler = "an NVMe command that failed counts as done"
 datei = "kernel/ultar-kern/src/drivers/nvme.rs"
@@ -651,6 +707,30 @@ datei = "kernel/ultar-kern/src/ext4/journal/rest.rs"
 alt = 'STOPPED.store(true, Ordering::Release);'
 neu = 'STOPPED.store(false, Ordering::Release);'
 rot = 'FAIL  /data says that nothing is written any more'
+
+[[probe]]
+tor = ["PLATTEN-FEHLER"]
+fehler = "files on a /data that cannot be written from the start are taken into memory, as if they were stored"
+datei = "kernel/ultar-kern/src/fs_late.rs"
+alt = 'Mnt::Ext4(x, rw) => x.stopped() || !*rw && p != "/",'
+neu = 'Mnt::Ext4(x, rw) => x.stopped() || !*rw && p != "/" && p != "/data",'
+rot = 'FAIL  a feature nobody here knows: /data says that nothing is written'
+
+[[probe]]
+tor = ["PLATTEN-FEHLER"]
+fehler = "files on the start partition are taken into memory, as if they were stored"
+datei = "kernel/ultar-kern/src/fs_late.rs"
+alt = 'Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => p != "/",'
+neu = 'Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => p != "/" && p != "/boot/efi",'
+rot = 'FAIL  .*: /boot/efi says that nothing is written'
+
+[[probe]]
+tor = ["PLATTEN-FEHLER"]
+fehler = "every process makes folders on a /data that has no file system"
+datei = "kernel/ultar-kern/src/fs_late.rs"
+alt = '&& crate::proc::current_group() == 1'
+neu = '&& crate::proc::current_group() != 0'
+rot = 'FAIL  no superblock: only the first process makes folders'
 
 [[probe]]
 tor = ["START-PLATTE"]
@@ -720,6 +800,22 @@ datei = "kernel/ultar-kern/src/dhcp/check.rs"
 alt = 'if f[22..28] == mac || !taken {'
 neu = 'if f[22..28] == mac || !taken || ip[0] != 0 {'
 rot = 'FAIL  DHCP-KONFLIKT'
+
+[[probe]]
+tor = ["DHCP-KONFLIKT"]
+fehler = "the hardware address of a router is learned once and counts until the next start"
+datei = "drivers/kernel/ip6/src/neigh.rs"
+alt = 'Some(mac) if now < e.seen.saturating_add(FRESH) ||'
+neu = 'Some(mac) if now < e.seen.saturating_add(FRESH) || e.seen > 0 ||'
+rot = 'DHCP-KONFLIKT: FEHLER a new router with the address of the old one gets nothing'
+
+[[probe]]
+tor = ["DHCP-KONFLIKT"]
+fehler = "with the cable in another network the router of the one before is still written to"
+datei = "kernel/ultar-kern/src/socket/arp.rs"
+alt = 'NEIGHBOURS.lock().retain(|a| a.0 != n);'
+neu = 'NEIGHBOURS.lock().retain(|a| a.0 != n || n < 64);'
+rot = 'DHCP-KONFLIKT: FEHLER in another network the machine writes to the router of the one before'
 
 [[probe]]
 tor = ["VERBUND-ZWEI"]
@@ -899,12 +995,28 @@ neu = '|v| v.checked_add(n).filter(|&v| v <= max.max(NO_LIMIT - 1))'
 rot = 'FAIL  .*GRENZTEST: ALLES OK'
 
 [[probe]]
+tor = ["GRENZTEST (512 MiB)"]
+fehler = "a program starts only if there is one unbroken run of free memory as long as its file"
+datei = "kernel/ultar-kern/src/proc/source.rs"
+alt = 'crate::bigfile::open_refused(&file).map(|f| Source::Pages(f.0)).ok_or(-EACCES)'
+neu = 'Err(-EACCES)'
+rot = 'FEHLER Grenze 8 MiB: ein Programm startet'
+
+[[probe]]
 tor = ["GRENZTEST (ein Prozessor)"]
 fehler = "a group that comes back is not put where the others stand: it takes the processor alone until it caught up"
 datei = "kernel/ultar-kern/src/groups/share.rs"
 alt = 'line.clock.fetch_max(at, Relaxed);'
 neu = 'line.clock.fetch_max(at & 0, Relaxed);'
 rot = 'FAIL  .*GRENZTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRENZTEST (ein Prozessor)"]
+fehler = "the weight of a group is set and read, but its time is booked as if all weighed the same"
+datei = "kernel/ultar-kern/src/groups/share.rs"
+alt = 'scaled(ran / COARSE, WEIGHT, if own { weight(x) } else { WEIGHT })'
+neu = 'scaled(ran / COARSE, WEIGHT, if own { WEIGHT.max(weight(x) & 1) } else { WEIGHT })'
+rot = 'FEHLER Anteil: Gewicht 100 gegen 300'
 
 # ---- programs of other systems ----
 
@@ -989,6 +1101,22 @@ neu = 'format!("size={size},mode=0755,uid=0,gid={}", ultar_sys::gid())'
 rot = 'dateien: FEHLER .*dpkg-deb code Some\(146\)'
 
 [[probe]]
+tor = ["APPS-FUNKTION (fremd)"]
+fehler = "the answer to a program whose file window was cancelled names no list: a GTK 4 program hangs for good"
+datei = "platform/ultar-wayland/src/files/portal.rs"
+alt = 'w.entry().text("uris").signature("as").texts(uris)'
+neu = 'if code == CHOSEN { w.entry().text("uris").signature("as").texts(uris) } else { w }'
+rot = "dialog: FEHLER .*\\['Choose a file in'\\] .*DATEIDIALOG: asked\\)"
+
+[[probe]]
+tor = ["APPS-FUNKTION (fremd, Windows)"]
+fehler = "the bridge does not take the question of a Windows program for one: its file window never comes"
+datei = "platform/ultar-wayland/src/files/slips.rs"
+alt = '"open" => Purpose::Edit,'
+neu = '"opened" => Purpose::Edit,'
+rot = 'dialog-windows: FEHLER .*Choose a file in'
+
+[[probe]]
 tor = ["FOREIGN (Windows)"]
 fehler = "a script hears its resolved path instead of the name it was called by (Wine's one script has many names)"
 datei = "kernel/ultar-kern/src/syscall.rs"
@@ -1019,6 +1147,30 @@ datei = "kernel/ultar-kern/src/net.rs"
 alt = '.filter(|(_, d)| !d.detached()).map(|(n, d)| (n, d.name()))'
 neu = '.map(|(n, d)| (n, d.name()))'
 rot = 'FAIL  RNDIS: unplugged and replugged under load'
+
+[[probe]]
+tor = ["USBNET"]
+fehler = "each plugging in of a USB network card takes a new place and a new name for good"
+datei = "kernel/ultar-kern/src/driver.rs"
+alt = 'let place = usb_place(&NET.lock(), mac);'
+neu = 'let place = usb_place(&NET.lock(), mac).filter(|_| false);'
+rot = "OFT-FEHLER round 1: the card is called 'usb"
+
+[[probe]]
+tor = ["USBNET"]
+fehler = "a USB network card in the place of another one has the fixed address that one was given"
+datei = "kernel/ultar-kern/src/driver.rs"
+alt = 'crate::net::forget(*n);'
+neu = 'let _ = n;'
+rot = 'OFT-FEHLER round [0-9]*: the card has the fixed address'
+
+[[probe]]
+tor = ["USBNET"]
+fehler = "a network card that was pulled out is still named over netlink"
+datei = "kernel/ultar-kern/src/rtnl.rs"
+alt = '.enumerate().filter(|(_, d)| !d.detached()) {'
+neu = '.enumerate() {'
+rot = 'LAST-FEHLER ip link names a card'
 
 [[probe]]
 tor = ["USBNET"]
@@ -1091,6 +1243,14 @@ rot = 'FAIL  '
 
 [[probe]]
 tor = ["GROSSDATEI"]
+fehler = "blocks that only got their place (fallocate) count as written: a restart shows what a removed file left in them"
+datei = "kernel/ultar-kern/src/ext4/tree.rs"
+alt = 'let (start, len) = sparse::entry(start, len);'
+neu = 'let (start, len) = (start & !sparse::UNWRITTEN, len);'
+rot = 'FAIL  GROSSDATEI \(the file of fallocate after the hard stop\)'
+
+[[probe]]
+tor = ["GROSSDATEI"]
 fehler = "a name that was taken from a folder still stands for its file in the kernel's memory"
 datei = "kernel/ultar-kern/src/ext4/times.rs"
 alt = '''        self.name_unknown(dino, name);
@@ -1159,6 +1319,14 @@ datei = "system/core/ultar-luks/src/keyslot.rs"
 alt = 'Ok(same(&got, &want))'
 neu = 'Ok(same(&got, &want) || !want.is_empty())'
 rot = 'FEHLER: falsches Passwort angenommen'
+
+[[probe]]
+tor = ["CRYPTTEST"]
+fehler = "the folders made before the key was there stay to be seen beside the disk's own"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'fs_late::folders_of_init_go();'
+neu = '// fs_late::folders_of_init_go();'
+rot = 'FAIL  CRYPTTEST'
 
 [[probe]]
 tor = ["CRYPTTEST"]
@@ -1423,6 +1591,15 @@ umgebung = { PARTS = "ton" }
 rot = 'FUNKTION ton leser: FEHLER the letter a: nothing to hear'
 
 [[probe]]
+tor = ["APPS-FUNKTION"]
+fehler = "the sound server keeps nothing ready for a USB card but the packets on their way: music has gaps"
+datei = "system/services/ultar-audiod/src/engine/play.rs"
+alt = 'let least = QUEUE_SEEN.max(dev.committed() + CUSHION);'
+neu = 'let least = dev.committed();'
+umgebung = { PARTS = "umzug" }
+rot = 'FUNKTION ton umzug: FEHLER .*silent, in'
+
+[[probe]]
 tor = ["APPS-FUNKTION (huelle)"]
 fehler = "a chosen entry of the clipboard's history is not pasted"
 datei = "platform/ultar-compositor/src/state/clipboard_history.rs"
@@ -1562,9 +1739,25 @@ rot = 'FAIL  KAMERA two'
 tor = ["PCM-E2E"]
 fehler = "the microphone runs for a program that only plays"
 datei = "kernel/ultar-kern/src/drivers/gen_hda/strom.rs"
-alt = 'if let Some(adc) = self.adc.filter(|_| dirs.records()) {'
-neu = 'if let Some(adc) = self.adc {'
+alt = 'let records = dirs.records() && self.records();'
+neu = 'let records = self.records();'
 rot = 'the microphone runs'
+
+[[probe]]
+tor = ["PCM-E2E"]
+fehler = "the converters of the built-in sound card do not get the number of the stream they are to carry"
+datei = "drivers/kernel/hda/src/ways.rs"
+alt = 'c.ask(node, 0x7_0600 | u32::from(stream) << 4);'
+neu = 'c.ask(node, 0x7_0600 | u32::from(stream) << 5);'
+rot = 'loud|440|WAV|no tone'
+
+[[probe]]
+tor = ["PCM-E2E"]
+fehler = "the switch between the speakers and the socket takes a letter that means nothing"
+datei = "drivers/kernel/hda/src/ways.rs"
+alt = "b'2' => Some(Some(Self::Socket)),"
+neu = "b'2' | b'3' => Some(Some(Self::Socket)),"
+rot = 'pcm-weg 3-'
 
 [[probe]]
 tor = ["PCI-HOTPLUG"]
@@ -1703,6 +1896,33 @@ umgebung = { WAIT = "180" }
 rot = 'FAIL  VMWARE-INPUT'
 
 [[probe]]
+tor = ["DATEN-NUR-LESEN"]
+fehler = "a service whose folder cannot be made on /data is not started"
+datei = "system/core/ultar-init/src/start.rs"
+alt = 'Err(e) if e.kind() == std::io::ErrorKind::ReadOnlyFilesystem => {}'
+neu = 'Err(e) if e.kind() == std::io::ErrorKind::StaleNetworkFileHandle => {}'
+stuecke = ["programme", "abbild"]
+rot = 'FAIL  an unknown feature: '
+
+[[probe]]
+tor = ["DATEN-NUR-LESEN"]
+fehler = "accounts that cannot be read are told as no account"
+datei = "system/services/ultar-auth/src/store.rs"
+alt = 'None if file::only_read(dir) => Err('
+neu = 'None if file::only_read(dir) && dir.as_os_str().is_empty() => Err('
+stuecke = ["programme", "abbild"]
+rot = 'FAIL  no file system: the sign-in says why nobody can'
+
+[[probe]]
+tor = ["DATEN-NUR-LESEN"]
+fehler = "what the system said before the person signed in never reaches their desktop"
+datei = "platform/ultar-desktop/src/model/notes.rs"
+alt = 'for posted in open.into_iter().filter(own) {'
+neu = 'for posted in open.into_iter().filter(own).skip(usize::MAX) {'
+stuecke = ["programme", "abbild"]
+rot = 'FAIL  an unknown feature: the person is told'
+
+[[probe]]
 tor = ["ABBILD-OHNE-VERBUND"]
 fehler = "the settings of an image without the device mesh keep its page"
 datei = "tools/vm/system-apps.sh"
@@ -1795,3 +2015,11 @@ neu = 'const SILENT: u32 = u32::MAX;'
 rot = 'FAIL  a keyboard of 15 interfaces that does not answer keeps the first processor seconds'
 
 [ohne]
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a process that ends moves the event descriptors it shared, and edge-triggered epoll tells of the last event again"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = '        d.kind = FdKind::Null;'
+neu = '        let _ = &d.kind;'
+rot = 'FAIL  FDTEST: ALLES OK'

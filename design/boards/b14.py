@@ -56,7 +56,8 @@ def ftools(parts, search_label, preview_on=False, split_on=False, compact_search
     views = (ibtn(L('عرض كقائمة', 'Show as list'), 'apps', 'files.view') + ibtn(L('جزء المعاينة', 'Preview pane'), 'eye', 'files.preview', active=preview_on)
              + ibtn(L('جهتان متجاورتان', 'Two sides'), 'split', 'files.split', active=split_on))
     return f'<div style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s2}; padding: 0 {s3}; border-bottom: {HAIR} solid {t.line}">{nav}{crumbs(parts)}{srch}{scope}{views}</div>'
-def fside(active, width=60, areas=True):
+def fside(active, width=60, areas=True, trash=True):
+    """The places at the side; trash=False: the last one lies below the edge of a low window."""
     def p(icon, lab, key, a, end=''):
         return b1.place(icon, lab, key == active, a, end)
     inner = (p('clock', L('البداية', 'Start'), 'start', 'files.start') + p('device', L('هذا الجهاز', 'This device'), 'device', 'files.device')
@@ -67,7 +68,7 @@ def fside(active, width=60, areas=True):
         inner += (label(L('المناطق المعزولة', 'Separated areas')) + p('package', L('برامج Linux', 'Linux programs'), 'linux', 'files.area') + p('windows', 'Notepad++', 'win', 'files.area')
                   + p('android', 'Signal', 'and', 'files.area') + p('cells', L('حاوية web-dev', 'Container web-dev'), 'cell', 'files.area')
                   + label(L('مشترك وأجهزتي', 'Shared and my devices')) + p('sharing', L('المجلدات المشتركة', 'Shared folders'), 'shared', 'files.shared') + p('phone', 'KM One', 'peer', 'files.peer'))
-    inner += hr() + p('bin', L('سلة المحذوفات', 'Trash'), 'trash', 'files.trashplace')
+    inner += hr() + (p('bin', L('سلة المحذوفات', 'Trash'), 'trash', 'files.trashplace') if trash else '')
     return sidebar(L('الأماكن', 'Places'), inner, width)
 def frow(icon, name, where, when, size='', selected=False, last=False, a='files.recent', check=False):
     bg = t.hover if selected else 'transparent'

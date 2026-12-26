@@ -141,6 +141,8 @@ files.hint.no_space = Delete files you do not need or empty the trash, then try 
 files.hint.link = Links are not followed, to keep your files safe.
 files.hint.no_area = The app was not given access to this place.
 files.hint.name = Choose another name without a slash and of reasonable length.
+files.hint.memory = Trying again does not change that. Ask for an archive packed with a dictionary of at most 256 MB.
+files.hint.bad_archive = Get it once more: download it again or have it sent again.
 files.hint.retry = Try again in a moment.
 files.thumb.unsupported = No preview for this kind
 files.thumb.too_large = The picture is too large to preview
@@ -245,7 +247,10 @@ files.notice.formatting = “{name}” is being formatted. It appears again when
 files.notice.format_refused = “{name}” cannot be formatted now (it is in use, or it is not a removable drive).
 files.text.title = Text in “{name}”
 files.contents.title = Contents of “{name}”
-files.contents.count = {count} entries
+files.contents.count = {count ->
+    [one] 1 entry
+   *[other] {count} entries
+}
 files.contents.more = More than {count} entries; the first ones:
 files.contents.rest = … and {count} more
 files.notice.unreadable = This archive cannot be read.
@@ -339,6 +344,7 @@ files.shared.apps = For apps
 files.shared.apps.hint = Each app gets a copy from the moment you shared it. When the share ends, the copy is gone at once.
 files.shared.devices = For your devices
 files.shared.devices.hint = The device reads the current state while it is connected. What it already fetched stays there.
+files.shared.device.away = Device not in your mesh now
 files.shared.row = {target} · {place} · since {date}
 files.shared.gone = {target} · original no longer there
 files.shared.again = Copy “{name}” again for {target}

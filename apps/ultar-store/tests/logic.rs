@@ -185,7 +185,7 @@ fn loading_to_ready_to_installed_flow() {
             id: "km-office".into(),
             version: "1.0.0".into(),
             size: Some(1000),
-            last_used_ms: None,
+            about: None,
         },
     ]));
     assert!(cmds.is_empty());
@@ -212,7 +212,7 @@ fn version_update_detection_when_catalogue_carries_versions() {
         id: "km-office".into(),
         version: "1.4.0".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     });
     assert!(s.update_available("km-office"));
     s.installed[0].version = "2.0.0".into();
@@ -263,7 +263,7 @@ fn install_progress_open_remove_happy_path() {
         id: "media".into(),
         version: "1.0.0".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     });
     assert_eq!(
         s.act(StoreAction::Launch("media".into())),
@@ -290,7 +290,7 @@ fn requirement_blocks_install_until_present() {
         id: "foreign.linux-programs".into(),
         version: "1".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     });
     let cmds = s.act(StoreAction::Install("firefox".into()));
     assert_eq!(cmds.len(), 1);

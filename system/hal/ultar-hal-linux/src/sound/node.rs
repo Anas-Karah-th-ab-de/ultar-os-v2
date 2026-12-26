@@ -44,6 +44,25 @@ pub fn position(fd: impl AsFd) -> rustix::io::Result<Position> {
     })
 }
 
+/// The ends of one direction of the built-in card, as far as it has more than one or can tell what
+/// is plugged in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ends {
+    /// What is there without the socket (`lautsprecher`, `line-out`, `mikrofon`); empty: there is
+    /// no socket beside it.
+    pub fixed: String,
+    /// What the socket is for (`kopfhoerer`, `line-out`, `mikrofon-buchse`).
+    pub socket: String,
+    /// Something is plugged in; `None`: the card cannot tell.
+    pub plugged: Option<bool>,
+    /// The one without the socket is in use, the socket is (both: nobody knows what is plugged in,
+    /// and nobody chose).
+    pub used: (bool, bool),
+    /// Nobody hears the card: it has no speakers of its own, and nothing is in any of its sockets.
+    /// `None`: it has some, or cannot tell.
+    pub empty: Option<bool>,
+}
+
 /// A sound node as the kernel describes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Described {
@@ -58,6 +77,8 @@ pub struct Described {
     pub plays_to: String,
     /// What is behind its way in (`mikrofon`, `mikrofon-buchse`, `line-in`).
     pub hears: String,
+    /// The ends of both ways of the built-in card, out and in.
+    pub ends: [Ends; 2],
     /// Vendor and product of a USB device (`046d:0a8f`).
     pub model: String,
     /// Where it is plugged in.
@@ -80,6 +101,25 @@ pub fn described(path: &Path) -> Vec<Described> {
     }
 }
 
+impl Ends {
+    /// Takes `value` for what follows the side's name in the report.
+    fn take(&mut self, what: &str, value: &str) {
+        let yes = match value {
+            "ja" => Some(true),
+            "nein" => Some(false),
+            _ => None,
+        };
+        match what {
+            "fest" => value.clone_into(&mut self.fixed),
+            "buchse" => value.clone_into(&mut self.socket),
+            "steckt" => self.plugged = yes,
+            "nutzt" => self.used = (value != "buchse", value != "fest"),
+            "leer" => self.empty = yes,
+            _ => {}
+        }
+    }
+}
+
 fn sections(text: &str) -> Vec<Described> {
     let mut all: Vec<Described> = Vec::new();
     for line in text.lines() {
@@ -93,6 +133,12 @@ fn sections(text: &str) -> Vec<Described> {
                 ..Described::default()
             });
         } else if let (Some(d), Some((key, value))) = (all.last_mut(), line.split_once('=')) {
+            let side = |name: &str| key.strip_prefix(name)?.strip_prefix('-');
+            for (ends, name) in d.ends.iter_mut().zip(["ausgang", "eingang"]) {
+                if let Some(what) = side(name) {
+                    ends.take(what, value);
+                }
+            }
             let to = match key {
                 "spielt" => {
                     d.plays = value == "ja";
@@ -146,6 +192,33 @@ mod tests {
         assert_eq!((&*mic.maker, &*mic.name), ("Logitech", "A=B [pcm]"));
         assert!(described(Path::new("/nonexistent/ton")).is_empty());
         assert_eq!(sections(&"[pcm]\n".repeat(100)).len(), MAX_NODES);
+    }
+
+    #[test]
+    fn a_socket_beside_the_speakers_is_told_apart() {
+        let text = "[pcm]\nspielt=ja\nnimmt_auf=ja\nausgang=kopfhoerer\nausgang-fest=lautsprecher\n\
+                    ausgang-buchse=kopfhoerer\nausgang-steckt=ja\nausgang-nutzt=buchse\n\
+                    eingang=mikrofon\neingang-fest=mikrofon\neingang-buchse=mikrofon-buchse\n\
+                    eingang-steckt=nein\neingang-nutzt=fest\neingang-neu=1\n[pcm-bild]\nausgang=hdmi\n";
+        let all = sections(text);
+        let ends = |fixed: &str, socket: &str, plugged, used| Ends {
+            fixed: fixed.into(),
+            socket: socket.into(),
+            plugged,
+            used,
+            empty: None,
+        };
+        let out = ends("lautsprecher", "kopfhoerer", Some(true), (false, true));
+        let inn = ends("mikrofon", "mikrofon-buchse", Some(false), (true, false));
+        assert_eq!(all[0].ends, [out, inn]);
+        assert_eq!(
+            (&*all[0].plays_to, &*all[0].hears),
+            ("kopfhoerer", "mikrofon")
+        );
+        assert_eq!(all[1].ends, <[Ends; 2]>::default());
+        let unknown = sections("[pcm]\nausgang-steckt=unbekannt\nausgang-nutzt=beide\n");
+        let of = &unknown[0].ends[0];
+        assert_eq!((of.plugged, of.used), (None, (true, true)));
     }
 
     #[test]

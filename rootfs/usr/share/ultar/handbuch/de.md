@@ -31,13 +31,13 @@ Starte den Rechner vom Installationsmedium und folge den Schritten: Sprache, Bar
 2. Art: „Desktop“ oder „Server ohne Oberfläche“ (mit Web-Verwaltung).
 3. Unter „Hardware und Treiber“ werden die Treiber des Mediums auf deinem Gerät getestet. Fehlt einer, kannst du trotzdem weitermachen.
 4. Komponenten (Büro-Apps, Entwickler, Medien …) lassen sich später im Ultar Store hinzufügen oder entfernen.
-5. Datenträger: „Ganzen Datenträger verwenden“ löscht alles darauf. „Neben dem vorhandenen System“ lässt andere Systeme stehen. „Manuell“ legt EFI, Slot A, Slot B und Daten selbst fest.
+5. Datenträger: „Ganzen Datenträger verwenden“ löscht alles darauf. „Neben dem vorhandenen System“ lässt andere Systeme stehen. „Manuell“ legt EFI, Slot A, Slot B und Daten selbst fest. Ist schon ein Ultar OS darauf, steht „Ultar OS reparieren“ an erster Stelle: Das schreibt nur das System neu, deine Daten bleiben.
 6. Verschlüsselung: Deine Daten werden immer verschlüsselt. Hat der Rechner einen Gerätechip (TPM), wählst du eine PIN mit 6 bis 16 Zeichen; der Schlüssel liegt dann im Chip und wird nur diesem Gerät mit unverändertem Ultar-Start herausgegeben. Der Installer zeigt dazu einen Wiederherstellungsschlüssel aus 48 Ziffern: schreib ihn ab und bewahre ihn getrennt vom Gerät auf. Ohne Gerätechip oder auf Wunsch gilt eine Passphrase.
 7. Konto: Benutzername aus kleinen lateinischen Buchstaben, Ziffern und „-“; das Kennwort braucht mindestens 8 Zeichen.
 8. In der Zusammenfassung die Lösch-Zeile anhaken, dann „Installieren“. Das Gerät währenddessen nicht ausschalten.
-9. Am Ende das Medium entfernen und „Neu starten“.
+9. Am Ende das Medium entfernen und „Neu starten“. Soll das Modell des Helfers vom Medium kommen, stecke es nach dem Start noch einmal an: Das Modell richtet sich von selbst ein.
 
-Ein Netz ist nicht nötig. Gewählte Komponenten zeigt der Ultar Store nach dem ersten Start mit dem Zeichen „Bei der Installation gewählt“; du installierst jede von ihrer Seite aus, mit ihren Rechten.
+Ein Netz ist nicht nötig. Gewählte Komponenten zeigt der Ultar Store nach dem ersten Start mit dem Zeichen „Gewählt“; „Installieren…“ öffnet ihre Seite, dort installierst du sie mit ihren Rechten. Steht „Noch kein Paket“ da, gibt es sie in dieser Quelle noch nicht.
 
 ## first-start · Erster Start, Entsperren und Anmelden
 <!-- such: erster start, anmelden, login, passphrase, entsperren, sperrbildschirm, passwort eingeben, hochfahren, booten -->
@@ -359,7 +359,7 @@ Bilder zeigt ein Foto zusammen mit den anderen Bildern seines Ordners. Weiter un
 - Speichern: „Speichern unter …“ (Strg+S) schreibt das Bild so, wie du es siehst, in eine neue Datei. Das Original bleibt, wie es ist. Bevor eine ungespeicherte Änderung verloren geht, fragt Bilder.
 - Diaschau (F5): die Bilder des Ordners im ganzen Bildschirm, 3 bis 60 Sekunden je Bild. Die Leertaste hält an, Esc beendet.
 - Als Hintergrund: legt das Bild, wie es gerade gezeigt wird, auf den Schreibtisch. Zurück zum Bild des Systems geht es unter Einstellungen › Darstellung › „Art des Hintergrunds“.
-- Text (T): erkennt Text im Bild (Arabisch und lateinische Schrift), auch schräg liegenden, und umrandet ihn. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle, „Als Tabelle kopieren“ Zeilen und Spalten. „Schwärzen“ daneben macht Wörter, die du antippst, oder Bereiche, die du aufziehst, endgültig schwarz; auch das kommt in eine neue Datei.
+- Text (T): erkennt Text im Bild (Arabisch und lateinische Schrift), auch schräg liegenden, und umrandet ihn. Antippen kopiert eine Zeile. Ziehen markiert Wörter, auch über Zeilen hinweg, langes Drücken ein einzelnes; „Kopieren“ nimmt sie. Neben dem Text verschiebt Ziehen das Bild. „Alles kopieren“ nimmt den ganzen Text, „Als Tabelle kopieren“ Zeilen und Spalten. „Schwärzen“ daneben macht Wörter, die du antippst, oder Bereiche, die du aufziehst, endgültig schwarz; auch das kommt in eine neue Datei.
 - Drucken: Strg+P.
 
 Dateien, die sich nicht zeigen lassen, nennen den Grund; HEIC und AVIF gehören dazu. Braucht eine Zeichnung (SVG) zu lange, kannst du das Öffnen abbrechen, nach 20 Sekunden hört es von selbst auf.
@@ -385,7 +385,7 @@ Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument und Code
 - Selbstauslöser: „Auslöser 3 s“ oder „10 s“ wählen und den runden Knopf drücken; die Sekunden stehen groß im Bild. Esc oder der Knopf hält an.
 - Mehrere Kameras: Der Knopf mit den zwei Pfeilen wechselt zur nächsten. Er erscheint nur, wenn mehr als eine angeschlossen ist.
 - Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF. Der Text der Seiten wird dabei gelesen und liegt unsichtbar darin, sodass du das PDF durchsuchen kannst. Wer nicht warten will, wählt „Ohne Text speichern“.
-- Text übernehmen: Im Reiter „Dokument“ liest „Text erkennen“ das Blatt, das die Kamera zeigt. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle; gespeichert wird nichts.
+- Text übernehmen: Im Reiter „Dokument“ hält „Text erkennen“ das Bild an und umrandet jede Zeile, wo sie steht. Antippen kopiert eine Zeile. Ziehen markiert Wörter, auch über Zeilen hinweg, langes Drücken ein einzelnes; „Kopieren“ nimmt sie. „Alles kopieren“ nimmt den ganzen Text, „Als Tabelle“ Zeilen und Spalten. „Schließen“ (Esc) zeigt wieder das Livebild; gespeichert wird nichts.
 - Code: Halte einen QR-Code oder Strichcode ins Bild. Eine Webadresse öffnet sich erst, nachdem du den Namen der Seite bestätigt hast. Ein WLAN-Code öffnet die Einstellungen; dort verbindest du. Texte und Nummern lassen sich kopieren.
 - Galerie: Neben dem Auslöser zeigt ein kleines Bild die letzte Aufnahme; ein Tipp darauf oder auf „Galerie“ zeigt alle Fotos und Videos der Kamera, neueste zuerst. Ein Foto öffnet sich in Bilder, ein Video in Medien. „Zurück zur Kamera“ (oder Esc) kehrt zurück.
 
@@ -399,6 +399,7 @@ Ohne Kamera sagt die App das und versucht es erneut. Wird die Kamera im Betrieb 
 Der Kalender zeigt den Monat und daneben die Termine des gewählten Tages. „Neuer Termin“ legt einen an: Titel, Beginn und Ende oder ganztägig, Wiederholung, Erinnerung, Ort und Notiz.
 
 - Ein Klick auf einen Termin öffnet ihn; dort bearbeitest oder löschst du ihn. Gelöschtes holt „Rückgängig“ zurück.
+- Einen Tag schreibst du in Ziffern, oder du wählst ihn mit dem Zeichen im Feld aus dem Monat. „Abbrechen“ fragt zuerst, wenn du schon etwas geschrieben hast.
 - Serien: Beim Bearbeiten und Löschen fragt der Kalender, ob du nur diesen Termin meinst oder alle.
 - Erinnerungen kommen als Benachrichtigung, auch wenn der Kalender geschlossen ist.
 - Dateien: „Dateien“ › „Kalenderdatei öffnen …“ liest eine .ics-Datei, zum Beispiel eine Einladung aus einer E-Mail. Du siehst zuerst, was darin steht; in den Kalender kommt es erst mit „Übernehmen“. Einen Termin oder alle sicherst du ebenso als Datei.
@@ -684,11 +685,17 @@ So bleibt dein Gerät sicher: Jede Aktualisierung ist signiert und wird vor dem 
 Apps aktualisierst du im Ultar Store unter „Aktualisierungen“.
 
 ## recovery · Wenn das System nicht startet
-<!-- such: startet nicht, bootet nicht, schwarz beim start, rettung, wiederherstellung, recovery, vorige version, zurück, neu installieren, rettungsmodus -->
+<!-- such: startet nicht, bootet nicht, schwarz beim start, rettung, wiederherstellung, recovery, vorige version, zurück, neu installieren, reparieren, reparatur, rettungsmodus -->
 
 Das System hat zwei Systembereiche. Startet eine neue Version nicht oder meldet sich nicht gesund, versucht der Lader es höchstens dreimal und startet dann wieder die vorige Version – ohne dein Zutun. Ein hängender Probestart wird vom Wächter der Hardware nach einigen Minuten neu gestartet.
 
-Lässt sich keiner der beiden Bereiche starten, startet der Lader das signierte Rettungssystem. Es sagt, dass kein System gestartet werden konnte. Dann hilft eine Neuinstallation vom Installationsmedium. Achtung: „Ganzen Datenträger verwenden“ löscht auch deine Daten; sichere wichtige Dateien vorher auf ein anderes Laufwerk, wenn du kannst.
+Lässt sich keiner der beiden Bereiche starten, startet der Lader das signierte Rettungssystem. Es sagt, dass kein System gestartet werden konnte. Dann hilft das Installationsmedium:
+
+1. Vom Medium starten und bis „Datenträger“ weitergehen. Der Installer findet dein Ultar OS und schlägt „Ultar OS reparieren“ vor.
+2. Den Namen des Datenträgers eintippen, wie er dort steht, und in der Zusammenfassung „Reparieren“ drücken.
+3. Am Ende das Medium entfernen und „Neu starten“.
+
+Die Reparatur schreibt das System neu. Deine Daten, Konten und Einstellungen bleiben, ohne dass etwas davon gelesen wird. Halte den Wiederherstellungsschlüssel bereit, falls der Gerätechip deine Daten danach nicht öffnet. Ein Medium, das älter ist als dein System, lehnt der Installer ab. Achtung: „Ganzen Datenträger verwenden“ löscht auch deine Daten.
 
 Läuft das Gerät nach einem Treiberwechsel schlecht: Einstellungen › Treiber und Hardware › „Vorherigen zurückholen“.
 

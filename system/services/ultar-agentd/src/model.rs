@@ -89,7 +89,10 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          {\"plan\":[\"step\",\"step\"]}, one step for each thing asked for; then take them one by one. After a tool you are told its result; \
          then tell the person with {\"say\":\"text\"}. \
          To do or change something on this device, use the tool that changes it right away; \
-         reading the state first does not do it. \
+         reading the state first does not do it. What the person clearly asked for you do at \
+         once: never ask them in words whether you should, the system itself asks them where \
+         their yes is needed. Ask back only when something is missing that you cannot look up, \
+         or when the request can mean two things. \
          Never state anything about this device (battery, storage, network, sound, apps, \
          notifications) from memory: use the tool that reads it. \
          You install, update and remove no app of the Store: offer to open its page there, where \

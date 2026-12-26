@@ -8,10 +8,11 @@ use ultar_office::spell::Speller;
 use ultar_spelling::{Answer, Place, Spelling, Step};
 use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
 use ultar_ui::geom::Point;
-use ultar_ui::paint::PaintEnv;
-use ultar_ui::tokens::{InputMode, ThemeKind};
+use ultar_ui::paint::{PaintEnv, TextSpec};
+use ultar_ui::text::{isolate, Overflow};
+use ultar_ui::tokens::{InputMode, ThemeKind, TypeSize};
 use ultar_ui::ui::Ui;
-use ultar_ui::widgets::Label;
+use ultar_ui::widgets::{Label, Text};
 use ultar_ui::Size;
 
 const AFF: &str = "SET UTF-8\nTRY esianrtolcdugmphbyfvkwzESIANRTOLCDUGMPHBYFVKWZ\n";
@@ -42,7 +43,7 @@ fn shown(ui: &mut Ui) -> String {
 
 fn answer(ui: &mut Ui, check: &Spelling, events: &[Event]) -> Option<Answer> {
     ui.layout();
-    let actions = events.iter().flat_map(|e| ui.handle(e.clone()).actions);
+    let actions = events.iter().flat_map(|e| ui.handle(*e).actions);
     let actions: Vec<_> = actions.collect();
     actions.iter().find_map(|a| check.answer(a))
 }
@@ -101,4 +102,33 @@ fn without_a_suggestion_it_says_so() {
     check.ask(&mut ui, None).unwrap();
     let said = shown(&mut ui);
     assert!(said.contains("Kein Vorschlag"), "{said}");
+}
+
+/// How wide the line `text` is as the window draws it.
+fn drawn(ui: &mut Ui, text: &str) -> f32 {
+    let (_, seen) = ultar_ui::audit::record(|| ultar_ui::snapshot::render(ui).unwrap());
+    let line = seen.texts.iter().find(|t| t.text == isolate(text));
+    line.unwrap_or_else(|| panic!("{text}: {seen:?}")).lines[0].w
+}
+
+/// Board SheetSpell: in the text around it the word stands out in semibold.
+#[test]
+fn the_word_stands_out_in_the_text_around_it() {
+    let text = "the wrold hello";
+    let mut check = asked(text);
+    let mut ui = window(Lang::En);
+    check.ask(&mut ui, None).unwrap();
+    let mut plain = window(Lang::En);
+    let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+    let root = plain.root();
+    let same = Text::new(Label::data(text)).spec(spec);
+    plain.add(root, same).unwrap();
+    let mut heavy = window(Lang::En);
+    let root = heavy.root();
+    // (behind the mark that keeps the direction of the text: three bytes)
+    let same = Text::new(Label::data(text)).spec(spec.strong(7, 12));
+    heavy.add(root, same).unwrap();
+    let shown = drawn(&mut ui, text);
+    assert!(shown > drawn(&mut plain, text));
+    assert_eq!(shown, drawn(&mut heavy, text));
 }

@@ -1,4 +1,4 @@
-//! The dialog of a network that asks for a sign-in, 802.1X (draft board *SettingsSignIn*, OFFEN-PLAN
+//! The dialog of a network that asks for a sign-in, 802.1X (board *SettingsSignIn*, OFFEN-PLAN
 //! 8.5): a company's or a university's Wi-Fi, or a cable that asks for the same. How to sign in,
 //! the person's name there, the password (or this device's certificate and its key), and who
 //! the server has to be: its name, or the certificate of the operator – one of them must be said.

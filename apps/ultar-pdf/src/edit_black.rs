@@ -6,7 +6,7 @@
 
 use crate::apart;
 use crate::app::App;
-use crate::edit::{error_key, ChangeWork, Changed, Drawn, Tool};
+use crate::edit::{error_key, ChangeWork, Changed, Drawn, EditAsk, Tool};
 use crate::edit_build::{plain, wrapped};
 use crate::raster::{Buf, Rgba};
 use crate::state::rect_to_px;
@@ -15,7 +15,7 @@ use ultar_office::pdfedit::{redact, Blackout, EditError};
 use ultar_ui::geom::Point;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, Label};
+use ultar_ui::widgets::{Button, ButtonVariant, Label};
 
 /// A box smaller than this (points, either way) is a tap.
 const TAP: f32 = 4.0;
@@ -47,6 +47,18 @@ fn neighbours(a: &[f32; 4], b: &[f32; 4]) -> bool {
     let high = (a[3] - a[1]).min(b[3] - b[1]);
     let level = (a[1] - b[1]).abs() < high * 0.3 && (a[3] - b[3]).abs() < high * 0.3;
     level && a[0] - b[2] < high * JOIN && b[0] - a[2] < high * JOIN
+}
+
+impl EditAsk {
+    /// How the button that answers the question looks: red where something is gone for good
+    /// (board PdfBlackAsk), else as the main action (board PdfSignField); a note is only read.
+    pub(crate) fn look(&self) -> ButtonVariant {
+        match self {
+            EditAsk::Black => ButtonVariant::Danger,
+            EditAsk::ShowNote(_) => ButtonVariant::Plain,
+            _ => ButtonVariant::Primary,
+        }
+    }
 }
 
 impl App {
@@ -87,7 +99,8 @@ impl App {
     /// The bar of the mode: what to do, "Black out", "Discard".
     pub(crate) fn black_buttons(&mut self, bar: NodeId) -> Result<(), UiError> {
         self.hint(bar, "pdf.black.hint")?;
-        let done = self.ui.add(bar, Button::new(Label::key("pdf.black")))?;
+        let done = Button::new(Label::key("pdf.black")).variant(ButtonVariant::Primary);
+        let done = self.ui.add(bar, done)?;
         let none = self.edit.drawn.black.is_empty() || self.edit.busy();
         self.ui.set_disabled(done, none)?;
         self.nodes.edit.done = Some(done);

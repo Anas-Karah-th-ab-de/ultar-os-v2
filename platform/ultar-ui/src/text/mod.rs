@@ -48,6 +48,9 @@ pub enum Overflow {
     /// Break into lines at word boundaries, at most this many; what does not fit is cut with
     /// an ellipsis at the end of the last line.
     Lines(u8),
+    /// [`Overflow::Lines`] for the name of a file: what does not fit is cut before its end, so
+    /// that the ending (`.conf`) and the letters before it are always seen.
+    Name(u8),
 }
 
 /// Horizontal placement of lines in their box, in logical terms.
@@ -80,6 +83,8 @@ pub struct TextStyle {
     /// `true` for Arabic line metrics: the baseline also makes room for the role's Arabic
     /// face (set for Arabic, where every line may hold Arabic letters).
     pub arabic_metrics: bool,
+    /// The bytes from … to of the text that stand out in semibold.
+    pub strong: Option<(u32, u32)>,
 }
 
 impl TextStyle {
@@ -97,6 +102,7 @@ impl TextStyle {
                 typography::LINE_HEIGHT_LATIN
             },
             arabic_metrics: lang.is_arabic_script(),
+            strong: None,
         }
     }
 
@@ -118,6 +124,15 @@ impl TextStyle {
         self
     }
 
+    /// The weight of the character at byte `at` of the text.
+    fn weight_at(&self, at: usize) -> Weight {
+        let strong = |(from, to): (u32, u32)| (from as usize..to as usize).contains(&at);
+        match self.strong.is_some_and(strong) {
+            true => self.weight.max(Weight::Semibold),
+            false => self.weight,
+        }
+    }
+
     fn hash_into(&self, hasher: &mut impl Hasher) {
         self.size.to_bits().hash(hasher);
         self.weight.hash(hasher);
@@ -126,6 +141,7 @@ impl TextStyle {
         self.overflow.hash(hasher);
         self.line_height.to_bits().hash(hasher);
         self.arabic_metrics.hash(hasher);
+        self.strong.hash(hasher);
     }
 }
 

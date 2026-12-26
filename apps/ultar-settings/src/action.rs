@@ -485,7 +485,7 @@ impl Act {
         })
     }
 
-    /// The id of an element of the pages below an area (drafts of wave 4).
+    /// The id of an element of the pages below an area.
     fn page_id(self) -> Option<&'static str> {
         Some(match self {
             Act::OpenPage(SubPage::Developer) => "sharing.developer",
