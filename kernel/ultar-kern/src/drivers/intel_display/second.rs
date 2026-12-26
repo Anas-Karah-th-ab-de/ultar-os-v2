@@ -310,7 +310,11 @@ pub fn hotplug_poll() {
         return;
     };
     super::sleep::again(dev);
-    if super::sleep::resting() || dev.poll_hotplug() == 0 {
+    if super::sleep::resting() {
+        return;
+    }
+    super::first::look(dev);
+    if dev.poll_hotplug() == 0 {
         return;
     }
     if lit_changed(dev) {

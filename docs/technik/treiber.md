@@ -91,6 +91,11 @@ seinen Teil bei jedem Start ein, mit einem `-` davor aus; ohne die Datei gilt di
 
 Ein Bildschirm geht nur aus, wenn der Treiber ihn wieder einschalten kann. Nicht gebaut ist HDMI über 340 MHz; 4K60 braucht DisplayPort.
 
+Wird das Kabel des einzigen Bildschirms gezogen, läuft sein Bild weiter. Steckt es wieder, setzt der Treiber an DisplayPort dieselbe Auflösung mit
+demselben Puffer noch einmal, denn nur dabei wird die Verbindung neu ausgehandelt; ein anderer Bildschirm bekommt eine Auflösung gleicher Größe, die er
+kennt. Das geschieht mit der Startsicherung und höchstens dreimal in 30 Sekunden, falls ein Bildschirm bei jedem neuen Bild kurz loslässt
+(`replug.rs`, `first.rs`). HDMI braucht das nicht. Beleg: Rechner-Tests mit nachgebauten Registern, 26.12.2026; am Gerät ungeprüft (3.26).
+
 Der Prozessor zeichnet in einen neuen Bildpuffer über BAR2 der Grafik. Das geht nur, wenn BAR2 dasselbe zeigt wie die Tabelle, über die die Anzeige
 liest (GGTT). Nach dem Linux-Treiber ist das seit Grafik 12.70 (Core Ultra: Meteor und Arrow Lake) nicht mehr so: BAR2 zeigt dort den Speicher des
 Chips. Am Gerät ist es ungeklärt; ein Vermerk vom 30.11.2026 (Archiv, intel-display.md, 0c) liest sich, als ginge es doch. Deshalb fragt der Treiber
