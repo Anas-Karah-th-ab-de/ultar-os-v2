@@ -115,6 +115,32 @@ pause 2
 foto spielmenue
 root? GERAET-FREMD: ALLES OK :: ulaunch stop {app}; sleep 3; sh /data/geraet-fremd/geraet-fremd.sh {app}
 root ulaunch stop {app}; ulaunch uninstall {app}; rm -f /data/ultar/areas/downloads/org.happysanta.gd_29.apk
+== 9.6d-android Dateifenster des Systems aus einer Android-App: eine Datei lesen, eine schreiben
+root! d=/data/ultar/areas/documents; echo 'gewaehlt 4711' > $d/auswahl.txt; chown $(stat -c %u:%g $d) $d/auswahl.txt; chmod 660 $d/auswahl.txt; rm -f $d/dateiprobe.txt
+root rm -f /data/geraet-fremd/ein.log; setsid sh /data/geraet-fremd/geraet-einbau.sh /data/geraet-fremd/dateiprobe.apk > /data/geraet-fremd/ein.log 2>&1 < /dev/null &
+root? wartet auf das Kennwort :: for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
+warte Kennwort von
+kennwort
+root? GERAET-EINBAU: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
+merke app (foreign\.apk-\S+) :: ulaunch list
+app {app}
+warte Datei öffnen :: 90
+klick Datei öffnen
+warte bekommt nur die hier :: 60
+warte auswahl.txt
+foto android-auswahl
+klick auswahl.txt
+klick =Auswählen
+warte gewaehlt 4711 :: 30
+foto android-gelesen
+klick Datei speichern
+warte schreibt nur in diese eine Datei :: 60
+foto android-speichern
+klick =Speichern
+warte Geschrieben :: 30
+# was die App schrieb, steht in der Datei der Person (sie heißt, wie die App sie vorschlug)
+root? ^geschrieben 4711$ :: for i in $(seq 10); do f=$(find /data/ultar/areas -name dateiprobe.txt | head -n 1); [ -s "$f" ] && break; sleep 1; done; echo "$f"; cat "$f"
+root ulaunch stop {app}; ulaunch uninstall {app}; rm -f /data/ultar/areas/downloads/dateiprobe.apk; find /data/ultar/areas -name dateiprobe.txt -exec rm -f {} +; true
 == bereich Linux-Bereich dieses Stands statt des eingebauten (2.19)
 root rm -f /data/geraet-fremd/bereich.log; setsid sh /data/geraet-fremd/geraet-einbau.sh bereich /data/geraet-fremd/linux.tar > /data/geraet-fremd/bereich.log 2>&1 < /dev/null &
 root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
@@ -192,7 +218,7 @@ pause 5
 root for i in $(seq 90); do ulog query --service app-foreign_deb-gtk4editor --limit 1000 | grep -q 'ultar-wayland: window' && break; sleep 2; done
 foto gtk4
 taste strg+o
-warte darf nur sehen :: 60
+warte bekommt nur die hier :: 60
 warte auswahl.txt
 foto gtk4-auswahl
 klick auswahl.txt
@@ -205,7 +231,7 @@ pause 5
 root for i in $(seq 90); do ulog query --service app-foreign_deb-qteditor --limit 1000 | grep -q 'ultar-wayland: window' && break; sleep 2; done
 foto qt
 taste strg+o
-warte darf nur sehen :: 60
+warte bekommt nur die hier :: 60
 warte auswahl.txt
 foto qt-auswahl
 klick auswahl.txt
