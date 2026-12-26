@@ -1,11 +1,11 @@
 # Tafeln Welle 4, Text aus Bildern und Schwärzen (5.2b, 5.7; Auftrag 24.12.2026): „Text scannen“ in Dateien, „Text erkennen“
-# in PDF und Kamera, die Textleiste der Bilder, „Schwärzen“ in PDF und Bildern. Jede Tafel ist gebaut; „Entwurf Welle 4,
+# in PDF und Kamera, die Textleiste der Bilder, „Schwärzen“ in PDF und Bildern. Seit 26.12.2026 (5.17, Wunsch des Inhabers)
+# liegt der Text der Kamera auf dem Bild selbst: CompactCameraText und CameraText. Jede Tafel ist gebaut; „Entwurf Welle 4,
 # Freigabe des Inhabers steht aus“ steht in jeder. Bausteine und Werte wie die freigegebenen Tafeln (design/boards/gen.py)
 # und die Entwürfe der drei Apps (dateien.py, medien.py, kamera.py); aufgerufen von entwuerfe.py.
 from gen import *
 from b7 import panel, mitem, msep
 from b8 import statusbar, gesturebar, screen, apptitle, PW, PH
-from b9 import bottom_sheet, tall
 import b14
 from dateien import files
 from kamera import cam_modes, viewfinder, said, centre, desk, shutter, zoom
@@ -20,9 +20,10 @@ MW, MH = 240, 160     # mittel (Fenster 960 × 640)
 NEW = {
     'text.scan': ('Reads the text in the selected picture on this device; the window shows what was found, line by line.', '5.2b'),
     'text.line': ('Copies this one line.', '5.2b'),
-    'text.copy': ('Copies all of the text, in reading order; in a document the marked words, or the page when none are marked.', '5.2b'),
+    'text.mark': ('Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked.', '5.17'),
+    'text.copy': ('Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page).', '5.2b'),
     'text.table': ('Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet.', '5.7'),
-    'text.close': ('Puts the text away (Escape).', '5.2b'),
+    'text.close': ('Puts the text away (Escape); the camera shows its live picture again.', '5.2b'),
     'text.stop': ('Stops the reading; what was read so far stays.', '5.2b'),
     'pdf.text': ('Shows or hides the text bar; while it is shown, dragging marks words.', '5.7'),
     'pdf.text.scan': ('Reads every page that is a picture. The words then lie invisibly over the picture: the document can be searched, marked and copied.', '5.2b'),
@@ -36,7 +37,7 @@ NEW = {
     'black.yes': ('The text under the marks leaves the document – also its hidden text, its picture parts and its earlier versions.', '5.7'),
     'black.no': ('Changes nothing (has the focus).', '5.7'),
     'camera.tone': ('How the pages are stored: in colour, in grey, or black writing on white paper.', '9.11'),
-    'camera.text': ('Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored.', '5.2b'),
+    'camera.text': ('The picture stands still and the sheet on it is read; the text is picked there, on the picture. Nothing is stored.', '5.2b, 5.17'),
     'camera.discard': ('Throws the scanned pages away.', '5.2b'),
     'camera.finish': ('Saves the pages as one PDF; their words lie invisibly over the pictures.', '5.7'),
     'camera.finish.now': ('Shown while pages are still being read: saves at once, without the text that is missing.', '5.7'),
@@ -204,14 +205,62 @@ def CameraDocument():
 
 
 @board('5.2b')
-def CompactCameraText():
-    begin_('CompactCameraText')
+def CompactCameraDocument():
+    begin_('CompactCameraDocument', 'light')
     orders = button('التعرّف على النص', 'camera.text') + button('حفظ كملف PDF', 'camera.finish', 'primary')
     body = centre(cam_modes('doc')) + viewfinder(sheet()) + centre(zoom() + tone('ألوان')) + said('صفحة واحدة في المستند') + centre(orders) + cam_line('', shutter('photo', 'مسح الصفحة'), '')
-    title = 'النص على الورقة'
-    card_ = bottom_sheet(title, h2(title, f20) + found() + tall('نسخ الكل', 'text.copy', 'primary') + tall('نسخ كجدول', 'text.table') + tall('إغلاق', 'text.close'))
-    done_('الهاتف – الكاميرا: النص على الورقة', PW, PH, statusbar() + screen(apptitle('الكاميرا') + body) + gesturebar() + card_,
-          'Kamera am Handy, Dokument · dunkel · Arabisch: „Text erkennen“ liest das Blatt, das die Kamera gerade zeigt, und legt den Text in ein Blatt von unten')
+    done_('الهاتف – الكاميرا: مستند', PW, PH, statusbar() + screen(apptitle('الكاميرا') + body) + gesturebar(),
+          'Kamera am Handy, Dokument · hell · Arabisch: „Text erkennen“ hält das Bild an und liest das Blatt; „Als PDF speichern“ schreibt die gescannten Seiten')
+
+
+# ---------- 5.17: der Text der Kamera, auf dem Standbild auszuwählen ----------
+def written(*rows, on=(), copied=''):
+    """The lines as they lie on the sheet: each in its frame, marked words (on) tinted from the first to the last of them, with
+    a round end below each (a finger moves them); `copied`: the line that was tapped just now."""
+    tint = f'background: {rgba(t.acc, TOK["state"]["selection_opacity"])}'
+    knob = lambda side: f'<span aria-hidden="true" style="position: absolute; top: 100%; inset-inline-{side}: 0; width: {s4}; height: {s4}; border-radius: {r_round}; background: {t.acc}"></span>'
+    def word(x):
+        ends = (knob('start') if x == on[0] else '') + (knob('end') if x == on[-1] else '')
+        return f'<span style="position: relative; display: inline-flex"><button{act("text.mark", x)} aria-pressed="true" style="min-height: {tgt}; padding: 0 {s1}; {tint}">{tx(x)}</button>{ends}</span>'
+    def one(cell):
+        inner = (''.join(word(x) for x in cell) if cell[0] in on else
+                 f'<button{act("text.line", " ".join(cell))} style="min-height: {tgt}; padding: 0 {s1}; {tint if " ".join(cell) == copied else ""}">{tx(" ".join(cell))}</button>')
+        return f'<span style="display: inline-flex; border: {RING} solid {t.acc}">{inner}</span>'
+    row_ = lambda cells: f'<div style="display: flex; justify-content: space-between">{"".join(one(c) for c in cells)}</div>'
+    return ''.join(row_(r) for r in rows)
+
+
+def still(width, lies, lines):
+    """The picture that stands still: a white sheet with dark writing on a table, not quite straight (`lies`: degrees)."""
+    white, ink, table = (t.surface, t.text, t.ctl) if cx.theme.name == 'light' else (t.text, t.ground, t.raised)
+    page = f'<div style="rotate: {lies}deg; width: {width}; min-height: 80%; padding: {s6} {s5}; box-sizing: border-box; background: {white}; color: {ink}; display: flex; flex-direction: column; gap: {s6}">{lines}</div>'
+    return f'<div role="document" aria-label="{L("النص على الورقة", "Text on the sheet")}" style="flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: {table}">{page}</div>'
+
+
+def says(words):
+    return f'<div role="status" style="flex: 1; min-width: 0; color: {t.mute}">{tx(words)}</div>'
+
+
+@board('5.17')
+def CompactCameraText():
+    begin_('CompactCameraText')
+    lines = written([('مقهى الميناء',)], [('شاي', 'بالنعناع'), ('3.50',)], [('قهوة',), ('4.20',)], [('المجموع',), ('7.70',)], on=('شاي', 'بالنعناع', '3.50', 'قهوة'))
+    line_ = lambda inner: f'<div style="display: flex; align-items: center; gap: {s2}">{inner}</div>'
+    slim = (line_(says('4 كلمات محددة') + button('إغلاق', 'text.close', 'quiet', height=touch))
+            + line_(button('نسخ', 'text.copy', 'primary', grow=True, height=touch) + button('نسخ كجدول', 'text.table', grow=True, height=touch)))
+    slim = f'<div style="flex: none; display: flex; flex-direction: column; gap: {s2}; padding: {s2} {s3}">{slim}</div>'
+    body = f'<main style="position: absolute; inset-inline: 0; top: {s6}; bottom: {touch}; display: flex; flex-direction: column">{still("84%", -5, lines)}{slim}</main>'
+    done_('الهاتف – الكاميرا: النص على الصورة', PW, PH, statusbar() + body + gesturebar(),
+          'Kamera am Handy, Dokument · dunkel · Arabisch: Nach „Text erkennen“ steht das Bild still, jede Zeile hat ihren Rahmen, wo sie liegt. Antippen kopiert eine Zeile, Ziehen markiert Wörter von rechts nach links über Zeilen hinweg, langes Drücken eines; „Kopieren“ nimmt das Markierte')
+
+
+@board('5.17')
+def CameraText():
+    begin_('CameraText', 'light', False)
+    lines = written([('Harbour Café',)], [('Tea with milk',), ('3.50',)], [('Coffee',), ('4.20',)], [('Total',), ('7.70',)], copied='Coffee')
+    top = bar(says('Copied: Coffee') + button('Copy all', 'text.copy', 'primary') + button('As table', 'text.table') + button('Close', 'text.close', 'quiet'))
+    done_('Camera – text on the picture', MW, MH, appwindow('Camera', column(top, still('44%', 4, lines))),
+          'Kamera im Fenster, Dokument · hell · Englisch: dieselbe Auswahl auf dem Standbild, die Leiste oben. Ein Klick hat „Coffee“ kopiert; ohne Markierung kopiert der erste Knopf alles')
 
 
 # ---------- Anschluss an entwuerfe.py ----------

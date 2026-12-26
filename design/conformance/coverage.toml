@@ -6,21 +6,21 @@
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, CameraText:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.max"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, CameraText:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.close"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, CameraText:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."settings.search"]
@@ -1244,7 +1244,7 @@ note = "the button beside the page dots opens All apps (every app by name, also 
 status = "different"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/app.rs + platform/ultar-compositor/src/state/phone.rs"
 test = "platform/ultar-mobile/tests/clicks.rs + platform/ultar-compositor/tests/phone_mode.rs"
-boards = "CompactApps:1, CompactBackup:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+boards = "CompactApps:1, CompactBackup:1, CompactCameraDocument:1, CompactCameraText:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
 note = "ultar-mobile: navigation bar with home, back and recent apps on every screen instead of the gesture bar; the compositor edge gestures of phone mode stay"
 
 [action."mobile.search"]
@@ -1258,7 +1258,7 @@ note = "finds apps as one types; the on-screen keyboard is the input method's"
 status = "ok"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/view/quick.rs + src/app.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
-boards = "CompactApps:1, CompactBackup:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+boards = "CompactApps:1, CompactBackup:1, CompactCameraDocument:1, CompactCameraText:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
 note = "tap or swipe down from the top opens the quick settings; tap again or swipe up closes"
 
 [action."qs.mobile"]
@@ -1644,7 +1644,7 @@ note = ""
 status = "different"
 impl = "apps/ultar-camera/src/app_bar.rs (Tabs camera.mode; beside the picture a Select)"
 test = "apps/ultar-camera/tests/{window,video_sound,lens}.rs"
-boards = "CameraMic:3, CompactCameraMic:3"
+boards = "CameraMic:3, CompactCameraDocument:4, CompactCameraMic:3"
 note = "click proven; the app has a fourth choice (codes), and its pills have the corners of the toolkit"
 [action."camera.record"]
 status = "ok"
@@ -2762,7 +2762,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-camera/src/app_bar.rs (BrickKind::Shutter), app_work.rs (shoot)"
 test = "apps/ultar-camera/tests/window.rs, lens.rs"
-boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
+boards = "CameraPhoto:1, CameraTimer:1, CompactCameraDocument:1, CompactCameraPhoto:1"
 note = "Entwurf Welle 4; pressed again it stops the self-timer"
 
 [action."camera.timer"]
@@ -2776,7 +2776,7 @@ note = "Entwurf Welle 4; the seconds stand in the picture, 40 % of its shorter s
 status = "ok"
 impl = "apps/ultar-camera/src/zoom.rs, app_input.rs (keys, wheel), fingers.rs"
 test = "apps/ultar-camera/tests/lens.rs (the_middle_of_the_picture_is_shown_and_taken)"
-boards = "CameraCodeBar:3, CameraCodeNet:3, CameraCodeWeb:3, CameraPhoto:3, CameraTimer:3, CompactCameraCodeWeb:3, CompactCameraPhoto:3"
+boards = "CameraCodeBar:3, CameraCodeNet:3, CameraCodeWeb:3, CameraPhoto:3, CameraTimer:3, CompactCameraCodeWeb:3, CompactCameraDocument:3, CompactCameraPhoto:3"
 note = "Entwurf Welle 4; a part of the picture, no lens"
 
 [action."net.code.cancel"]
@@ -2809,7 +2809,7 @@ note = "Entwurf Welle 4"
 
 # kamera-w4: Ende
 
-# text-w4: text from pictures and blacking out (5.2b, 5.7; drafts of wave 4, design/entwuerfe/texterkennung.py)
+# text-w4: text from pictures and blacking out (5.2b, 5.7, 5.17; drafts of wave 4, design/entwuerfe/texterkennung.py)
 [action."text.scan"]
 status = "ok"
 impl = "apps/ultar-files/src/view/items.rs (menu), src/update.rs (scannable), src/app/text.rs (scan_text)"
@@ -2819,30 +2819,37 @@ note = "Entwurf Welle 4"
 
 [action."text.line"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::Line); in a picture apps/ultar-images/src/app_text.rs"
-test = "apps/ultar-textscan/tests/card.rs, apps/ultar-files/tests/scan_text.rs, apps/ultar-images/tests/text.rs"
-boards = "CompactCameraText:4, FilesText:4, ImagesText:4"
+impl = "apps/ultar-textscan/src/card.rs (Press::Line), src/pick.rs (take_line); apps/ultar-camera/src/app_still.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/{card,pick}.rs, apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CameraText:7, CompactCameraText:4, FilesText:4, ImagesText:4"
+note = "Entwurf Welle 4"
+
+[action."text.mark"]
+status = "ok"
+impl = "apps/ultar-textscan/src/pick.rs; apps/ultar-camera/src/app_still.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/pick.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CompactCameraText:4"
 note = "Entwurf Welle 4"
 
 [action."text.copy"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::All), apps/ultar-pdf/src/app_text.rs, apps/ultar-images/src/app_text.rs"
-test = "apps/ultar-textscan/tests/card.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-images/tests/text.rs"
-boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+impl = "apps/ultar-textscan/src/card.rs (Press::All), src/pick.rs (text); apps/ultar-pdf/src/app_text.rs, apps/ultar-camera/src/app_still.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/{card,pick}.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CameraText:1, CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
 note = "Entwurf Welle 4"
 
 [action."text.table"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::Table), system/core/ultar-bus/src/messages/ocr.rs (table)"
-test = "apps/ultar-textscan/tests/card.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/text.rs"
-boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+impl = "apps/ultar-textscan/src/card.rs (Press::Table), src/pick.rs (table); system/core/ultar-bus/src/messages/ocr.rs (table)"
+test = "apps/ultar-textscan/tests/{card,pick}.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs"
+boards = "CameraText:1, CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
 note = "Entwurf Welle 4"
 
 [action."text.close"]
 status = "ok"
-impl = "apps/ultar-textscan/src/card.rs (Press::Close), apps/ultar-pdf/src/app_text.rs"
-test = "apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/text.rs, apps/ultar-pdf/tests/text_bar.rs"
-boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+impl = "apps/ultar-textscan/src/card.rs (Press::Close), apps/ultar-camera/src/app_still.rs (close_still), apps/ultar-images/src/app_text.rs (close_text), apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/still.rs, apps/ultar-images/tests/text.rs, apps/ultar-pdf/tests/text_bar.rs"
+boards = "CameraText:1, CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
 note = "Entwurf Welle 4"
 
 [action."text.stop"]
@@ -2933,14 +2940,14 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-camera/src/app_bar.rs (build_look), app_input.rs (chosen), scan/enhance.rs"
 test = "apps/ultar-camera/tests/window.rs"
-boards = "CameraDocument:1, CompactCameraText:1"
+boards = "CameraDocument:1, CompactCameraDocument:1"
 note = "Entwurf Welle 4"
 
 [action."camera.text"]
 status = "ok"
-impl = "apps/ultar-camera/src/app_text.rs (read_sheet)"
-test = "apps/ultar-camera/tests/text.rs"
-boards = "CameraDocument:1, CompactCameraText:1"
+impl = "apps/ultar-camera/src/app_still.rs (read_sheet)"
+test = "apps/ultar-camera/tests/still.rs"
+boards = "CameraDocument:1, CompactCameraDocument:1"
 note = "Entwurf Welle 4"
 
 [action."camera.discard"]
@@ -2954,7 +2961,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-camera/src/app_text.rs (finish), pdf.rs"
 test = "apps/ultar-camera/tests/{text,window}.rs"
-boards = "CompactCameraText:1"
+boards = "CompactCameraDocument:1"
 note = "Entwurf Welle 4"
 
 [action."camera.finish.now"]

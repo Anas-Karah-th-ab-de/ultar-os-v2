@@ -4424,7 +4424,7 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 
 <!-- text-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
 
-Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`texterkennung.py`), gebaut am 25.12.2026.
+Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`texterkennung.py`), gebaut am 25.12.2026; die Auswahl auf dem Bild der Kamera (CompactCameraText, CameraText) am 26.12.2026.
 
 ## FilesText (30)
 
@@ -4432,9 +4432,9 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 |---|---|---|---|---|
 | 1 | إيصال.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | Entwurf Welle 4 |
 | 2 | رسالة.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | Entwurf Welle 4 |
-| 3 | إغلاق | `text.close` | Puts the text away (Escape). | Entwurf Welle 4 |
+| 3 | إغلاق | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | Entwurf Welle 4 |
 | 4 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
-| 5 | نسخ الكل | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | Entwurf Welle 4 |
+| 5 | نسخ الكل | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | Entwurf Welle 4 |
 | 6 | شاي | `text.line` | Copies this one line. | Entwurf Welle 4 |
 | 7 | 3.50 | `text.line` | Copies this one line. | Entwurf Welle 4 |
 | 8 | قهوة | `text.line` | Copies this one line. | Entwurf Welle 4 |
@@ -4499,10 +4499,10 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
 | 1 | التعرّف على النص | `pdf.text.scan` | Reads every page that is a picture. The words then lie invisibly over the picture: the document can be searched, marked and copied. | Entwurf Welle 4 |
-| 2 | نسخ | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | Entwurf Welle 4 |
+| 2 | نسخ | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | Entwurf Welle 4 |
 | 3 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
 | 4 | حفظ | `pdf.text.save` | Saves the recognised words into the file (Ctrl+S); every other program finds them there. | Entwurf Welle 4 |
-| 5 | إغلاق | `text.close` | Puts the text away (Escape). | Entwurf Welle 4 |
+| 5 | إغلاق | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | Entwurf Welle 4 |
 | 6 | شاي | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
 | 7 | 3.50 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
 | 8 | قهوة | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
@@ -4520,10 +4520,10 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
 | 1 | Stop | `text.stop` | Stops the reading; what was read so far stays. | Entwurf Welle 4 |
-| 2 | Copy | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | Entwurf Welle 4 |
+| 2 | Copy | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | Entwurf Welle 4 |
 | 3 | Copy as table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
 | 4 | Save | `pdf.text.save` | Saves the recognised words into the file (Ctrl+S); every other program finds them there. | Entwurf Welle 4 |
-| 5 | Close | `text.close` | Puts the text away (Escape). | Entwurf Welle 4 |
+| 5 | Close | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | Entwurf Welle 4 |
 | 6 | Tee | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
 | 7 | 3.50 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
 | 8 | Coffee | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
@@ -4575,10 +4575,10 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
 | 1 | Text | `images.text` | Reads the text in the picture and shows or hides the text bar. | Entwurf Welle 4 |
-| 2 | Copy all | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | Entwurf Welle 4 |
+| 2 | Copy all | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | Entwurf Welle 4 |
 | 3 | Copy as table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
 | 4 | Black out | `black.start` | Marks what is to be blacked out: tap words, or drag a box over anything. Marked words are taken over at once. | Entwurf Welle 4 |
-| 5 | Close | `text.close` | Puts the text away (Escape). | Entwurf Welle 4 |
+| 5 | Close | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | Entwurf Welle 4 |
 | 6 | Tee | `text.line` | Copies this one line. | Entwurf Welle 4 |
 | 7 | 3.50 | `text.line` | Copies this one line. | Entwurf Welle 4 |
 | 8 | Coffee | `text.line` | Copies this one line. | Entwurf Welle 4 |
@@ -4603,7 +4603,7 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | Read text | `camera.text` | Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored. | Entwurf Welle 4 |
+| 1 | Read text | `camera.text` | The picture stands still and the sheet on it is read; the text is picked there, on the picture. Nothing is stored. | Entwurf Welle 4 |
 | 2 | Discard pages | `camera.discard` | Throws the scanned pages away. | Entwurf Welle 4 |
 | 3 | Save without the text | `camera.finish.now` | Shown while pages are still being read: saves at once, without the text that is missing. | Entwurf Welle 4 |
 | 4 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
@@ -4619,11 +4619,11 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 14 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | Entwurf Welle 4 |
 | 15 | Close | `win.close` | Closes the window (Alt+F4). | Entwurf Welle 4 |
 
-## CompactCameraText (20)
+## CompactCameraDocument (13)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | التعرّف على النص | `camera.text` | Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored. | Entwurf Welle 4 |
+| 1 | التعرّف على النص | `camera.text` | The picture stands still and the sheet on it is read; the text is picked there, on the picture. Nothing is stored. | Entwurf Welle 4 |
 | 2 | حفظ كملف PDF | `camera.finish` | Saves the pages as one PDF; their words lie invisibly over the pictures. | Entwurf Welle 4 |
 | 3 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | Entwurf Welle 4 |
 | 4 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | Entwurf Welle 4 |
@@ -4634,15 +4634,44 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 9 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
 | 10 | كيف تُحفظ الصفحات | `camera.tone` | How the pages are stored: in colour, in grey, or black writing on white paper. | Entwurf Welle 4 |
 | 11 | مسح الصفحة | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | Entwurf Welle 4 |
-| 12 | شاي | `text.line` | Copies this one line. | Entwurf Welle 4 |
-| 13 | 3.50 | `text.line` | Copies this one line. | Entwurf Welle 4 |
-| 14 | قهوة | `text.line` | Copies this one line. | Entwurf Welle 4 |
-| 15 | 4.20 | `text.line` | Copies this one line. | Entwurf Welle 4 |
-| 16 | نسخ الكل | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | Entwurf Welle 4 |
-| 17 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
-| 18 | إغلاق | `text.close` | Puts the text away (Escape). | Entwurf Welle 4 |
-| 19 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | Entwurf Welle 4 |
-| 20 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | Entwurf Welle 4 |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | Entwurf Welle 4 |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | Entwurf Welle 4 |
+
+## CompactCameraText (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | مقهى الميناء | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 2 | شاي | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | Entwurf Welle 4 |
+| 3 | بالنعناع | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | Entwurf Welle 4 |
+| 4 | 3.50 | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | Entwurf Welle 4 |
+| 5 | قهوة | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | Entwurf Welle 4 |
+| 6 | 4.20 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 7 | المجموع | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 8 | 7.70 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 9 | إغلاق | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | Entwurf Welle 4 |
+| 10 | نسخ | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | Entwurf Welle 4 |
+| 11 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | Entwurf Welle 4 |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | Entwurf Welle 4 |
+
+## CameraText (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Harbour Café | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 2 | Tea with milk | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 3 | 3.50 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 4 | Coffee | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 5 | 4.20 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 6 | Total | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 7 | 7.70 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 8 | Copy all | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | Entwurf Welle 4 |
+| 9 | As table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
+| 10 | Close | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | Entwurf Welle 4 |
+| 11 | Minimize | `win.min` | Minimises the window. | Entwurf Welle 4 |
+| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | Entwurf Welle 4 |
+| 13 | Close | `win.close` | Closes the window (Alt+F4). | Entwurf Welle 4 |
 
 <!-- text-w4: Ende -->
 

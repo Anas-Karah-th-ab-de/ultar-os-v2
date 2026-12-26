@@ -1,10 +1,10 @@
 # Tafel-Entwürfe – Klickverzeichnis
 
-**157 Tafeln, davon 157 als Entwurf: die Freigabe durch den Inhaber steht aus** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
+**159 Tafeln, davon 159 als Entwurf: die Freigabe durch den Inhaber steht aus** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **157 Tafeln, 2884 klickbare Elemente**, davon 320 neue Aktionen.
+Gesamt: **159 Tafeln, 2903 klickbare Elemente**, davon 321 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -115,7 +115,9 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [ImagesText](vorschau/ImagesText.png) | 5.7 | Bilder · dunkel · Englisch: jede erkannte Zeile ist im Bild umrandet, auch eine schräge, und lässt sich antippen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 12 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CompactImagesBlack](vorschau/CompactImagesBlack.png) | 5.7 | Bilder am Handy · hell · Arabisch: die Leiste bricht um; geschwärzt werden die Bildpunkte, gespeichert wird eine neue Datei (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CameraDocument](vorschau/CameraDocument.png) | 5.2b, 5.7 | Kamera, Dokument · hell · Englisch: nach „Als PDF speichern“ wartet die Datei auf den Text ihrer Seiten; wer nicht warten will, speichert ohne ihn (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 15 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [CompactCameraText](vorschau/CompactCameraText.png) | 5.2b | Kamera am Handy, Dokument · dunkel · Arabisch: „Text erkennen“ liest das Blatt, das die Kamera gerade zeigt, und legt den Text in ein Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 20 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactCameraDocument](vorschau/CompactCameraDocument.png) | 5.2b | Kamera am Handy, Dokument · hell · Arabisch: „Text erkennen“ hält das Bild an und liest das Blatt; „Als PDF speichern“ schreibt die gescannten Seiten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactCameraText](vorschau/CompactCameraText.png) | 5.17 | Kamera am Handy, Dokument · dunkel · Arabisch: Nach „Text erkennen“ steht das Bild still, jede Zeile hat ihren Rahmen, wo sie liegt. Antippen kopiert eine Zeile, Ziehen markiert Wörter von rechts nach links über Zeilen hinweg, langes Drücken eines; „Kopieren“ nimmt das Markierte (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraText](vorschau/CameraText.png) | 5.17 | Kamera im Fenster, Dokument · hell · Englisch: dieselbe Auswahl auf dem Standbild, die Leiste oben. Ein Klick hat „Coffee“ kopiert; ohne Markierung kopiert der erste Knopf alles (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsDeveloper](vorschau/SettingsDeveloper.png) | 7.6a | Einstellungen › Freigaben › Entwicklerzugang · dunkel · Arabisch: Schalter, erlaubte Schlüssel mit Fingerabdruck; Hinzufügen und Entfernen bestätigt ein Verwalter im Systemdialog; der Sperrbildschirm zeigt den offenen Zugang (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 41 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [AssistantCloudLimits](vorschau/AssistantCloudLimits.png) | 5.8 | Einstellungen › Assistent, Karte „Cloud-Modell“ · hell · Englisch: Anfragen des Tages und Tokens des Monats mit eigener Grenze; darüber der Hinweis, wenn eine erreicht ist; der gekaufte Helfer-Schlüssel zählt für sich (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 38 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsSoundRoutes](vorschau/SettingsSoundRoutes.png) | 8.2c | Einstellungen › Ton · dunkel · Arabisch: je App, die spielt, Lautstärke und Ausgang; für Anrufe eigener Ausgang und eigenes Mikrofon. Nur mit mehr als einem Gerät (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -2008,9 +2010,9 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 |---|---|---|---|---|
 | 1 | إيصال.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
 | 2 | رسالة.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
-| 3 | إغلاق | `text.close` | Puts the text away (Escape). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | إغلاق | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 4 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
-| 5 | نسخ الكل | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 5 | نسخ الكل | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 6 | شاي | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 7 | 3.50 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 8 | قهوة | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
@@ -2075,10 +2077,10 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
 | 1 | التعرّف على النص | `pdf.text.scan` | Reads every page that is a picture. The words then lie invisibly over the picture: the document can be searched, marked and copied. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
-| 2 | نسخ | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | نسخ | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 3 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
 | 4 | حفظ | `pdf.text.save` | Saves the recognised words into the file (Ctrl+S); every other program finds them there. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
-| 5 | إغلاق | `text.close` | Puts the text away (Escape). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 5 | إغلاق | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 6 | شاي | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
 | 7 | 3.50 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
 | 8 | قهوة | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
@@ -2096,10 +2098,10 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
 | 1 | Stop | `text.stop` | Stops the reading; what was read so far stays. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
-| 2 | Copy | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | Copy | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 3 | Copy as table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
 | 4 | Save | `pdf.text.save` | Saves the recognised words into the file (Ctrl+S); every other program finds them there. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
-| 5 | Close | `text.close` | Puts the text away (Escape). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 5 | Close | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 6 | Tee | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
 | 7 | 3.50 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
 | 8 | Coffee | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
@@ -2151,10 +2153,10 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
 | 1 | Text | `images.text` | Reads the text in the picture and shows or hides the text bar. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
-| 2 | Copy all | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | Copy all | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 3 | Copy as table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
 | 4 | Black out | `black.start` | Marks what is to be blacked out: tap words, or drag a box over anything. Marked words are taken over at once. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
-| 5 | Close | `text.close` | Puts the text away (Escape). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 5 | Close | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 6 | Tee | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 7 | 3.50 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 8 | Coffee | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
@@ -2179,7 +2181,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | Read text | `camera.text` | Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 1 | Read text | `camera.text` | The picture stands still and the sheet on it is read; the text is picked there, on the picture. Nothing is stored. | NEU (5.2b, 5.17, Definition im Entwurf, Freigabe offen) |
 | 2 | Discard pages | `camera.discard` | Throws the scanned pages away. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
 | 3 | Save without the text | `camera.finish.now` | Shown while pages are still being read: saves at once, without the text that is missing. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
 | 4 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
@@ -2195,11 +2197,11 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 14 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 15 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## CompactCameraText (20)
+## CompactCameraDocument (13)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | التعرّف على النص | `camera.text` | Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 1 | التعرّف على النص | `camera.text` | The picture stands still and the sheet on it is read; the text is picked there, on the picture. Nothing is stored. | NEU (5.2b, 5.17, Definition im Entwurf, Freigabe offen) |
 | 2 | حفظ كملف PDF | `camera.finish` | Saves the pages as one PDF; their words lie invisibly over the pictures. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
 | 3 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
 | 4 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
@@ -2210,15 +2212,44 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 9 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
 | 10 | كيف تُحفظ الصفحات | `camera.tone` | How the pages are stored: in colour, in grey, or black writing on white paper. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
 | 11 | مسح الصفحة | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
-| 12 | شاي | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
-| 13 | 3.50 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
-| 14 | قهوة | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
-| 15 | 4.20 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
-| 16 | نسخ الكل | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
-| 17 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
-| 18 | إغلاق | `text.close` | Puts the text away (Escape). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
-| 19 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 20 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CompactCameraText (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | مقهى الميناء | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | شاي | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | NEU (5.17, Definition im Entwurf, Freigabe offen) |
+| 3 | بالنعناع | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | NEU (5.17, Definition im Entwurf, Freigabe offen) |
+| 4 | 3.50 | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | NEU (5.17, Definition im Entwurf, Freigabe offen) |
+| 5 | قهوة | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | NEU (5.17, Definition im Entwurf, Freigabe offen) |
+| 6 | 4.20 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 7 | المجموع | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 8 | 7.70 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 9 | إغلاق | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 10 | نسخ | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 11 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CameraText (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Harbour Café | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | Tea with milk | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | 3.50 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 4 | Coffee | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 5 | 4.20 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 6 | Total | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 7 | 7.70 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 8 | Copy all | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 9 | As table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 10 | Close | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 11 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 ## SettingsDeveloper (41)
 
