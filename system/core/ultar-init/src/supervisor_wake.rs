@@ -2,7 +2,7 @@
 //! topic (asked by the broker), a path that appears, a timer.
 
 use super::Supervisor;
-use crate::unit::UnitState;
+use crate::unit::{Unit, UnitState};
 use crate::wake::Trigger;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -11,6 +11,8 @@ use ultar_bus::messages::init::{WakeOutcome, WAKE_TOPIC_PREFIX};
 
 /// How often the paths of `path:` triggers are looked at.
 const PATH_LOOK: Duration = Duration::from_secs(2);
+/// The longest pause before a start that a call waits for (the broker keeps a call 20 s).
+const CALL_WAITS: Duration = Duration::from_secs(15);
 
 /// What the `path:` and `timer:` triggers remember between ticks.
 #[derive(Default)]
@@ -23,14 +25,33 @@ pub struct Triggers {
     next: BTreeMap<(String, Duration), Instant>,
 }
 
+/// Why `unit` is not started for `trigger` now, for the journal: it was given up after crashes –
+/// for good, or until its rest is over – or the next start is further away than a call waits.
+fn withheld(unit: &Unit, trigger: &Trigger, now: Instant) -> Option<String> {
+    let until = match unit.state {
+        UnitState::Failed => match unit.rests_until() {
+            Some(until) => until,
+            None => return Some("reason=failed".to_owned()),
+        },
+        UnitState::Backoff { until }
+            if matches!(trigger, Trigger::Call(_)) && until > now + CALL_WAITS =>
+        {
+            until
+        }
+        _ => return None,
+    };
+    let left = until.saturating_duration_since(now);
+    (!left.is_zero()).then(|| format!("reason=failed next_try_s={}", left.as_secs()))
+}
+
 impl Supervisor {
     /// A call of the bus service `service` arrived and nobody offers it, or something was
     /// published on the topic `topic:<name>` (asked by the broker for `caller`): starts the
     /// service that is woken by it.
     ///
-    /// Nothing is given back that the supervisor withheld: a service given up after
-    /// crashes stays down. A service that is just leaving (quiet) is started again as soon
-    /// as it has ended.
+    /// Nothing is given back that the supervisor withheld: a service given up after crashes
+    /// stays down until its rest is over, and gets one more try then, not ten. A service that is
+    /// just leaving (quiet) is started again as soon as it has ended.
     pub fn wake(&mut self, service: &str, caller: &str, now: Instant) -> WakeOutcome {
         if self.shutdown.is_some() {
             return WakeOutcome::Unable;
@@ -60,15 +81,17 @@ impl Supervisor {
             if !unit.spec.life.wake.contains(trigger) || only.is_some_and(|o| o != name) {
                 continue;
             }
-            match unit.state {
-                UnitState::Failed => {
-                    lines.push(format!("wake refused {name} reason=failed {why}"));
-                    if outcome == WakeOutcome::Nobody {
-                        outcome = WakeOutcome::Unable;
-                    }
-                    continue;
+            if let Some(reason) = withheld(unit, trigger, now) {
+                lines.push(format!("wake refused {name} {reason} {why}"));
+                if outcome == WakeOutcome::Nobody {
+                    outcome = WakeOutcome::Unable;
                 }
-                UnitState::Stopped | UnitState::Done { .. } => unit.state = UnitState::Waiting,
+                continue;
+            }
+            match unit.state {
+                UnitState::Stopped | UnitState::Done { .. } | UnitState::Failed => {
+                    unit.state = UnitState::Waiting;
+                }
                 // a running service hears a topic, sees a path and has its own clock – unless
                 // it is just leaving, which shows when it ends (see `decide`); one that is
                 // called and does not offer the name is leaving or about to register

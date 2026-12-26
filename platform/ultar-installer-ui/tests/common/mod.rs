@@ -319,3 +319,62 @@ pub fn write_png(path: &Path, ui: &mut Ui) {
 pub fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
+
+/// A medium and a disk with Ultar OS installed from it: (medium, disk).
+pub fn installed(dir: &Path) -> (PathBuf, PathBuf) {
+    let src = medium(dir);
+    let tgt = used_target(dir, 300 * MIB);
+    let mut w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Summary);
+    w.erase_confirmed = true;
+    let (confirm, plan) = w.confirm_install().expect("confirm");
+    let mut done = |_d: u64, _t: u64| {};
+    ultar_installer_ui::engine::write::execute(&plan, &confirm, &mut done).expect("written");
+    (src, tgt)
+}
+
+/// The partition `name` of the image `tgt`.
+pub fn part(tgt: &Path, name: &str) -> ultar_installer_ui::engine::Existing {
+    let info = disk_info(tgt, "Disk");
+    info.table
+        .unwrap()
+        .into_iter()
+        .find(|e| e.name == name)
+        .unwrap()
+}
+
+/// `len` bytes of `path` from byte `first`.
+pub fn bytes(path: &Path, first: u64, len: u64) -> Vec<u8> {
+    use ultar_installer_ui::engine::BlockDevice;
+    let mut f = ultar_installer_ui::engine::FileDevice::open_read(path).unwrap();
+    let mut b = vec![0u8; len as usize];
+    f.read_at(first, &mut b).unwrap();
+    b
+}
+
+/// Writes `data` at byte `at` of `path`.
+pub fn poke(path: &Path, at: u64, data: &[u8]) {
+    use std::os::unix::fs::FileExt;
+    let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+    f.write_all_at(data, at).unwrap();
+    f.sync_all().unwrap();
+}
+
+/// Puts a kernel image with a start-image signature of `version` at byte `at` of `path` (form only,
+/// as the installer reads it).
+pub fn put_kernel(path: &Path, at: u64, version: u64) {
+    let mut img = vec![0u8; 0x400];
+    img[..2].copy_from_slice(b"MZ");
+    img[0x3C] = 0x40;
+    img[0x40..0x44].copy_from_slice(b"PE\0\0");
+    img[0x44..0x46].copy_from_slice(&0x8664u16.to_le_bytes());
+    img[0x54..0x56].copy_from_slice(&0x70u16.to_le_bytes()); // optional header, no directories
+    img[0x58..0x5A].copy_from_slice(&0x20Bu16.to_le_bytes());
+    img[0x58 + 60..0x58 + 64].copy_from_slice(&0x400u32.to_le_bytes()); // size of headers
+    let mut trailer = [0u8; 256];
+    trailer[..4].copy_from_slice(b"UKS2");
+    trailer[4] = 1;
+    trailer[8..16].copy_from_slice(&0x400u64.to_le_bytes());
+    trailer[16..24].copy_from_slice(&version.to_le_bytes());
+    img.extend_from_slice(&trailer);
+    poke(path, at, &img);
+}

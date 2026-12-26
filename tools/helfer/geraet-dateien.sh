@@ -87,7 +87,7 @@ EAAF9yZWxzLy5yZWxzUEsBAhQDFAAAAAgAAACZXWtx5n/AAAAAHgEAAA8AAAAAAAAAAAAAAIABDgIAAH
 mV2abzx8uQAAACkBAAAaAAAAAAAAAAAAAACAAfsCAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc1BLAQIUAxQAAAAIAAAAmV3heN3JUgEAAJ4DAAAYAA
 AAAAAAAAAAAACAAewDAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWxQSwUGAAAAAAUABQBFAQAAdAUAAAAA
 E
-  lege brief.docx <<'E'
+  lege helferbrief.docx <<'E' # (ein brief.docx legt schon der Ablauf „dateien“ an)
 UEsDBBQAAAAIAAAAmV3JTxqw7gAAAK4BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbH2QvU7DMBSFd57C8opiBwaEUJwO/IzAUB7Asm8SC/va8r0N6dujtK
 UDKszn5zs63WZJUcxQKWQ08ka1UgC67AOORn5sX5p7KYgtehszgpF7ILnpr7rtvgCJJUUkIyfm8qA1uQmSJZUL4JLikGuyTCrXURfrPu0I+rZt77TLyIDc
 8Noh++4JBruLLJ4XBjwOqRBJisejcWUZaUuJwVkOGfWM/helORFUhXjw0BQKXS8pSn2RsCp/A065txlqDR7Eu638ahMYqb9y9dpnt0uArP6vubAzD0NwcM
@@ -118,7 +118,7 @@ nachher() {
   blatt='xl/worksheets/sheet*.xml'
   steht 5.9 ausgaben.xlsx "$blatt" '<c r="D5"[^>]*><v>42(\.0+)?</v>' '42 in Zelle D5'
   steht 5.9 ausgaben.xlsx "$blatt" '<c r="B2"[^>]*><v>61\.2' 'B2 unverändert (das Blatt Januar gibt es nicht)'
-  steht 5.11 brief.docx word/document.xml 'Grüße aus Ultar' 'der Satz am Ende'
+  steht 5.11 helferbrief.docx word/document.xml 'Grüße aus Ultar' 'der Satz am Ende'
   if grep -q '"name": *"[^"]*Arbeit' "$A/usual.json" 2>/dev/null; then
     ok "5.3b Arbeit: $(grep -o '"app"' "$A/usual.json" | wc -l) gemerkte Fensterplätze"
   else nein "5.3b „Arbeit“ ist nicht gemerkt"; fi
@@ -138,7 +138,7 @@ case "$WAS" in
   vorher) vorher ;;
   nachher) nachher ;;
   gewohnheit | bild) "$WAS" ;;
-  weg) rm -f "$D/rechnung-mai.pdf" "$D/ausgaben.xlsx" "$D/brief.docx" "$B/bild-probe.png" "$A"/flows/hell.*; rm -rf "$WEB"; web_aus; ok "weggeräumt" ;;
+  weg) rm -f "$D/rechnung-mai.pdf" "$D/ausgaben.xlsx" "$D/helferbrief.docx" "$B/bild-probe.png" "$A"/flows/hell.*; rm -rf "$WEB"; web_aus; ok "weggeräumt" ;;
   *) echo "Aufruf: vorher|nachher|gewohnheit|bild|weg [konto]"; exit 2 ;;
 esac
 echo "FEHLER GESAMT: $F"

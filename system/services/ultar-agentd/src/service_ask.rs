@@ -78,6 +78,7 @@ impl AgentService {
         let brain = self.state().brain;
         let (id, mut limits) = self.begin(origin, ask.mode);
         let (reach, lately) = (self.reach_words(), self.lately());
+        let now = crate::clock::now(&self.zone);
         let (text, screen) = prompt_of(ask);
         let (flows, memory, audit) = (self.flows(), self.memory(), self.guard.audit.clone());
         let (undo, stop) = (self.guard.undo.clone(), Arc::clone(stop));
@@ -98,6 +99,7 @@ impl AgentService {
                 client,
                 reach,
                 lately,
+                now,
                 id,
                 shown,
                 limits: limits.clone(),

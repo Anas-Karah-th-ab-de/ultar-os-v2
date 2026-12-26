@@ -3,7 +3,8 @@
 //! screen; a finger on it opens the helper's page, what is typed there reaches the helper, the
 //! edges of the screen glow while it works, its answer stands on the page – the field keeps the
 //! keyboard, a list stays where it was scrolled –, a drag moves the figure for good, and the
-//! answer to a proposal goes to the helper.
+//! answer to a proposal goes to the helper. With the real keyboard on the screen (`ultar-osk`) the
+//! field, which stands at the lower edge, comes to stand above it.
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
@@ -19,6 +20,7 @@ use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_bus::{Text, TextArg};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
+use ultar_desktop::app::osk::OskApp;
 use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, KeyState, PointerButton};
 use ultar_mobile::click::Click;
 use ultar_mobile::model::Screen;
@@ -50,7 +52,8 @@ struct World {
     dir: PathBuf,
     seen: Arc<Mutex<Seen>>,
     stop: Arc<AtomicBool>,
-    shell: Option<std::thread::JoinHandle<()>>,
+    /// The programs of the phone: the shell, the keyboard on the screen.
+    programs: Vec<std::thread::JoinHandle<()>>,
     /// The helper's place on the bus.
     helper: Client,
     /// What the helper was asked, and the answers to its proposals.
@@ -142,7 +145,7 @@ impl World {
             dir,
             seen: Arc::default(),
             stop,
-            shell: None,
+            programs: Vec::new(),
             helper,
             asked,
             answers,
@@ -153,7 +156,7 @@ impl World {
     /// The shell on a thread of its own, telling what it shows after every turn.
     fn spawn(&mut self) {
         let (options, stop, seen) = (options(self), self.stop.clone(), self.seen.clone());
-        self.shell = Some(std::thread::spawn(move || {
+        self.programs.push(std::thread::spawn(move || {
             let mut app = ShellProgram::start(&options).unwrap();
             while !stop.load(Ordering::SeqCst) {
                 app.turn().unwrap();
@@ -172,6 +175,25 @@ impl World {
                     send,
                 };
             }
+        }));
+    }
+
+    /// The keyboard on the screen, the program the phone runs; no real one is attached.
+    fn spawn_keyboard(&mut self) {
+        let options = ultar_desktop::app::Options {
+            compositor: self.dir.join("c.sock"),
+            bus: Some(self.dir.join("bus.sock")),
+            lang: ultar_ui::Lang::En,
+            light: false,
+            bar: None,
+            state: None,
+            desk_folder: None,
+            areas: None,
+        };
+        let stop = self.stop.clone();
+        self.programs.push(std::thread::spawn(move || {
+            let mut keyboard = OskApp::start(&options).unwrap();
+            let _ = keyboard.run(&|| stop.load(Ordering::SeqCst));
         }));
     }
 
@@ -284,11 +306,11 @@ impl World {
 impl Drop for World {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        while self.shell.as_ref().is_some_and(|s| !s.is_finished()) {
+        while self.programs.iter().any(|p| !p.is_finished()) {
             let _ = self.comp.dispatch(Some(Duration::from_millis(5)));
         }
-        if let Some(shell) = self.shell.take() {
-            let _ = shell.join();
+        for program in self.programs.drain(..) {
+            let _ = program.join();
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
@@ -334,6 +356,30 @@ fn the_figure_leads_to_the_helper_and_the_screen_glows_while_it_works() {
     w.helper.publish(&card(CardState::Done)).unwrap();
     w.until("the glow gone", |c, _| c.state.glow().is_none());
     w.picture("e2e-answer.png");
+}
+
+/// Board CompactHelper: the field stands at the lower edge. A finger on it brings the keyboard on
+/// the screen; the page gets lower, the field stands directly above it and takes what is typed.
+#[test]
+fn the_field_stands_above_the_keyboard_on_the_screen() {
+    let mut w = World::new("keyboard");
+    w.spawn();
+    w.spawn_keyboard();
+    let at = w.figure();
+    w.tap(at);
+    let field = |s: &Seen| Some(Point::new(120.0, s.send.filter(|at| at.x > 0.0)?.y));
+    let low = w.there("the field", field);
+    assert!(low.y > 0.85 * H as f32, "at the lower edge: {low:?}");
+    w.picture("e2e-field.png");
+    w.tap(low);
+    // (its panel takes two fifths of the screen)
+    let keys = 0.6 * H as f32;
+    let above = |s: &Seen| field(s).filter(|at| at.y < keys);
+    let up = w.there("the field above the keyboard", above);
+    assert!(up.y > keys - 80.0, "directly above it: {up:?}");
+    w.key(MUTE[0]);
+    w.until("typed", |_, s| s.field == "m");
+    w.picture("e2e-keyboard.png");
 }
 
 #[test]

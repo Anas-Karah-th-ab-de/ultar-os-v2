@@ -2,6 +2,7 @@
 //! it repeats. Nothing here touches the window.
 
 use crate::days::{shift, week_of};
+use crate::sheet::Pick;
 use ultar_bus::messages::calendar::{Date, Entry, Occurrence, Put, MAX_REMINDER};
 use ultar_i18n::calendar::WeekStart;
 use ultar_ical::zone::Zone;
@@ -138,12 +139,7 @@ pub fn weekday(date: Date) -> usize {
 
 /// Minutes after midnight of a typed time: `9`, `9:30`, `09.30`, `930`, also with Arabic digits.
 pub fn minute_of(text: &str) -> Option<u16> {
-    let western = |c: char| match c {
-        '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
-        '۰'..='۹' => char::from(b'0' + (c as u32 - '۰' as u32) as u8),
-        c => c,
-    };
-    let text: String = text.trim().chars().map(western).collect();
+    let text = crate::typed::western(text);
     let (hour, minute) = match text.split_once([':', '.', '٫', ' ']) {
         Some((h, m)) => (h, m),
         None if text.len() > 2 => text.split_at_checked(text.len() - 2)?,
@@ -183,6 +179,8 @@ pub enum Fault {
     Start,
     /// The end is no time, or before the start.
     End,
+    /// What was typed for this day is no date.
+    Day(Pick),
     /// The last day of the series is before the first.
     Until,
     /// The service cannot keep it (a text too long).
@@ -196,6 +194,7 @@ impl Fault {
             Fault::Title => "calendar.fault.title",
             Fault::Start => "calendar.fault.time",
             Fault::End => "calendar.fault.end",
+            Fault::Day(_) => "calendar.fault.day",
             Fault::Until => "calendar.fault.until",
             Fault::Other => "calendar.fault.other",
         }

@@ -14,7 +14,7 @@
 //     addresses as Linux prints them and the user id of their owner (the browser's gate,
 //     ultar-hal-system tcp_peers); a new network namespace does not list them,
 //  5. Unix socket pairs as WebKit's processes use them: SOCK_SEQPACKET keeps message boundaries (also
-//     with a descriptor sent along), getsockname names AF_UNIX, SO_TYPE/SO_DOMAIN/SO_PROTOCOL answer.
+//     with a descriptor sent along), getsockname and getpeername name AF_UNIX, SO_TYPE/SO_DOMAIN/SO_PROTOCOL answer.
 //  6. a written file whose descriptor dup2 replaces or execve closes (close-on-exec) is stored, as at
 //     close (the kernel lets it go after the process table is released, OFFEN-PLAN 3.9 (d)).
 //  7. SO_PASSCRED (fdtest-absender.c); 8. a descriptor, a mapping, a lock stand for the file (fdtest-datei.c,
@@ -46,6 +46,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -494,6 +495,26 @@ static void tcp_table(void) {
     close(l);
 }
 
+// getpeername of local sockets: a program looks at a descriptor it was given before it takes it over
+static void names_of_peers(int conn) {
+    struct sockaddr_un at;
+    memset(&at, 0xff, sizeof at);
+    socklen_t len = sizeof at;
+    check(getpeername(conn, (struct sockaddr *)&at, &len) == 0 && at.sun_family == AF_UNIX && len == 2, "unix: getpeername names AF_UNIX, without a name");
+    unsigned char few[2] = {0xff, 0xff};
+    len = 1;
+    check(getpeername(conn, (struct sockaddr *)few, &len) == 0 && len == 2 && few[0] == AF_UNIX && few[1] == 0xff, "unix: getpeername writes no more than there is room for");
+    int alone = socket(AF_UNIX, SOCK_STREAM, 0), file = open("/proc/self/stat", O_RDONLY);
+    len = sizeof at;
+    check(getpeername(alone, (struct sockaddr *)&at, &len) == -1 && errno == ENOTCONN, "unix: getpeername of a socket without a connection");
+    check(getpeername(file, (struct sockaddr *)&at, &len) == -1 && errno == ENOTSOCK, "unix: getpeername of a file");
+    int route = socket(AF_NETLINK, SOCK_RAW, 0);
+    struct sockaddr_storage nl;
+    len = sizeof nl;
+    check(getpeername(route, (struct sockaddr *)&nl, &len) == 0 && nl.ss_family == AF_NETLINK && len == 12, "netlink: getpeername names the kernel");
+    close(alone); close(file); close(route);
+}
+
 // a sequenced-packet pair: two messages come out as two, with a descriptor; the socket's own answers
 static void seqpacket(void) {
     int sv[2];
@@ -524,6 +545,7 @@ static void seqpacket(void) {
     check(read(sv[1], rb, sizeof rb) == 2, "seqpacket: the next message alone");
     struct sockaddr_storage sa; socklen_t sl = sizeof sa;
     check(getsockname(sv[0], (struct sockaddr *)&sa, &sl) == 0 && sa.ss_family == AF_UNIX, "unix: getsockname names AF_UNIX");
+    names_of_peers(sv[0]);
     int v = 0; socklen_t vl = sizeof v;
     check(getsockopt(sv[0], SOL_SOCKET, SO_TYPE, &v, &vl) == 0 && v == SOCK_SEQPACKET, "unix: SO_TYPE of a seqpacket pair");
     vl = sizeof v;

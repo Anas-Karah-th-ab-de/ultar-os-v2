@@ -13,6 +13,8 @@ calendar.read = Open a calendar file…
 calendar.write = Save all events as a file…
 calendar.today_is = Today, {date}
 calendar.tomorrow_is = Tomorrow, {date}
+calendar.near = {weekday}, {day} {month}
+calendar.spoken = {when}, {title}
 calendar.count = {count ->
     [one] 1 event
    *[other] {count} events
@@ -32,6 +34,9 @@ calendar.span.at = {day}, {from}
 calendar.span.day = {day}, {from}–{to}
 calendar.span.over = {day}, {from} to {last}, {to}
 calendar.zone = Times in {zone}
+calendar.event.reminder = Reminder: {when}
+calendar.event.place = Place: {text}
+calendar.event.note = Note: {text}
 
 calendar.close = Close
 calendar.cancel = Cancel
@@ -70,6 +75,8 @@ calendar.field.to = End
 calendar.field.to_time = End time
 calendar.field.repeat = Repeat
 calendar.field.ends = Series ends
+calendar.field.until = Last day
+calendar.field.month = Choose in the month
 calendar.field.reminder = Reminder
 calendar.field.place = Place
 calendar.field.note = Note
@@ -110,7 +117,8 @@ calendar.remind.weeks = {count ->
 calendar.fault.title = Enter a title.
 calendar.fault.time = The start is not a time. Write it like 9:30.
 calendar.fault.end = The end is not a time, or it is before the start.
-calendar.fault.here = Check the time
+calendar.fault.end_day = The end is before the start or more than a year after it.
+calendar.fault.day = That is not a day. Write it like {day}.
 calendar.fault.until = The series ends before it begins.
 calendar.fault.other = The event cannot be saved like this. Shorten the texts.
 

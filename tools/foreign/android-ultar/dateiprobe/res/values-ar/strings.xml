@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="name">عيّنة الملفات</string>
+    <string name="open">فتح ملف</string>
+    <string name="save">حفظ ملف</string>
+    <string name="nothing">لم يُختر شيء</string>
+    <string name="written">تمت الكتابة</string>
+</resources>

@@ -20,8 +20,9 @@ pub const CRASH_LIMIT: usize = 10;
 /// Longest pause before a restart.
 pub const MAX_BACKOFF: Duration = Duration::from_secs(30);
 
-/// Pause of a driver process after a crash loop (`restart = "driver"`).
-pub const DRIVER_REST: Duration = Duration::from_secs(300);
+/// Rest after a crash loop of what is not given up for good: then a driver process
+/// (`restart = "driver"`) is started again, and a service that something wakes by the next call.
+pub const CRASH_REST: Duration = Duration::from_secs(300);
 
 /// Where a service is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,10 +304,14 @@ impl Unit {
         by_itself && exit == Exit::Code(0) && self.spec.life.idle_stop.is_some()
     }
 
-    /// Keeps how its run ended.
-    pub fn note_end(&mut self, exit: Exit) {
+    /// Keeps how its run, which lasted `ran`, ended. A good one ends the row of failures.
+    pub fn note_end(&mut self, exit: Exit, ran: Duration) {
         self.rested = self.goes_to_rest(exit);
         self.last_exit = Some(exit);
+        let worked = exit == Exit::Code(0) && !self.failing && ran >= STABLE_AFTER;
+        if self.rested || worked {
+            self.reset_failures();
+        }
     }
 
     /// Its state as the bus reports it: one that something wakes is not done or stopped but at
@@ -340,7 +345,17 @@ impl Unit {
         Some((Duration::from_millis(200) * (1 << shift)).min(MAX_BACKOFF))
     }
 
-    /// Forgets earlier failures (a start on request).
+    /// Until when a service that something wakes stays down after a crash loop: from then on the
+    /// next call gives it one more try (what crashed it, a picture for example, may be gone by
+    /// then). `None`: it runs, or it was given up for good.
+    pub fn rests_until(&self) -> Option<Instant> {
+        let looped = self.state == UnitState::Failed && self.short_failures.len() >= CRASH_LIMIT;
+        let woken = looped && !self.spec.life.wake.is_empty();
+        let last = self.short_failures.back().filter(|_| woken)?;
+        Some(*last + CRASH_REST)
+    }
+
+    /// Forgets earlier failures (a start on request, a good run).
     pub fn reset_failures(&mut self) {
         self.short_failures.clear();
         self.reason = None;
@@ -392,6 +407,32 @@ mod tests {
     }
 
     #[test]
+    fn only_what_something_wakes_is_tried_again_after_a_crash_loop() {
+        let woken = "exec = \"/bin/true\"\nmanual = true\nrestart = \"on-failure\"\n\
+                     wake = [\"call:x\"]";
+        let now = Instant::now();
+        for (file, again) in [
+            ("exec = \"/bin/true\"", None),
+            (woken, Some(now + CRASH_REST)),
+        ] {
+            let mut unit = Unit::new(ServiceSpec::parse(file, "t").unwrap());
+            // given up at its first start (no right to run at all): for good
+            unit.state = UnitState::Failed;
+            assert_eq!(unit.rests_until(), None);
+            for _ in 0..CRASH_LIMIT {
+                unit.note_failure(Duration::ZERO, now);
+            }
+            assert_eq!(unit.rests_until(), again);
+            // a good run ends the row, a short one that ends well does not
+            unit.state = UnitState::Running;
+            unit.note_end(Exit::Code(0), Duration::from_secs(1));
+            assert_eq!(unit.note_failure(Duration::ZERO, now), None);
+            unit.note_end(Exit::Code(0), STABLE_AFTER);
+            assert!(unit.note_failure(Duration::ZERO, now).is_some());
+        }
+    }
+
+    #[test]
     fn restarts_count_from_the_second_start() {
         let mut unit = unit();
         unit.note_start();
@@ -411,7 +452,7 @@ mod tests {
         let run = |unit: &mut Unit, exit, end| {
             unit.note_start();
             unit.state = UnitState::Running;
-            unit.note_end(exit);
+            unit.note_end(exit, Duration::from_secs(1));
             unit.state = end;
             (unit.starts(), unit.restarts, unit.public())
         };

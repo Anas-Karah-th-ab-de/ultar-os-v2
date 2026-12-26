@@ -14,7 +14,9 @@ Jede App läuft in einer eigenen Zelle. Sie sieht nur ihre Dateien, bekommt nur 
 | Eigener Dateibaum | System nur lesend, eigene Daten unter `/data`, nichts Ausführbares dort |
 | Rechte | aus dem signierten Manifest; Kamera, Mikrofon und Ähnliches fragt das System nach |
 | Zwischenspeicher | eigener Cache-Ordner je App, im Store freigebbar |
-| Platz auf der Platte | gefragt wird, bevor der Store etwas lädt und bevor der Starter nach dem Kennwort fragt: installierte Größe und 64 MiB Rücklage müssen frei sein. Nennt der Katalog nur die Größe des Pakets, gilt sie als Mindestbedarf, und der Store sagt „mindestens“ (`Store::needs`). Reicht es nicht, bietet er an, Zwischenspeicher und Reste freizugeben (QEMU/KVM, 26.12.2026, Tor APPS-FUNKTION, Teil `laden`; am Gerät offen, OFFEN-PLAN 2.6a) |
+| Platz auf der Platte | gefragt wird, bevor der Store etwas lädt und bevor der Starter nach dem Kennwort fragt: installierte Größe und 64 MiB Rücklage müssen frei sein. Die Größe steht seit dem 26.12.2026 in jedem Katalogeintrag, gemessen am fertigen Paket in Blöcken zu 4 KiB (`tools/release/ausgepackt.py`, auch für die Bereiche fremder Programme). Nennt ein älterer Eintrag nur die Größe des Pakets, gilt sie als Mindestbedarf, und der Store sagt „mindestens“ (`Store::needs`). Reicht es nicht, bietet er an, Zwischenspeicher und Reste freizugeben (QEMU/KVM, 26.12.2026, Tor APPS-FUNKTION, Teil `laden`; am Gerät offen, OFFEN-PLAN 2.6a) |
+| Name und Größe im Store | aus dem signierten Manifest, auch wenn kein Katalog die App führt. Bei einer App des Abbilds steht „Teil des Systems“ und dahinter, was die eigenen Daten belegen (`launcher.about`, seit dem 26.12.2026). Vorher standen dort die 42 Bytes der Notiz im Programmordner und statt des Namens die Kennung (gesehen am G1). Ein älterer Starter kennt den Ruf nicht: Dann zeigt der Store die gemessene Größe und einen Namen aus der Kennung (Linux, 26.12.2026) |
+| Was der Store nicht anbieten kann | sagt er: Die Seite einer App, die weder im Katalog steht noch installiert ist (etwa hinter `store://app/<id>`), nennt den Grund, „nicht im Katalog“ oder „Server antwortet nicht“, und bietet „Erneut versuchen“, „Entdecken“ und die Offline-Quellen an. Bei der Installation Gewähltes trägt „Gewählt“ und den Knopf zu seiner Seite; hat die Quelle kein Paket dafür, steht das auf der Karte und im Hinweis (`Store::chosen_absent`; Linux, 26.12.2026) |
 | Grenzen | Speicher und Prozesszahl aus `[limits]` |
 | Netz | nur mit dem Recht `network` |
 | Dateien der Person | nur, was sie im Auswahlfenster „Dateien“ wählt; der Rahmen nennt die App, die fragt |
@@ -70,6 +72,11 @@ höchstens 4096 Einträgen. Er kennt Serien, ganze Tage, Zeitzonen und Erinnerun
 bevorsteht. Eine `.ics`-Datei liest die App in ihrer Zelle (`ultar-ical`): Der Dienst sieht die fremde Datei nie, und nichts kommt in den
 Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht. Was eine Datei an Serien verlangt, hat Grenzen für
 Zeit und Speicher (N-85, N-104, N-105).
+
+Das Fenster folgt den Tafeln `Calendar`, `CalendarEvent` und `CalendarForm`: jeder Tag eine Karte mit der Uhrzeit vorn, das Terminblatt mit
+„Schließen“ als Hauptknopf. Einen Tag tippt man (`typed.rs`: `26.11.2026` in der Reihenfolge der Person, `26.11.` ist der nächste, auch mit
+arabischen Ziffern) oder wählt ihn über das Zeichen im Feld im Monat; das Zeichen steht nicht auf der Tafel, aber nur der Monat zeigt den
+Wochentag. Was nicht stimmt, steht an seinem Feld. „Abbrechen“ und Escape fragen, wenn etwas getippt ist (`app/leave.rs`).
 Beleg: Gerät, 25.12.2026 (Termin anlegen, die Erinnerung kommt zur Minute; `ablaeufe/ober.txt`); Serien und fremde `.ics`-Dateien: Linux und
 QEMU/KVM mit dem Gerätepaket, 25.12.2026.
 
@@ -257,13 +264,18 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen. Netzfrei
 | Webadresse | Frage mit dem Namen der Seite, dann `launcher.resolve` und `launcher.start`; Warnung ohne Verschlüsselung, bei einem Namen vor „@“ und bei fremden Buchstaben |
 | WLAN-Code | `settings://wifi/join?…` (`ultar-bus`, `NetCode`): Die Einstellungen fragen, erst dann wird verbunden. Das Kennwort steht im Aufruf und im Feld des Dialogs, nie im Bild, in der Zwischenablage oder im Protokoll |
 
-Im Reiter „Dokument“ liest „Text erkennen“ das Blatt, das die Kamera zeigt, geradegerückt wie eine Seite, und bietet den Text zum
-Kopieren an. Die gescannten Seiten liest der Dienst nebenher; ihre Worte liegen im PDF unsichtbar über dem Bild. Wer speichert, bevor
-alles gelesen ist, wartet kurz oder nimmt „Ohne Text speichern“ (`app_text.rs`; Linux, 25.12.2026).
+Im Reiter „Dokument“ hält „Text erkennen“ das Bild an. Gelesen wird das Blatt darauf, geradegerückt wie eine Seite; `scan::Plane` legt
+die Zeilen zurück auf das Standbild, schräg wie das Blatt. Dort wird [ausgewählt und kopiert](helfer.md#text-aus-bildern). Eine schmale
+Leiste, im Fenster oben, am Handy unten, sagt, was kopiert oder markiert ist: „Alles kopieren“ oder „Kopieren“, „Als Tabelle“, „Schließen“
+(`app_still.rs`; Linux, 26.12.2026).
+
+Die gescannten Seiten liest der Dienst nebenher; ihre Worte liegen im PDF unsichtbar über dem Bild. Wer speichert, bevor alles gelesen ist,
+wartet kurz oder nimmt „Ohne Text speichern“ (`app_text.rs`; Linux, 25.12.2026).
 
 ## Schwärzen
 
-Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wörter an oder zieht Bereiche auf.
+Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wörter an oder zieht Bereiche auf. Der PDF-Leser fragt vorher;
+„Abbrechen“ hat dabei die Tastatur, die Eingabetaste allein schwärzt nichts.
 
 | App | Was geschieht | Code |
 |---|---|---|
@@ -272,15 +284,16 @@ Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wör
 
 Bevor der PDF-Leser die neue Datei nimmt, öffnet er sie wieder: Ist eine Fläche nicht schwarz oder ein Wort darin noch lesbar, gibt es
 keine Datei. Bis zum Speichern bringt „Rückgängig“ alles zurück. Beleg: Linux, 25.12.2026, auch an Dateien aus Chrome und LibreOffice.
-Die Tafeln sind freigegeben (25.12.2026), außer `CompactCameraText`: Dort wünscht der Inhaber eine Änderung.
+Die Tafeln sind freigegeben (25.12.2026). Den Umbau, den der Inhaber bei der Kamera wünschte (Text auf dem Standbild), zeigen drei
+Entwürfe: `CompactCameraText`, `CameraText`, `CompactCameraDocument`; ihre Freigabe steht aus.
 
 ## Programme anderer Systeme
 
 | Art | Weg | Beleg |
 |---|---|---|
-| Linux `.deb` | Linux-Bereich auf Basis von Ubuntu, Wayland und X11 | QEMU/KVM, 25.12.2026: `mousepad` und `nedit` (X11) geöffnet, beschrieben, größer und kleiner gezogen, geschlossen, entfernt |
-| Windows `.exe`, `.msi` | Wine im Linux-Bereich, gemeinsame Vorlage (rund 390 MB je App) | QEMU/KVM, 25.12.2026: 7-Zip aus seiner `.msi` und Notepad++ aus seiner `.exe` ebenso; ein Programm mit fester Adresse über 4 GiB, bei 2,7 und 6 GiB Speicher |
-| Android `.apk` | Android-Laufzeit (ART); 256 MB Heap ab 4 GiB Speicher, darunter kleiner | QEMU mit dem Gerätepaket (25.12.2026): Baustein aus dem Store, eigene Prüf-App mit der echten Laufzeit einbauen, vier Rechtefragen, Mitteilung, entfernen. QEMU/KVM, 26.12.2026: eine fremde App mit Bildern (Gravity Defied) geöffnet, bedient, größer und kleiner gezogen, geschlossen, entfernt; eine Prüf-App spricht Deutsch |
+| Linux `.deb` | Linux-Bereich auf Basis von Ubuntu, Wayland und X11 | Gerät (G1), 26.12.2026: `mousepad`, `nedit` (X11), ein GTK-4- und ein Qt-6-Editor eingebaut, geöffnet (Fenster nach 2 bis 4 s), entfernt; `mousepad` größer und kleiner gezogen, ein Menü, am eigenen Kreuz geschlossen. QEMU/KVM, 25.12.2026: `mousepad` und `nedit` auch beschrieben |
+| Windows `.exe`, `.msi` | Wine im Linux-Bereich, gemeinsame Vorlage (rund 390 MB je App) | Gerät (G1), 26.12.2026: 7-Zip aus seiner `.msi` und Notepad++ aus seinem 32-Bit-Installer eingebaut, geöffnet (erstes Fenster nach 40 und 56 s), entfernt. QEMU/KVM, 25.12.2026: beide auch beschrieben, größer und kleiner gezogen, geschlossen; ein Programm mit fester Adresse über 4 GiB, bei 2,7 und 6 GiB Speicher |
+| Android `.apk` | Android-Laufzeit (ART); 256 MB Heap ab 4 GiB Speicher, darunter kleiner | Gerät (G1), 26.12.2026: eigene Prüf-App mit vier Rechtefragen und Mitteilung, eine fremde App mit Bildern (Gravity Defied, Fenster nach 6 s) geöffnet und bedient, eine Prüf-App spricht Deutsch, nichts wird beim Start übersetzt, alle entfernt; Baustein aus dem Store eingebaut (887 MiB). QEMU/KVM, 26.12.2026: Gravity Defied größer und kleiner gezogen, geschlossen |
 
 `ultar-foreign` erkennt die Datei am Inhalt, ein Verwalter bestätigt die Installation, und jedes Programm bekommt seine eigene Zelle.
 Einen unsicheren Modus gibt es nicht. Die Laufzeiten sind signierte Komponenten aus dem Store. Auch diese Programme bekommen Dateien nur
@@ -293,12 +306,15 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | `/data` | sein eigener Ordner. Verknüpfungen darin legt es selbst an, und nur es selbst folgt ihnen (Entscheidung E-11) |
 | `/dev` | `null`, `zero`, `random`, `urandom`, eigene Terminals; `stdin`, `stdout`, `stderr`, `fd`; `shm` ist sein eigenes `/tmp` |
 | Fenster | die Brücke `ultar-wayland`; zieht die Person am Rand, erfährt das Programm „wird gezogen“, sonst bliebe Wine bei seiner Größe |
+| Titelleiste von Windows-Programmen | zeichnet Wine. Gibt ein Programm einem Feld die Tastatur, bevor sein Fenster da ist (Notepad++, 7-Zip), hält Wine das Fenster für unbenutzt, solange es offen ist. Darum hat eine unbenutzte Titelleiste die Farben einer benutzten (`titles` in `ultar-wine-app`) |
+| Dateifenster | das der Person: GTK und Qt fragen das Dateiportal der Brücke (`ultar-wayland`, `files/portal.rs`), Windows-Programme über eine eigene `comdlg32.dll`, Android-Apps über GTK; die Brücke reicht die Frage über den Kanal des Starters weiter (`cellfiles.rs`). Ohne diesen Kanal zeigt das Programm sein eigenes Fenster mit einem leeren Ordner |
 | Signale | Prozesse derselben Kennung dürfen einander wecken und beenden, wie unter Linux (Entscheidung E-12); Wines Server braucht das |
 | Datei der Person | eine Kopie im eigenen Ordner; was das Programm darin speichert, kommt ganz oder gar nicht in die Datei zurück, auch wenn die Zelle gerade endet (Abmelden, Ausschalten). Geht das nicht, bleibt es in `Ultar-unsaved` in seinem Ordner, und eine Mitteilung nennt Datei und Ordner: am Ende des Programms, sonst nach der nächsten Anmeldung (`ultar-launcher`, `unsaved.rs`) |
 | Rechte | Der Dienst läuft als eigener Benutzer, nicht als root, und richtet Geräteknoten und Rechte so ein, dass die App sie lesen darf, obwohl seine eigene Umaske streng ist |
 | Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
 | Feste Adressen | Besteht ein Programm auf einer Adresse, an der in der gemeinsamen Sicht der Speicher der Maschine liegt, gibt ihm der Kern eine eigene Sicht ([Kern](kern.md), „Feste Adressen“). Damit starten auch 64-Bit-Programme für Windows ohne Umzugsdaten (`0x140000000`), und es stört nicht mehr, wenn die Firmware ein Fenster unter 2 GiB belegt |
 | Startabbild von Android | Die Java-Bibliotheken und das Gerüst liegen übersetzt im Baustein (`boot.art`, `api-impl.odex`; `android-ultar/boot-image.sh`), mit ihm signiert und nur lesbar. Beim Start wird nichts mehr übersetzt; der Bau des Bausteins bricht ab, wenn die Laufzeit das Abbild nicht nimmt |
+| Android-Fassung | Android 9 für Apps, die für Android 9 oder neuer gebaut sind, sonst die älteste, die sie zulassen. Fragmente einer App erfahren erst dann, dass sie läuft, wenn sie läuft (`android-ultar/apply.py`, geprüft von `check.py` und `check_lifecycle.py`) |
 | Name und Sprache einer Android-App | im Fenstertitel der Name der App statt ihres Pakets; ihre Texte kommen in der Sprache des Geräts (`ultar-apk-run` reicht sie an die Laufzeit) |
 | Speicher | höchstens 1 GiB, für Android-Apps 2 GiB: Laufzeit, Oberfläche und deren Bibliotheken belegen 870 MiB, bevor die App beginnt, und GTKs Bildleser starten nur, solange 200 MiB frei sind |
 
@@ -311,12 +327,9 @@ abgebrochener Einbau zurücklässt, geht sofort, sonst beim nächsten Start des 
 
 | Lücke | Nummer |
 |---|---|
-| Notepad++ ließ sich mit dem Gerätepaket einbauen, endete aber beim Start (QEMU/KVM, 25.12.2026). Ein abgebrochener erster Start blieb halb liegen, das ist behoben; der Lauf damit steht aus | OFFEN-PLAN 2.19 |
-| Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
+| Dateifenster: Bis zum Paket mit 71386f356 bekam am Ultar-Kern kein Linux- und kein Windows-Programm das Dateifenster des Systems, sondern sein eigenes mit einem leeren Ordner; wer es abbrach, ließ ein GTK-4-Programm oder eine Android-App hängen (326b77a3d). Behoben; am Gerät steht der Durchgang mit einem Paket danach aus | OFFEN-PLAN 9.6d |
 | Der Android-Baustein im Store ist noch der alte: Damit übersetzt jede App ihr Startabbild bei jedem Start (24 bis 27 Sekunden), spricht Englisch und trägt den Namen ihres Pakets. Der neue ist gebaut und geprüft; signieren muss ihn der Freigabe-Server | OFFEN-PLAN 2.23 |
-| Von fremden Android-Apps lief bisher eine, ein kleines Spiel; größere sind nicht geprüft. Arabische Texte ordnet die Laufzeit von links nach rechts an | OFFEN-PLAN 3.1 |
-| Linux-Programme mit Qt 6 blieben bis zum 25.12.2026 beim ersten Malen stehen (N-144). Der Kern ist berichtigt; ein Qt-Programm lief damit noch nicht | OFFEN-PLAN 2.20 |
-| Am Gerät ist der Baustein für Linux-Programme eingebaut (aus dem Store, 253 MiB in 48 s, 25.12.2026). Der für Android scheiterte dort, weil die Platte keine Dateien mehr annahm (N-157, behoben), der für Windows fehlt; benutzt wurde dort noch kein Programm eines anderen Systems | OFFEN-PLAN 2.20, 2.21a |
+| Von fremden Android-Apps liefen bisher vier kleine: ein Spiel (Gerät), eine Bilderliste mit androidx, ein Lagesensor- und ein Tipptest (QEMU/KVM, 26.12.2026). Damit solche mit androidx laufen, braucht es den nächsten Baustein. Eine App, die mit Compose zeichnet, zeigt ein leeres Fenster. Arabische Texte ordnet die Laufzeit von links nach rechts an | OFFEN-PLAN 3.1 |
 | Datensicherung: Am Gerät liefen Einrichten, Sichern, Zurückholen und Prüfen (25.12.2026), aber noch mit der alten Wahl des Laufwerks (N-159, behoben) | OFFEN-PLAN 11.23 |
 | Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 

@@ -1,6 +1,6 @@
 //! Repair without a screen: the system of an installed disk written anew from the medium, the data
 //! partition left alone ([`crate::engine::repair`], OFFEN-PLAN P5.7). The way for test media and the remote
-//! installation until the graphical assistant offers it (board `InstallerRepair`, not released yet).
+//! installation; at the screen the assistant offers it ([`crate::repair`]).
 //!
 //! The spec file is the one of [`crate::headless`] with other keys; the line `repair` makes it a
 //! repair:

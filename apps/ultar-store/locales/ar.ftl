@@ -30,10 +30,22 @@ store.section.categories.desc = كل ما في المتجر مرتّب حسب م
 store.badge.installed = مثبَّت
 store.badge.not-installed = غير مثبَّت
 store.badge.update = تحديث متوفّر
-store.badge.chosen = اختير عند التثبيت
+store.badge.chosen = اخترته
+store.badge.no-package = لا حزمة له بعد
 store.badge.running = جارٍ التثبيت…
-store.chosen.title = { $count } من المكوّنات المختارة عند التثبيت لم تُثبَّت بعد
-store.chosen.message = هي مميَّزة في الأسفل. افتح مكوّنًا لتثبيته مع صلاحياته.
+store.card.install = تثبيت…
+store.chosen.title = {count ->
+    [zero] كل ما اخترته عند التثبيت مثبَّت
+    [one] مكوّن واحد اخترته عند التثبيت لم يُثبَّت بعد
+    [two] مكوّنان اخترتهما عند التثبيت لم يُثبَّتا بعد
+    [few] {count} مكوّنات اخترتها عند التثبيت لم تُثبَّت بعد
+    [many] {count} مكوّناً اخترتها عند التثبيت لم تُثبَّت بعد
+   *[other] {count} مكوّن اخترتها عند التثبيت لم تُثبَّت بعد
+}
+store.chosen.message = تجدها في الأسفل بعلامة «اخترته»: افتح صفحة المكوّن لتثبيته مع صلاحياته.
+store.chosen.message-absent = تجدها في الأسفل بعلامة «اخترته»: افتح صفحة المكوّن لتثبيته مع صلاحياته. لا حزمة بعد في هذا المصدر لما يلي: {names}.
+store.chosen.absent.title = ليس لما اخترته عند التثبيت حزمة هنا بعد
+store.chosen.absent.message = {names}: لا يمكن تثبيته من هذا المصدر الآن. حين تتوفّر حزمته ستجد هنا زرّ تثبيته.
 store.open = فتح
 store.aria.open = فتح {name}
 store.aria.details = {name}: التفاصيل
@@ -42,17 +54,22 @@ store.publisher.unverified = {publisher} · غير موثَّق
 store.publisher.verified_from = {publisher} · {source} · موثَّق
 store.publisher.unverified_from = {publisher} · {source} · غير موثَّق
 store.note.sizes = — = تُحسب الأحجام عند التشغيل؛ لا قيمة لها في المواصفة.
-store.note.discover = — = الحجم من الكتالوج عند التشغيل؛ لا قيمة له في المواصفة. التثبيت والإزالة في صفحة التطبيق.
+store.note.discover = — = حجم غير معروف. التثبيت والإزالة في صفحة التطبيق.
 store.size.unknown = —
 
 # صفحة التطبيق
 store.app.install = تثبيت
 store.app.unavailable = غير متوفّر بعد في هذا المصدر.
+store.unknown.title = لم يُعثر على «{name}»
+store.unknown.not-listed = هذا التطبيق ليس في كتالوج هذا المصدر، وليس مثبَّتًا على هذا الجهاز. ربما تغيّر اسمه أو سُحب من المتجر. ابحث في «استكشاف»، أو استخدم مصدرًا بلا إنترنت.
+store.unknown.unreached = لا يستجيب خادم المتجر الآن، وهذا التطبيق ليس في آخر نسخة من الكتالوج. تحقّق من الاتصال وأعد المحاولة، أو استخدم مصدرًا بلا إنترنت.
 store.app.update = تحديث
 store.app.remove = إزالة
 store.app.cancel = إلغاء
 store.app.busy = ممكن بعد انتهاء التثبيت أو التحديث أو الإزالة الجارية.
 store.app.size = الحجم
+store.app.size.system = جزء من النظام
+store.app.size.data = بياناتك: {size}
 store.app.version = الإصدار
 store.app.source = المصدر
 store.app.permissions = الصلاحيات بلغة واضحة
@@ -64,7 +81,7 @@ store.app.installed-version = الإصدار المثبَّت: {version}
 store.app.description = الوصف
 store.app.changes = التغييرات
 store.app.changes.empty = لا سجلّ تغييرات في هذا الكتالوج.
-store.note.app-page = — = الحجم والإصدار من الكتالوج عند التشغيل؛ لا قيمة لهما في المواصفة.
+store.note.app-page = — = غير معروف.
 store.app.free-space = مساحة حرة مطلوبة عند التشغيل
 store.progress.preparing = جارٍ التحضير…
 store.progress.percent = {percent}٪
@@ -82,6 +99,7 @@ store.installed.on-device = المثبَّتة على هذا الجهاز
 store.installed.size = الحجم: {size}
 store.installed.size.measured = الحجم: {size} (مَقيس، مع بياناتك)
 store.installed.size.catalog = الحجم: {size} (بحسب الكتالوج، دون بياناتك)
+store.installed.size.system = جزء من النظام · بياناتك: {size}
 store.installed.last-used = آخر استخدام: {when}
 store.installed.last-used.never = لم يُفتح بعد
 store.installed.empty = لا شيء مثبَّت من المتجر بعد.
@@ -96,7 +114,14 @@ store.updates.apps = تحديثات التطبيقات
 store.updates.system = تحديث النظام
 store.updates.system-desc = يتنقّل النظام بين خانتين، وتختار أنت وقت إعادة التشغيل. تُدار تحديثات النظام من أداة التحديثات.
 store.updates.none = كل شيء محدَّث.
-store.updates.available = {count} تحديثات متوفّرة
+store.updates.available = {count ->
+    [zero] لا تحديثات متوفّرة
+    [one] تحديث واحد متوفّر
+    [two] تحديثان متوفّران
+    [few] {count} تحديثات متوفّرة
+    [many] {count} تحديثًا متوفّرًا
+   *[other] {count} تحديث متوفّر
+}
 store.updates.keep-data = التحديثات تُبقي ما حفظته في التطبيقات.
 store.updates.news = ما الجديد
 store.updates.update-all = تحديث الكل

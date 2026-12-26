@@ -10,6 +10,7 @@ use common::*;
 use keepass::config::{DatabaseConfig, KdfConfig};
 use keepass::{Database, DatabaseKey};
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::A11yNode;
 use ultar_ui::Lang;
 use ultar_web::app::{Browser, Overlay, Paths};
 use ultar_web::chrome::vault::VaultPanel;
@@ -99,7 +100,8 @@ fn unlocked(paths: &Paths, lang: Lang, url: &str) -> Browser<TestEngine> {
 fn texts(b: &mut Browser<TestEngine>) -> Vec<String> {
     let tree = b.ui_mut().a11y_tree();
     let tr = b.ui().translator();
-    let labels = tree.iter().flat_map(|n| [n.name.clone(), n.value.clone()]);
+    let said = |n: &A11yNode| [n.name.clone(), n.value.clone(), n.error.clone()];
+    let labels = tree.iter().flat_map(said);
     let marks = ['\u{2068}', '\u{2069}'];
     labels
         .flatten()
@@ -263,6 +265,7 @@ fn the_forms_are_whole_in_every_language() {
         whole(&mut b, &format!("ober-browser-tresor-leer-{code}"));
         let button = panel(&b).add.unwrap();
         click(&mut b, button);
+        assert!(says(&mut b, "web.vault.new.title") && !says(&mut b, "web.vault.title"));
         whole(&mut b, &format!("ober-browser-tresor-neu-{code}"));
         write_vault(&paths);
         let mut b = unlocked(&paths, lang, "https://bank.example/");

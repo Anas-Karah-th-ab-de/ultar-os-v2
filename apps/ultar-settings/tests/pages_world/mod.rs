@@ -9,6 +9,7 @@ use ultar_settings::service::fake::Shared;
 use ultar_settings::App;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::Rect;
 
 /// The languages every page is looked at in.
 pub const LANGS: [Lang; 3] = [Lang::Ar, Lang::De, Lang::En];
@@ -61,6 +62,35 @@ pub fn dialog_error(app: &App) -> Option<String> {
 /// Everything the page says, translated, one line each.
 pub fn said(app: &mut App) -> String {
     super::groups_world::texts(app).join("\n")
+}
+
+/// Where these words stand on the page, from the top down.
+pub fn places(app: &mut App, words: &str) -> Vec<Rect> {
+    let tree = app.ui.a11y_tree();
+    let tr = app.ui.translator().clone();
+    let bare = |t: &str| t.replace(['\u{2068}', '\u{2069}'], "");
+    let named = tree.iter().filter_map(|n| Some((n.name.as_ref()?, n.rect)));
+    let found = named.filter(|(name, _)| bare(&name.resolve(&tr)) == bare(words));
+    let mut found: Vec<Rect> = found.map(|(_, at)| at).collect();
+    found.sort_by(|a, b| a.y.total_cmp(&b.y));
+    found
+}
+
+/// The words of a catalog key in the language of `app`.
+pub fn word(app: &App, key: &str) -> String {
+    app.ui.translator().t(key).into_owned()
+}
+
+/// Where the element of `act` is.
+pub fn place_of(app: &mut App, act: Act) -> Rect {
+    let id = node(app, act);
+    app.ui.layout();
+    app.ui.rect(id).expect("on the page")
+}
+
+/// `true` when the middle of `a` is as high as the middle of `b`: they stand in one line.
+pub fn in_line(a: Rect, b: Rect) -> bool {
+    (a.center().y - b.center().y).abs() < 2.0
 }
 
 /// Every text of the page that is still a key (a missing translation).

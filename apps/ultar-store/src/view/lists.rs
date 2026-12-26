@@ -121,12 +121,12 @@ pub(crate) fn installed_page(
         Sizing::grow(1),
     )?;
     for entry in &store.installed {
-        let item = ui.add(
-            list,
-            ListItem::new(app_name(store, &entry.id, ui))
-                .sublabel(installed_size_label(store, &entry.id, ui))
-                .icon(rows::catalog_icon(store, &entry.id)),
-        )?;
+        // on a phone the button leaves little room beside it: the size goes on below
+        let line = ListItem::new(app_name(store, &entry.id, ui))
+            .sublabel(installed_size_label(store, &entry.id, ui))
+            .icon(rows::catalog_icon(store, &entry.id))
+            .whole();
+        let item = ui.add(list, line)?;
         hits.bind(item, StoreAction::Open(entry.id.clone()));
         if ultar_brand::base_apps::is_base_app(&entry.id) {
             continue; // base app of the system: stays installed
@@ -227,12 +227,14 @@ fn updates_head(
 
 /// The size line of an installed app: the size the launcher measured (program and the
 /// person's data, named as such), else the signed catalogue's figure for exactly this
-/// version (named as such), else the dash.
-fn installed_size_label(store: &Store, id: &str, ui: &Ui) -> Label {
+/// version (named as such), else the dash. A program that is part of the system is said to be
+/// that, and behind it stands what the person's data in it takes.
+pub(super) fn installed_size_label(store: &Store, id: &str, ui: &Ui) -> Label {
     use crate::state::InstalledSize;
     let (key, bytes) = match store.installed_size(id) {
         Some(InstalledSize::Measured(b)) => ("store.installed.size.measured", Some(b)),
         Some(InstalledSize::Catalogue(b)) => ("store.installed.size.catalog", Some(b)),
+        Some(InstalledSize::InSystem(data)) => ("store.installed.size.system", data),
         None => ("store.installed.size", None),
     };
     Label::key_with(key, &[("size", &size_text(bytes, ui))])

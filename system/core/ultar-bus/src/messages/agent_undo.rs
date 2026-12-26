@@ -103,4 +103,25 @@ mod tests {
         assert_eq!(decode::<Undone>(&encode(&reply).unwrap()).unwrap(), reply);
         assert_eq!((Undo::SERVICE, Undo::METHOD), ("agent", "undo"));
     }
+
+    #[test]
+    fn one_change_is_told_as_one() {
+        use ultar_i18n::{Arg, Lang, Translator};
+        let part = crate::messages::agent::PART;
+        let german = include_str!("../../locales/agent/de.ftl");
+        for (lang, source, all, wanted) in [
+            (Lang::De, german, 1, "Zurückgenommen: 1 von 1 Änderung."),
+            (Lang::De, german, 3, "Zurückgenommen: 1 von 3 Änderungen."),
+            (Lang::En, part.en, 1, "Taken back: 1 of 1 change."),
+            (Lang::En, part.en, 2, "Taken back: 1 of 2 changes."),
+            (Lang::Ar, part.ar, 2, "تم التراجع عن 1 من تغييرين."),
+            (Lang::Ar, part.ar, 3, "تم التراجع عن 1 من 3 تغييرات."),
+            (Lang::Ar, part.ar, 11, "تم التراجع عن 1 من 11 تغييرًا."),
+        ] {
+            let mut tr = Translator::new(lang);
+            tr.add_source(lang, source).unwrap();
+            let args = [("arg0", Arg::Int(1)), ("arg1", Arg::Int(all))];
+            assert_eq!(tr.t_args("agent.undo.done", &args), wanted);
+        }
+    }
 }

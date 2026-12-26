@@ -1,44 +1,10 @@
 //! Reparieren mit Erhalt der Daten (PRE-PRODUCTION-READY P5.7, `engine::repair`).
 mod common;
 use common::*;
-use std::path::Path;
-use ultar_installer_ui::engine::{read_gpt, repair, write, BlockDevice, EngineError, FileDevice};
+use ultar_installer_ui::engine::{read_gpt, repair, EngineError, FileDevice};
 use ultar_installer_ui::wizard::Step;
 use ultar_slots::install::Fill;
 use ultar_slots::SlotTable;
-
-fn installed(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
-    let src = medium(dir);
-    let tgt = used_target(dir, 300 * MIB);
-    let mut w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Summary);
-    w.erase_confirmed = true;
-    let (confirm, plan) = w.confirm_install().expect("confirm");
-    write::execute(&plan, &confirm, &mut |_d: u64, _t: u64| {}).unwrap();
-    (src, tgt)
-}
-
-fn part(tgt: &Path, name: &str) -> ultar_installer_ui::engine::Existing {
-    let info = disk_info(tgt, "Disk");
-    info.table
-        .unwrap()
-        .into_iter()
-        .find(|e| e.name == name)
-        .unwrap()
-}
-
-fn bytes(path: &Path, first: u64, len: u64) -> Vec<u8> {
-    let mut f = FileDevice::open_read(path).unwrap();
-    let mut b = vec![0u8; len as usize];
-    f.read_at(first, &mut b).unwrap();
-    b
-}
-
-fn poke(path: &Path, at: u64, data: &[u8]) {
-    use std::os::unix::fs::FileExt;
-    let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
-    f.write_all_at(data, at).unwrap();
-    f.sync_all().unwrap();
-}
 
 #[test]
 fn repair_rewrites_the_system_and_keeps_data_and_table() {
@@ -125,26 +91,6 @@ fn repair_refuses_other_disks_changed_tables_and_the_medium() {
         Err(EngineError::TargetChanged)
     );
     std::fs::remove_dir_all(dir).unwrap();
-}
-
-/// Puts a kernel image with a start-image signature of `version` (form only, as the installer reads it)
-/// at byte `at` of `path`.
-fn put_kernel(path: &Path, at: u64, version: u64) {
-    let mut img = vec![0u8; 0x400];
-    img[..2].copy_from_slice(b"MZ");
-    img[0x3C] = 0x40;
-    img[0x40..0x44].copy_from_slice(b"PE\0\0");
-    img[0x44..0x46].copy_from_slice(&0x8664u16.to_le_bytes());
-    img[0x54..0x56].copy_from_slice(&0x70u16.to_le_bytes()); // optional header, no directories
-    img[0x58..0x5A].copy_from_slice(&0x20Bu16.to_le_bytes());
-    img[0x58 + 60..0x58 + 64].copy_from_slice(&0x400u32.to_le_bytes()); // size of headers
-    let mut trailer = [0u8; 256];
-    trailer[..4].copy_from_slice(b"UKS2");
-    trailer[4] = 1;
-    trailer[8..16].copy_from_slice(&0x400u64.to_le_bytes());
-    trailer[16..24].copy_from_slice(&version.to_le_bytes());
-    img.extend_from_slice(&trailer);
-    poke(path, at, &img);
 }
 
 #[test]

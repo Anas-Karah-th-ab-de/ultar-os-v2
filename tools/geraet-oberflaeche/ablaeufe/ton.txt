@@ -39,7 +39,7 @@ warte Ausgabegerät :: 20
 merke eingebaut (Lautsprecher|Kopfh.reranschluss|Audioausgang)
 rolle 0.6 0.6 60
 warte =Medien :: 10
-klick Ausgabegerät #-1 @640,0
+klick =Medien @640,0
 klick Ultar-Pruef-HID #-1
 esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 foto musik-im-headset
@@ -52,8 +52,8 @@ esp? hz=52[23]\.\d :: TON STAND
 esp? hz=52[23]\.\d :: TON STAND
 esp? hz=52[23]\.\d :: TON STAND
 root usettings reset accessibility.screen_reader
-klick Ausgabegerät #-1 @640,0
-klick Wie die Ausgabe in Gebrauch #-1
+klick =Medien @640,0
+klick Wie die Ausgabe in Gebrauch #1
 esp? links=-99 :: TON STAND
 foto zurueck
 # Umgekehrt: das Headset ist die Ausgabe in Gebrauch, nur die Musik bleibt in den Lautsprechern
@@ -67,15 +67,15 @@ pause 10
 esp? spielt=1 .* still=0 aussetzer=[01]\b :: TON STAND
 rolle 0.6 0.6 60
 warte =Medien :: 10
-klick Ausgabegerät #-1 @640,0
+klick =Medien @640,0
 klick ={eingebaut} #-1
 esp? links=-99 :: TON STAND
 root usettings set accessibility.screen_reader true
 esp? spielt=1 nimmt_auf=\d links=-[1-6]?\d\.\d :: TON STAND
 root usettings reset accessibility.screen_reader
 foto sprache-im-headset
-klick Ausgabegerät #-1 @640,0
-klick Wie die Ausgabe in Gebrauch #-1
+klick =Medien @640,0
+klick Wie die Ausgabe in Gebrauch #1
 rolle 0.6 0.6 -60
 warte Lautstärke :: 10
 klick Ausgabegerät @640,0

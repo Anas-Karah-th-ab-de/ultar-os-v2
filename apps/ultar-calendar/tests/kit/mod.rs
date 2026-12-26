@@ -9,13 +9,14 @@ use std::rc::Rc;
 use ultar_bus::messages::calendar::{
     CalendarOutcome, Date, Entry, ImportReply, Occurrence, Put, Range, RangeReply,
 };
+use ultar_calendar::fields::Field;
 use ultar_calendar::port::{called_off, unreachable, Answer, Ask, Port};
 use ultar_calendar::view::Target;
 use ultar_calendar::{i18n, CalendarApp, Now};
 use ultar_i18n::Lang;
 use ultar_ical::zone::Zone;
 use ultar_ui::audit;
-use ultar_ui::event::{Action, ActionKind};
+use ultar_ui::event::{Action, ActionKind, Event};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
@@ -259,5 +260,19 @@ pub fn event(title: &str, date: Date, start_minute: u16, duration_minutes: u32) 
         duration_minutes,
         zone: "Europe/Berlin".into(),
         ..Entry::default()
+    }
+}
+
+/// A field of the form.
+pub const fn field(field: Field) -> Target {
+    Target::Form(field)
+}
+
+/// Gives the window `events`, as it gets them from the person.
+pub fn happens(app: &mut CalendarApp, events: &[Event]) {
+    for event in events {
+        let actions = app.ui.handle(*event).actions;
+        app.actions(actions).unwrap();
+        app.poll().unwrap();
     }
 }

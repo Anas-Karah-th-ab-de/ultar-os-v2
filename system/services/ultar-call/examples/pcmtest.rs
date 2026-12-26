@@ -19,6 +19,9 @@ use ultar_hal_linux::sound::node::{self, Position};
 /// sound, 48 ms of packets on their way to a USB card, and what this program lags (frames).
 const HOLDS_MOST: u64 = 9600 + 2400 + 2304 + 960;
 
+/// What a node without a microphone (a display) answers to someone who wants to record.
+const ENODEV: i32 = 19;
+
 /// What the node said about its places while the tone played.
 #[derive(Default)]
 struct Places {
@@ -96,7 +99,7 @@ fn first_node() -> String {
     node.to_string_lossy().into_owned()
 }
 
-fn stop(what: &str) {
+fn stop(what: &str) -> ! {
     println!("PCM: FEHLER {what}");
     std::process::exit(1);
 }
@@ -216,7 +219,13 @@ fn directions(node: &str, output_only: bool) -> Result<(), String> {
     if records(&play) {
         return Err("the microphone runs although nobody records".into());
     }
-    let mut mic = open(true, false).map_err(|e| format!("open {node} to record beside it: {e}"))?;
+    let mut mic = match open(true, false) {
+        Err(e) if output_only && e.raw_os_error() == Some(ENODEV) => {
+            println!("PCM: a display, it plays only");
+            return Ok(());
+        }
+        opened => opened.map_err(|e| format!("open {node} to record beside it: {e}"))?,
+    };
     if !bad(mic.write(&[0; 64])) {
         return Err("a descriptor that only records can be written".into());
     }
@@ -250,23 +259,20 @@ fn records(f: &std::fs::File) -> bool {
         .is_some_and(|(now, before)| now > before + 4_800)
 }
 
-/// Opens the streams without blocking; a second open must be refused (one opener).
+/// Opens the streams without blocking; a second open must be refused (one opener). A display has only the one to play.
 fn open_streams(node: &str) -> std::fs::File {
-    let f = match std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(0o4000)
-        .open(node)
-    {
-        Ok(f) => f,
-        Err(e) => {
-            println!("PCM: FEHLER open {node}: {e}");
-            std::process::exit(1);
-        }
+    let open = |read: bool| {
+        let mut how = std::fs::OpenOptions::new();
+        how.read(read).write(true).custom_flags(0o4000).open(node)
     };
-    if std::fs::OpenOptions::new().read(true).open(node).is_ok() {
-        println!("PCM: FEHLER a second open was allowed");
-        std::process::exit(1);
+    let (records, f) = match open(true) {
+        Err(e) if e.raw_os_error() == Some(ENODEV) => (false, open(false)),
+        f => (true, f),
+    };
+    let f = f.unwrap_or_else(|e| stop(&format!("open {node}: {e}")));
+    let mut again = std::fs::OpenOptions::new();
+    if again.read(records).write(!records).open(node).is_ok() {
+        stop("a second open was allowed");
     }
     f
 }

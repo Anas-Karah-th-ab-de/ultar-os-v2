@@ -4,9 +4,9 @@
     apply.py ATL_SOURCE_DIR ART_SOURCE_DIR
 
 Adds android/atl/UltarSystem.java and UltarDevices.java and wires the permissions, the
-notifications, the name in the window's title and the language of the texts in at ten places,
-each found by the line it follows; the programs of ATL and ART ask for room below 2 GiB first
-of all (ROOM). A place that is not found is an error: a new version is then looked at by a
+notifications, the name in the window's title, the language of the texts, the version of Android
+and the life of the fragments in, each place found by the line it follows; the programs of ATL and
+ART ask for room below 2 GiB first of all (ROOM). A place that is not found is an error: a new version is then looked at by a
 person, nothing is patched half. Running it twice changes nothing.
 
 The position (LocationManager.getLastKnownLocation), the contacts (ContentResolver.query)
@@ -210,6 +210,42 @@ def language(api):
     ])
 
 
+def version(api):
+    """An app made for Android 9 (API 28) or newer finds Android 9, or the oldest version it runs on if that is newer.
+    ATL told every app its oldest one: pictures an app of today keeps for newer versions only were not there, and it
+    ended. Beyond 28 the apps with androidx learn their own state in a way ATL does not know, and one made for less
+    meets places its old libraries look for and ATL does not have: that one goes on finding its oldest."""
+    edit(api / "android" / "atl" / "EarlyPackageParser.java", [
+        ('parser.getName().equals("uses-sdk")) {', [
+            "\t\t\t\t\t\tint least = 0; // Ultar OS (android.atl.UltarSystem)",
+            "\t\t\t\t\t\tfor (int i = 0; i < parser.getAttributeCount(); i++)",
+            '\t\t\t\t\t\t\tif (parser.getAttributeName(i).equals("targetSdkVersion") && parser.getAttributeIntValue(i, 0) >= 28)',
+            "\t\t\t\t\t\t\t\tleast = 28;",
+        ], False),
+        ('if (parser.getAttributeName(i).equals("minSdkVersion")) {', [
+            "\t\t\t\t\t\t\t\treturn Math.max(parser.getAttributeIntValue(i, def), least);",
+        ], True),
+    ])
+
+
+def lifecycle(api):
+    """A fragment follows its activity: that this one is created, started and resumed it hears when the activity is
+    that far. ATL told it everything at once, while the activity was still being created. The apps with androidx of
+    2019 to 2021 learn their own state from such a fragment and ended at the start ("Restarter must be created only
+    during owner's initialization stage"). The steps for Activity.java."""
+    edit(api / "android" / "app" / "FragmentTransaction.java", [
+        ("\t\tfragment.onViewCreated(fragment.view, null);", ["\t\tif (activity.ultarStage >= 1) // Ultar OS (android.atl.UltarSystem): else the activity tells it"], False),
+        ("\t\tfragment.onActivityCreated(null);", ["\t\tif (activity.ultarStage >= 2)"], False),
+        ("\t\tfragment.onStart();", ["\t\tif (activity.ultarStage >= 3)"], False),
+    ])
+    said = {"onPostCreate": 1, "onStart": 2, "onResume": 3, "onPause": 2, "onStop": 1, "onDestroy": 0}
+    steps = [('"- %s - yay!"' % name, ["\t\tultarStage = %d;" % stage], False) for name, stage in said.items()]
+    steps[0][1].extend(["\t\tfor (Fragment fragment : new ArrayList<>(fragments))", "\t\t\tfragment.onActivityCreated(null);"])
+    return steps + [("List<Fragment> fragments = new ArrayList<>();", [
+        "\tint ultarStage = 0; // Ultar OS: how far this activity is (1 created, 2 started, 3 resumed)",
+    ], False)]
+
+
 def main():
     if len(sys.argv) != 3:
         fail("usage: apply.py ATL_SOURCE_DIR ART_SOURCE_DIR")
@@ -247,7 +283,7 @@ def main():
             "",
             "\tpublic void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {",
         ], True))
-    edit(activity, steps)
+    edit(activity, steps + lifecycle(api))
     edit(api / "android" / "app" / "NotificationManager.java", [
         ("public void notify(String tag, int id, Notification notification) {", [
             "\t\tif (android.atl.UltarSystem.enabled()) { // Ultar OS: the system's notification service",
@@ -268,6 +304,7 @@ def main():
     ])
     title(api)
     language(api)
+    version(api)
     edit(dalvikvm, [
         ("#include <signal.h>", ["#include <sys/mman.h>"], False),
         ("int main(int argc, char** argv) {", room("reinterpret_cast<void*>(0x10000000)"), False),

@@ -52,6 +52,47 @@ fn without_a_model_a_fixed_command_works_and_anything_else_gets_the_help_text() 
     );
 }
 
+/// The time is on every clock: with a model or without one, nobody waits for it. Anything else that
+/// needs the day gets it with the request.
+#[test]
+fn the_clock_answers_for_the_time_and_every_ask_names_it() {
+    struct Clock;
+    impl Toolbox for Clock {
+        fn run(&self, _: &Call) -> tools::Outcome {
+            (StepOutcome::Done, "ok".to_owned())
+        }
+        fn now(&self) -> Option<crate::clock::Now> {
+            crate::clock::at(1_798_252_019, "Europe/Berlin")
+        }
+        fn audit(&self, _: &crate::audit::Entry) -> bool {
+            true
+        }
+    }
+    #[derive(Default)]
+    struct Asked(RefCell<Vec<String>>);
+    impl Thinker for Asked {
+        fn think(&self, _: &str, prompt: &str) -> Option<String> {
+            self.0.borrow_mut().push(prompt.to_owned());
+            Some(r#"{"say":"In sechs Tagen."}"#.to_owned())
+        }
+    }
+    let asked = Asked::default();
+    for brain in [Brain::Minimal, Brain::Local] {
+        let a = answer("Wie spät ist es?", brain, &asked, &Clock, &open());
+        assert_eq!((&*a.text.key, a.steps.len()), ("agent.tells.now", 0));
+    }
+    assert!(asked.0.borrow().is_empty(), "no model was asked");
+    let when = "Wann ist Neujahr?";
+    let a = answer(when, Brain::Local, &asked, &Clock, &open());
+    assert_eq!(a.text.key, "agent.says");
+    let now = "(It is now Saturday, 26 December 2026, 03:26, time zone Europe/Berlin (UTC+01:00).)";
+    assert!(asked.0.borrow()[0].contains(now));
+    // a clock that was never set says nothing: the model is asked as before
+    let a = answer("Wie spät ist es?", Brain::Local, &asked, &Notes::default(), &open());
+    assert_eq!((&*a.text.key, asked.0.borrow().len()), ("agent.says", 2));
+    assert!(!asked.0.borrow()[1].contains("It is now"));
+}
+
 /// Nothing is asked of a model, and nothing is opened instead.
 #[test]
 fn without_a_paired_device_nothing_is_sent_to_one() {
