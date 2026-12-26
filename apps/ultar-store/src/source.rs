@@ -331,6 +331,8 @@ mod tests {
         let found = find_sources(&media, &trusted);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].dir, stick);
+        // the folder is no name for a person: without the bus it is some USB drive
+        assert_eq!(found[0].drive, OnDrive::default());
         assert_eq!(found[0].refused, None);
         assert!(found[0].has_catalog);
         let files = package_files(&stick);
