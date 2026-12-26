@@ -67,8 +67,7 @@ pub fn place(
 /// Whether the tag of `badge` hangs at the right. The headers GTK draws follow the reading direction,
 /// and so does the tag; Wine draws the buttons of its windows at the right in every language, and the
 /// tag would lie over them.
-fn at_right(badge: Badge, rtl: bool) -> bool {
-    // physical
+fn at_max_x(badge: Badge, rtl: bool) -> bool {
     rtl && badge != Badge::Windows
 }
 
@@ -116,7 +115,7 @@ pub fn paint(state: &State, o: &Output, w: &Window, frame: &mut Image, clip: &Re
     let size = (image.width() as i32, image.height() as i32);
     let gaps = (px(ABOVE as f32), px(Space::S8.points()));
     let screen = Rect::new(0, 0, frame.width() as i32, frame.height() as i32);
-    let at = place(f, size, screen, gaps, at_right(key.badge, state.rtl())); // physical
+    let at = place(f, size, screen, gaps, at_max_x(key.badge, state.rtl()));
     pixels::blend(frame, at.x, at.y, image, image.bounds(), clip);
 }
 
@@ -145,8 +144,8 @@ mod tests {
 
     #[test]
     fn the_tag_leaves_the_buttons_of_a_windows_program_free() {
-        assert!(at_right(Badge::Linux, true) && at_right(Badge::Android, true));
-        assert!(!at_right(Badge::Windows, true), "Wine's buttons are there");
-        assert!(!at_right(Badge::Linux, false));
+        assert!(at_max_x(Badge::Linux, true) && at_max_x(Badge::Android, true));
+        assert!(!at_max_x(Badge::Windows, true), "Wine's buttons are there");
+        assert!(!at_max_x(Badge::Linux, false));
     }
 }
