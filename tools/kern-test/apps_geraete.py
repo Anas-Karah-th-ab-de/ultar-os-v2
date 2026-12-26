@@ -64,13 +64,22 @@ def expected_sound(app):
 CARD = "QEMU USB Audio"  # what QEMU's card calls itself
 
 
-def open_list(m):
-    """The list of the outputs. The name of the one in use stands below the page's title too: the click goes to the one
-    in the row of the choice (CI 25.12.2026: the list stayed closed)."""
-    m.click_text("ton-geraet", "Line out", m.row("ton-geraet", "Output device"))
+def open_list(m, press_beside, *names):
+    """The list of the outputs with `names` in it. The button in the row of the choice: the name of the one in use
+    stands below the page's title, too (CI 25.12.2026: the click went there, the list stayed closed). A list that is
+    open stays as it is: one from before the service had seen a card is closed and opened again."""
+    def there():
+        press_beside(m, "ton-geraet", "Output device")
+        m.pump(0.7)
+        if all(m.find("ton-liste", name) for name in names):
+            return True
+        m.key("esc")
+        return False
+
+    m.wait(f"not in the list of the outputs: {names}", there, 40)
 
 
-def two_cards(m):
+def two_cards(m, press_beside):
     """Two sound cards of the same kind, told apart by their serial numbers only: Settings › Sound calls both by the name
     they give themselves. The chosen one is the output in use again when it comes back in another socket, and the other
     one in its old socket is not taken for it."""
@@ -93,9 +102,8 @@ def two_cards(m):
     plug("A", 3)
     m.says("ton-geraet", ["for calls"], 60)  # (there is a choice only with a second device)
     plug("B", 4)
-    m.pump(8)
-    open_list(m)
-    m.says("ton-liste", [CARD, CARD + " 2"], 30)
+    m.pump(6)
+    open_list(m, press_beside, CARD, CARD + " 2")
     m.click_text("ton-liste", CARD + " 2")
     used("the chosen card is not the output in use", CARD + " 2", "Line out")
     pull("A", "B")
@@ -110,7 +118,7 @@ def two_cards(m):
     return "two of a kind by name and number; the chosen one known again in another socket, the other one not taken for it"
 
 
-def moves(m, first, second):
+def moves(m, first, second, press_beside):
     """Music that plays goes on in another card: `first` and `second` are the files of the two. The page of the settings
     that moved it stays open, asks the sound service all the time and watches the microphone: that broke the music up
     (N-166, G1 on 25 December 2026: two thirds of it were silence)."""
@@ -119,8 +127,7 @@ def moves(m, first, second):
     m.wait("no music at the built-in card", lambda: heard(first, 523) >= 2, 30)
     m.start("settings", "settings://sound")
     m.says("ton-geraet", ["for calls"], 60)
-    open_list(m)
-    m.says("ton-liste", [CARD], 30)
+    open_list(m, press_beside, CARD)
     m.click_text("ton-liste", CARD)
     m.wait("no music at the other card", lambda: heard(second, None) >= 2, 60)
     m.pump(14)
