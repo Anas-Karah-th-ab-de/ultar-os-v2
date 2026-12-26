@@ -135,8 +135,11 @@ impl<E: WebEngine> Browser<E> {
         };
         let s = self.ui.env().scale.max(0.1);
         let pos = Point::new(rect.x + c.x as f32 / s, rect.y + c.y as f32 / s);
-        self.ui.open_context_menu(page, pos, Menu::new(items))?;
-        self.state.page.context = Some(c);
+        // (not when something else has been opened above the page meanwhile)
+        let menu = Menu::new(items);
+        if self.ui.open_context_menu(page, pos, menu).is_ok() {
+            self.state.page.context = Some(c);
+        }
         Ok(())
     }
 
