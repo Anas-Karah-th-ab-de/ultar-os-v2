@@ -13,8 +13,9 @@
 #      on its processor: that is the only one for the program that waits for the keys, which got none of them until 25.12.2026. And
 #      one that only computes does not wait at all (3.32)
 # BPS: what the slow disk and the slow stick write in a second. With 300000 the smallest piece takes 220 ms: a fault that holds the keys
-# up for one piece shows then on a host with many other jobs, too (gegenproben.toml). With
-# 200000 a large piece takes 1.3 s, and whoever wants a file waits longer than allowed.
+# up for one piece shows then on a host with many other jobs, too (gegenproben.toml).
+# LAENGSTE: how long whoever wants a file waits at most, in ms (1000). With 300000 two of the smallest pieces take 440 ms, one of the
+# large ones 870: with 600 the gate tells them apart.
 # Needs: mke2fs, mkfs.fat, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -uo pipefail
 cd "$(dirname "$0")/../.."

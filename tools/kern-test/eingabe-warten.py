@@ -25,7 +25,7 @@ WAY = 5             # threads of the machine a key goes through: QEMU, the core 
 # A question for a file waits for two pieces of the one that is stored: 2 x 87 ms on a drive with 750 kB/s, 700 ms with pieces of
 # 256 KiB, 2.8 s with 1 MiB. A program that its host does not run at the right moment waits for the next ones as well
 QUESTION_MAX = 400  # ms on average
-LONGEST_MAX = 1000  # ms for the longest
+LONGEST_MAX = int(os.environ.get("LAENGSTE", 1000))  # ms for the longest
 SPEED_MIN = 50      # % of its speed that a thread that only computes keeps beside one that stores a file
 
 work = tempfile.mkdtemp(prefix="eingabe-")
