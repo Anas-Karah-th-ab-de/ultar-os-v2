@@ -125,6 +125,16 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Je Benutzer höchstens 1024 von jeder Art. Prüfung: `fdtest`.
 - **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an
   einen Faden, der es sperrt, wartet bei ihm, auch wenn andere Fäden es durchlassen; davor beendete es das ganze Programm. Prüfung: `weckertest`.
+- **Anhalten und weiterlaufen** (`signal/stop.rs`, seit 26.12.2026; davor geschah bei diesen Signalen nichts, N-168): `SIGSTOP` und, wenn das
+  Programm nichts anderes will, `SIGTSTP`, `SIGTTIN` und `SIGTTOU` halten einen Prozess mit allen Fäden an. `SIGCONT` lässt ihn weiterlaufen,
+  `SIGKILL` beendet ihn, wie er steht, alles andere wartet. Er bekommt keinen Prozessor (`T` in `/proc`) und nimmt keine Sperre des Kerns mit:
+  Ein Aufruf läuft zu Ende, ein Warten geht darunter weiter. Sein Elternteil erfährt es wie unter Linux (`SIGCHLD`, `wait4`, `waitid`).
+  `setsid` beginnt eine Sitzung, und in eine Gruppe kommt nur, wer zu ihrer Sitzung gehört. `/dev/tty` ist das Terminal der Sitzung (davor
+  immer die Kernkonsole), `ttyname` nennt es (davor keines). Am Pseudoterminal hält Strg+Z den Vordergrund an; wer aus dem Hintergrund liest
+  oder das Terminal umstellt, wird angehalten. So gehen `fg` und `bg` einer Shell. Strenger als Linux, wie bei `kill`: Dieses Anhalten und
+  das `SIGHUP` am Ende einer Shell treffen nur, was sie gestartet hat, nicht jeden in derselben Gruppe. PID 1 hält niemand an. Ein
+  angehaltener Treiber bedient einen Kern, der auf ihn wartet, trotzdem. `ultar-init` schickt einem Dienst nach `SIGTERM` auch `SIGCONT`. Es
+  fehlen `tostop` und das `SIGHUP`, wenn die andere Seite des Terminals schließt. Prüfung: `halttest`, Tor SSH.
 - **Programmlader:** Sein Name in der Programmdatei endet am ersten Nullbyte, wie unter Linux (`proc/loader.rs`).
 - **Warten auf ein Wort im Speicher:** `futex` wie unter Linux, auch zwei Wörter auf einmal, Umhängen und Masken (`syscall/futex.rs`);
   Sperren, die Vorrang vererben, lehnt der Kern ab. Endet der Halter einer Sperre der C-Bibliothek, erfährt es der Nächste
@@ -217,6 +227,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |
 | Neben einem Laufwerk mit 750 kB/s kommt eine Taste nach 10 ms beim Programm an (längste 37 ms), auch während ein stummes USB-Gerät eingerichtet wird, und mit zwei Prozessoren auch neben einem Programm, dessen zweiter Faden auf den schreibenden wartet | QEMU/KVM, 25.12.2026 (`nebenher.sh`); Gerät offen |
 | Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`, OFFEN-PLAN 3.9) |
+| Anhalten und Weiterlaufen mit allen Fäden, aus dem Warten, in Gruppen und am Terminal; Strg+C, Strg+Z, `jobs`, `bg` und `fg` über SSH mit bash und busybox (N-168). `halttest` besteht unverändert unter Linux 6.18 | QEMU/KVM, 26.12.2026 (`halttest`, `ssh-e2e.sh`); Gerät offen |
 
 ## Grenzen
 
@@ -230,7 +241,6 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 118 s statt 409 s und 1 401 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
-| Programme lassen sich nicht anhalten: `SIGSTOP` und Strg+Z im Terminal wirken nicht (N-168) | – |
 | Fragt ein Faden den Kern ständig, kommt ein zeitkritischer Faden desselben Programms zu selten dran: der Tonfaden von `ultar-audiod` am G1 nur etwa alle 50 ms (25.12.2026, abgeleitet aus 20 Aussetzern je Sekunde). Ein Dienst mit so einem Faden fragt den Kern daneben selten und hält Vorrat (aufgefallen bei N-166) | – |
 
 ## Prüfen

@@ -35,6 +35,9 @@ pub(super) fn sys_sigtimedwait(set: u64, info: u64, limit: u64, size: u64) -> Re
     if info != 0 {
         let mut b = vec![0u8; 128];
         b[0..4].copy_from_slice(&(sig as u32).to_le_bytes());
+        if let Some(kid) = told_child(sig) {
+            kid.siginfo(&mut b);
+        }
         put(info, &b);
     }
     Res::Val(sig as i64)

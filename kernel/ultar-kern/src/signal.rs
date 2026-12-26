@@ -3,6 +3,9 @@
 
 use crate::proc::{self, Proc, Procs, State, Wait, PROCS};
 use crate::trap::TrapFrame;
+use stop::{stops, Kid, SIGSTOP};
+
+pub mod stop;
 
 pub const SIGINT: u64 = 2;
 pub const SIGKILL: u64 = 9;
@@ -11,6 +14,7 @@ pub const SIGPIPE: u64 = 13;
 #[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 pub const SIGTERM: u64 = 15;
 pub const SIGCHLD: u64 = 17;
+const SA_NOCLDSTOP: u64 = 1;
 const SA_NOCLDWAIT: u64 = 2;
 const SA_ONSTACK: u64 = 0x0800_0000;
 const SA_RESTART: u64 = 0x1000_0000;
@@ -21,9 +25,9 @@ fn bit(sig: u64) -> u64 {
     1u64 << (sig - 1)
 }
 
-/// Standardverhalten: ignorieren (true) oder beenden (false)
+/// Standardverhalten: ignorieren (true), sonst anhalten (`stop::stops`) oder beenden
 fn default_ignores(sig: u64) -> bool {
-    matches!(sig, 17 | 18 | 19 | 20 | 21 | 22 | 23 | 28)
+    matches!(sig, 17 | 18 | 23 | 28)
 }
 
 /// Signal an einen Faden (`tid`) oder eine Gruppe (`tgid`, tid = 0) senden. Sperre `PROCS` wird gehalten.
@@ -31,8 +35,11 @@ pub fn send_locked(ps: &mut Procs, tgid: u64, tid: u64, sig: u64) -> bool {
     if sig == 0 || sig > 64 {
         return false;
     }
+    stop::before(ps, tgid, sig);
     let Some(lead) = ps.iter().find(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead)) else { return false };
-    let act = lead.g.sigact[sig as usize];
+    let (act, stopped) = (lead.g.sigact[sig as usize], lead.g.stop.on());
+    // (nobody blocks, handles or ignores these two)
+    let must = matches!(sig, SIGKILL | SIGSTOP);
     crate::waitkey::Key::signals(tgid).changed(crate::kernspeed::Src::Signal);
     // von allen Fäden gesperrt: nur vormerken (z. B. für signalfd, sigwait), keine Standardaktion. A signal for one
     // thread waits at that thread, whatever the others let through: a thread that takes such signals itself blocks them,
@@ -41,21 +48,31 @@ pub fn send_locked(ps: &mut Procs, tgid: u64, tid: u64, sig: u64) -> bool {
     // program did not end after abort())
     let to = |p: &Proc| p.tgid == tgid && (tid == 0 || p.pid == tid) && !matches!(p.state, State::Zombie(_) | State::Dead);
     let blocked = |p: &Proc| p.sigmask & bit(sig) != 0;
-    if sig != SIGKILL && ps.iter().any(|p| to(p)) && ps.iter().filter(|p| to(p)).all(|p| blocked(p)) {
+    if !must && ps.iter().any(|p| to(p)) && ps.iter().filter(|p| to(p)).all(|p| blocked(p)) {
         if let Some(p) = ps.iter_mut().find(|p| to(p)) {
             p.pending |= bit(sig);
         }
         return true;
     }
-    if sig != SIGKILL && act.handler == 1 {
+    if !must && act.handler == 1 {
         return true;
     }
-    if sig == SIGKILL || (act.handler == 0 && !default_ignores(sig)) {
-        proc::kill_group(ps, tgid, sig as i32);
-        return true;
-    }
-    if act.handler == 0 {
-        return true;
+    if must || act.handler == 0 {
+        if stops(sig) {
+            if let Some(p) = ps.iter_mut().find(|p| to(p)) {
+                p.g.stop.wish(sig);
+                stop::settle(ps, tgid);
+            }
+            return true;
+        }
+        // (what ends a stopped process waits until it goes on, but for SIGKILL: as on Linux)
+        if sig == SIGKILL || !default_ignores(sig) && !stopped {
+            proc::kill_group(ps, tgid, sig as i32);
+            return true;
+        }
+        if default_ignores(sig) {
+            return true;
+        }
     }
     // Empfänger: gewünschter Faden, sonst einer, der das Signal nicht sperrt
     let idx = ps
@@ -71,17 +88,25 @@ pub fn send_locked(ps: &mut Procs, tgid: u64, tid: u64, sig: u64) -> bool {
     true
 }
 
-/// A child of the process `parent` ended: `SIGCHLD`. `false`: the parent takes none of its children, as on Linux one that
-/// ignores the signal (it gets none then) or set `SA_NOCLDWAIT` (it does).
-pub fn child_ended(ps: &mut Procs, parent: u64) -> bool {
+/// Something became of the process `child`, a child of the process `parent`: `SIGCHLD`. `false`: the parent takes none of
+/// its children that ended, as on Linux one that ignores the signal (it gets none then) or set `SA_NOCLDWAIT` (it does).
+pub fn child_changed(ps: &mut Procs, parent: u64, child: u64, news: stop::News) -> bool {
     let lives = |p: &Proc| p.tgid == parent && !matches!(p.state, State::Zombie(_) | State::Dead);
-    let Some(act) = ps.iter().find(|p| lives(p)).map(|p| p.g.sigact[SIGCHLD as usize]) else { return true };
+    let waits = |p: &Proc| lives(p) && p.pending & bit(SIGCHLD) != 0;
+    let Some(p) = ps.iter().find(|p| lives(p)) else { return true };
+    let act = p.g.sigact[SIGCHLD as usize];
+    let kid = ps.iter().find(|c| c.pid == child).map(|c| Kid::of(c, p, news));
     let ignored = act.handler == 1;
-    if ignored {
+    if ignored || !matches!(news, stop::News::Ended(_)) && act.flags & SA_NOCLDSTOP != 0 {
         // (a thread of it that waits for the child looks again)
         crate::waitkey::Key::signals(parent).changed(crate::kernspeed::Src::Signal);
     } else {
+        // (of the news of several children the signal tells the first: it waits once, as on Linux)
+        let told = ps.iter().any(|p| waits(p));
         send_locked(ps, parent, 0, SIGCHLD);
+        if let Some(p) = ps.iter_mut().find(|p| waits(p) && !told) {
+            p.g.kid = kid;
+        }
     }
     !ignored && act.flags & SA_NOCLDWAIT == 0
 }
@@ -120,9 +145,22 @@ const NEVER_AGAIN: [u64; 8] = [7, 23, 128, 232, 270, 271, 281, 441];
 /// `alarm(1)` around a `poll` or `flock` ended nothing when the look after a second (`proc::recheck`) came in the
 /// same pass (`weckertest`, 25.12.2026).
 pub fn came_meanwhile(p: &mut Proc) {
-    if let Some((_, act)) = due(p) {
+    if let Some(act) = due_but_stops(p) {
         interrupt(p, act.flags & SA_RESTART != 0);
     }
+}
+
+/// As [`due`], but a signal that only stops the process ends no call: the thread stands still where it is, and a wait goes
+/// on with it.
+pub fn due_but_stops(p: &mut Proc) -> Option<proc::SigAct> {
+    while let Some((sig, act)) = due(p) {
+        if act.handler != 0 || !stops(sig) {
+            return Some(act);
+        }
+        p.pending &= !bit(sig);
+        p.g.stop.wish(sig);
+    }
+    None
 }
 
 /// The first signal that waits for the thread `p`, that its mask lets through and that is not ignored.
@@ -149,7 +187,7 @@ pub fn mask_for_wait(mask: u64, size: u64) -> Result<(), i64> {
         // (a call that is made again after a wait has it in force already)
         let now = p.sigmask;
         p.sus_mask.get_or_insert(now);
-        p.sigmask = m & !(bit(SIGKILL) | bit(19));
+        p.sigmask = m & !(bit(SIGKILL) | bit(SIGSTOP));
     });
     Ok(())
 }
@@ -210,19 +248,25 @@ fn frame_bytes(f: &TrapFrame, restorer: u64, sig: u64, old_mask: u64, (alt, faul
 }
 
 /// Offenes Signal zustellen: Rahmen auf den Benutzerstapel legen und `f` auf den Handler umstellen.
-/// Liefert false, wenn nichts zuzustellen war. Bei Standardaktion „beenden“ wird die Gruppe beendet.
+/// Liefert false, wenn nichts zuzustellen war. Bei Standardaktion „beenden“ wird die Gruppe beendet; hält das Signal sie an,
+/// steht das danach in `p.g.stop`, und der Faden darf nicht weiterlaufen.
 pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     if p.g.space.is_none() {
         return Ok(false);
     }
     let ready = p.pending & !p.sigmask;
-    if ready == 0 {
-        return Ok(false);
-    }
     // the first that is not ignored; the ignored ones before it are gone with it
     let first = due(p);
     p.pending &= !(ready & first.map_or(u64::MAX, |(sig, _)| u64::MAX >> (64 - sig)));
-    let Some((sig, act)) = first else { return Ok(false) };
+    let Some((sig, act)) = first else {
+        // (a wait may have ended without one, `stop::settle`: the mask of before it is back)
+        p.sigmask = p.sus_mask.take().unwrap_or(p.sigmask);
+        return Ok(false);
+    };
+    if act.handler == 0 && stops(sig) {
+        p.g.stop.wish(sig);
+        return Ok(false);
+    }
     if act.handler == 0 {
         return Err(sig as i32);
     }
@@ -243,7 +287,10 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     let fx_addr = sp;
     sp -= FRAME as u64;
     let frame = (sp & !15) - 8;
-    let b = frame_bytes(f, act.restorer, sig, old_mask, (&alt, fault), fx_addr);
+    let mut b = frame_bytes(f, act.restorer, sig, old_mask, (&alt, fault), fx_addr);
+    if let Some(kid) = (sig == SIGCHLD).then(|| p.g.kid.take()).flatten() {
+        kid.siginfo(&mut b[INFO..]);
+    }
     let sp_ok = {
         let space = p.space();
         proc::write_user(space, fx_addr, &f.fx) && proc::write_user(space, frame, &b)
@@ -255,7 +302,7 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
         p.sigmask |= bit(sig);
     }
     p.sigmask |= act.mask;
-    p.sigmask &= !(bit(SIGKILL) | bit(19));
+    p.sigmask &= !(bit(SIGKILL) | bit(SIGSTOP));
     if act.flags & SA_RESETHAND != 0 {
         p.g.sigact[sig as usize] = Default::default();
     }
@@ -335,7 +382,7 @@ pub fn sigreturn(p: &mut Proc, f: &mut TrapFrame) -> bool {
             sanitize_fx(&mut f.fx);
         }
     }
-    p.sigmask = r64(&b, 296) & !(bit(SIGKILL) | bit(19));
+    p.sigmask = r64(&b, 296) & !(bit(SIGKILL) | bit(SIGSTOP));
     restore_altstack(p, &b, f.rsp);
     true
 }

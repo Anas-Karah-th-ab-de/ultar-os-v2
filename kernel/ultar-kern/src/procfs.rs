@@ -29,11 +29,12 @@ fn numbers(mut v: Vec<DirEnt>, n: impl ExactSizeIterator<Item = u64>, kind: Kind
     Some(Node::Dir(v))
 }
 
-fn state_char(s: State) -> char {
-    match s {
+fn state_char(p: &list::Info) -> char {
+    match p.state {
+        State::Zombie(_) | State::Exiting | State::Dead => 'Z',
+        _ if p.stopped => 'T',
         State::Ready | State::Running(_) => 'R',
         State::Blocked(_) => 'S',
-        State::Zombie(_) | State::Exiting | State::Dead => 'Z',
     }
 }
 
@@ -252,10 +253,10 @@ pub fn open(path: &str) -> Option<Node> {
                     "{} ({}) {} {} {} {} 0 0 0 0 0 0 0 {} {} {} {} 20 0 {} 0 0 {} {} 0\n",
                     p.pid,
                     &*p.name,
-                    state_char(p.state),
+                    state_char(&p),
                     p.ppid,
                     p.pgid,
-                    p.pgid,
+                    p.sid,
                     p.acct.0.times().0 / 10_000_000,
                     p.acct.0.times().1 / 10_000_000,
                     p.acct.1.times().0 / 10_000_000,
@@ -280,7 +281,7 @@ pub fn open(path: &str) -> Option<Node> {
                 "status" => file(format!(
                     "Name:\t{}\nState:\t{}\nPid:\t{}\nPPid:\t{}\n{}VmRSS:\t{} kB\nThreads:\t{}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
                     &*p.name,
-                    state_char(p.state),
+                    state_char(&p),
                     p.pid,
                     p.ppid,
                     status_ids(p.global),
@@ -401,7 +402,8 @@ pub fn fd_link(d: &crate::proc::Fd, view: &crate::isolation::path::View) -> Stri
         K::Null => String::from("/dev/null"),
         K::Zero => String::from("/dev/zero"),
         K::Random => String::from("/dev/urandom"),
-        K::Pty(..) => String::from("/dev/pts/0"),
+        K::Pty(_, _, e) if e.master => String::from("/dev/ptmx"),
+        K::Pty(_, _, e) => format!("/dev/pts/{}", e.pty.num),
         K::EventFd(..) => String::from("anon_inode:[eventfd]"),
         K::Epoll(..) => String::from("anon_inode:[eventpoll]"),
         K::Inotify(..) => String::from("anon_inode:inotify"),
