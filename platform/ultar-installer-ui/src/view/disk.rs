@@ -4,7 +4,7 @@
 use super::{k, muted, Cx};
 use crate::action::Act;
 use crate::engine::{DiskInfo, EngineError, PartRole, Plan};
-use crate::wizard::{DiskMode, Encryption};
+use crate::wizard::{DiskMode, Encryption, Wizard};
 use ultar_bus::messages::volumes_names::disks_called;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
@@ -83,14 +83,8 @@ pub fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     }
 }
 
-fn disk(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
-    let w = cx.model.wizard.clone();
-    // (the board says which disk it is about where Ultar OS was found)
-    let sub = match w.finds_ultar() {
-        true => Label::name(&super::repair::disk_line(&w, cx.tr)),
-        false => k("installer.disk.sub"),
-    };
-    let (card, head) = card(cx, row, "installer.disk", sub)?;
+/// The choice of the disk (its name and size).
+fn chooser(cx: &mut Cx<'_>, head: NodeId, w: &Wizard) -> Result<(), UiError> {
     let mut options: Vec<Label> = w
         .disks
         .iter()
@@ -107,6 +101,18 @@ fn disk(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
     if w.disks.is_empty() {
         cx.ui.set_disabled(select, true)?;
     }
+    Ok(())
+}
+
+fn disk(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
+    let w = cx.model.wizard.clone();
+    // (the board says which disk it is about where Ultar OS was found)
+    let sub = match w.finds_ultar() {
+        true => Label::name(&super::repair::disk_line(&w, cx.tr)),
+        false => k("installer.disk.sub"),
+    };
+    let (card, head) = card(cx, row, "installer.disk", sub)?;
+    chooser(cx, head, &w)?;
     let body = body(cx, card)?;
     let group = mode_group(&w);
     cx.act(body, group, Act::DiskMode)?;
@@ -159,7 +165,7 @@ fn mode_keys(mode: DiskMode, found: bool) -> (&'static str, &'static str) {
 
 /// The ways of using the disk; "beside" shows the split, it and "manual" need a GPT. Where Ultar OS
 /// is on the disk its repair comes first.
-fn mode_group(w: &crate::wizard::Wizard) -> RadioGroup {
+fn mode_group(w: &Wizard) -> RadioGroup {
     let found = w.finds_ultar();
     let keys: Vec<_> = w.modes().iter().map(|m| mode_keys(*m, found)).collect();
     let names = keys.iter().map(|(name, _)| k(name)).collect();

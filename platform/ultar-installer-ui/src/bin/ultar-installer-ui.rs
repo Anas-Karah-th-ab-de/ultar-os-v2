@@ -197,9 +197,7 @@ fn start(app: &mut InstallerApp, begun: &Begun) -> Option<mpsc::Receiver<Report>
         let _ = progress_tx.send(Ok((d, t)));
     };
     let work: Box<dyn FnOnce() -> Result<(), EngineError> + Send> = match app.take_install() {
-        Some((confirm, plan)) => {
-            Box::new(move || write::execute(&plan, &confirm, &mut progress))
-        }
+        Some((confirm, plan)) => Box::new(move || write::execute(&plan, &confirm, &mut progress)),
         None => {
             let (confirm, plan) = app.take_repair()?;
             Box::new(move || repair::execute(&plan, &confirm, &mut progress))

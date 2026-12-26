@@ -39,7 +39,7 @@ pub(super) fn disk_line(w: &Wizard, tr: &Translator) -> String {
 /// The badge that says what is on the disk.
 pub(super) fn found(w: &Wizard) -> Badge {
     let label = match w.layout.repair.found() {
-        Some(version) => Label::key_with("installer.repair.found.version", &[("version", &version)]),
+        Some(found) => Label::key_with("installer.repair.found.version", &[("version", &found)]),
         None => k("installer.repair.found"),
     };
     Badge::new(label).tone(Tone::Success).with_icon()
@@ -55,7 +55,8 @@ pub(super) fn side(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
     }
     name_field(cx, side)?;
     let key = InfoBar::new(Tone::Warning, k("installer.repair.key"));
-    cx.ui.add(side, key.message(k("installer.repair.key.sub")))?;
+    cx.ui
+        .add(side, key.message(k("installer.repair.key.sub")))?;
     Ok(())
 }
 

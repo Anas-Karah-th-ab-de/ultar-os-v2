@@ -190,7 +190,8 @@ fn not_older(
     }
 }
 
-/// The version of the newest confirmed kernel of the slots on `dst`, whose partitions `place` names.
+/// The version of the newest confirmed kernel of the slots on `dst`; `place` finds a partition by
+/// its name.
 fn installed<'a>(
     dst: &mut dyn BlockDevice,
     place: impl Fn(&str) -> Option<&'a Existing>,

@@ -64,7 +64,7 @@ impl TextField {
     }
 
     /// The same password field with its show button beside its box instead of in it (boards Login,
-    /// LockedOthers, CompactSignIn). It shows the password while it is held, as the one inside does.
+    /// LockedOthers, CompactSignIn). It shows the password while it is held, like the one inside.
     pub fn eye_beside(mut self) -> TextField {
         self.beside = true;
         self

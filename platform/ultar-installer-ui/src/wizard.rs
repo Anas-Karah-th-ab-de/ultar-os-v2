@@ -25,7 +25,7 @@ pub enum DiskMode {
     Beside,
     /// Manual partitioning: create, delete and assign partitions (ESP, slot A/B, data).
     Manual,
-    /// The system of the Ultar OS on the disk written anew, its data left alone ([`crate::repair`]).
+    /// The Ultar OS on the disk written anew, its data left alone ([`crate::repair`]).
     Repair,
 }
 

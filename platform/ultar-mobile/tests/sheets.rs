@@ -40,7 +40,9 @@ fn marks(ui: &Ui) -> Vec<(NodeId, NodeId)> {
     let is_mark = |w: &Widget| matches!(w, Widget::Brick(b) if matches!(b.kind, BrickKind::Grip));
     let marks = nodes(ui).into_iter().filter(|(_, w)| is_mark(w));
     let within = |id| ui.parent(id).and_then(|row| ui.parent(row));
-    marks.filter_map(|(id, _)| Some((id, within(id)?))).collect()
+    marks
+        .filter_map(|(id, _)| Some((id, within(id)?)))
+        .collect()
 }
 
 /// One mark in the middle of the upper edge, above all that is written on the sheet.
@@ -51,8 +53,14 @@ fn has_its_mark(ui: &mut Ui, what: &str) {
     };
     let (mark, sheet) = (ui.rect(mark).unwrap(), ui.rect(sheet).unwrap());
     assert_eq!((mark.w, mark.h), (48.0, 4.0), "{what}");
-    assert!((mark.center().x - PHONE.w / 2.0).abs() < 0.6, "{what}: {mark:?}");
-    assert!(sheet.y < mark.y && mark.y < sheet.y + 24.0, "{what}: {mark:?}");
+    assert!(
+        (mark.center().x - PHONE.w / 2.0).abs() < 0.6,
+        "{what}: {mark:?}"
+    );
+    assert!(
+        sheet.y < mark.y && mark.y < sheet.y + 24.0,
+        "{what}: {mark:?}"
+    );
     let drawn = drawn(ui);
     let on_it = drawn.texts.iter().filter(|t| t.area.y > sheet.y);
     let first = on_it.map(|t| t.area.y).fold(f32::MAX, f32::min);
@@ -100,7 +108,12 @@ fn every_sheet_from_the_bottom_edge_has_its_mark() {
 #[test]
 fn the_two_cards_of_the_home_screen_are_equally_high() {
     for lang in LANGS {
-        for (w, h) in [(320.0, 640.0), (360.0, 640.0), (360.0, 760.0), (412.0, 915.0)] {
+        for (w, h) in [
+            (320.0, 640.0),
+            (360.0, 640.0),
+            (360.0, 760.0),
+            (412.0, 915.0),
+        ] {
             for battery in [true, false] {
                 let mut m = sample(false);
                 m.hardware.battery = battery;
@@ -113,7 +126,10 @@ fn the_two_cards_of_the_home_screen_are_equally_high() {
                 let cards: Vec<_> = cards.map(|(id, _)| ui.rect(id).unwrap()).take(2).collect();
                 let what = format!("{lang} {w} × {h}, battery {battery}: {cards:?}");
                 assert_eq!(cards.len(), 2, "{what}");
-                assert!((cards[0].y, cards[0].h) == (cards[1].y, cards[1].h), "{what}");
+                assert!(
+                    (cards[0].y, cards[0].h) == (cards[1].y, cards[1].h),
+                    "{what}"
+                );
                 assert!((cards[0].w - cards[1].w).abs() < 1.0, "{what}");
             }
         }

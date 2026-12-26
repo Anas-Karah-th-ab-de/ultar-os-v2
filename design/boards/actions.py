@@ -194,7 +194,7 @@ ACTIONS = {
  'installer.drivers.plan': ('Saves the hardware plan to the installation medium or another drive.', '§6 no. 7'),
  'installer.drivers.fetch': ('With a network: fetches newer drivers; without one the button is disabled with the reason.', '§6 no. 7'),
  'installer.disk.select': ('Choice of the disk (name and size).', '§6 no. 10'),
- 'installer.disk.mode': ('Whole disk, beside the existing system, or manual.', '§6 no. 10'),
+ 'installer.disk.mode': ('Whole disk, beside the existing system, or manual. Where Ultar OS is on the disk already: repair it (chosen at first), whole disk, or manual.', '§6 no. 10'),
  'installer.disk.share': ('Sets how much of the free space Ultar OS gets beside the existing system.', '§6 no. 10'),
  'installer.enc.mode': ('No encryption, passphrase, or device chip (TPM, only when usable; otherwise shown disabled with the reason).', '§6 no. 11'),
  'installer.enc.pass': ('Passphrase and its repetition; an error text appears when they differ.', '§6 no. 11'),

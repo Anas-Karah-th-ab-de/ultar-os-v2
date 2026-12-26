@@ -27,7 +27,11 @@ fn over_the_fields(ui: &mut Ui) -> Vec<String> {
     let is_field = |n: &A11yNode| n.role == Role::PasswordField && n.part.is_none();
     let fields = ui.a11y_tree().into_iter().filter(is_field);
     let over = fields.map(|field| {
-        let label = field.name.expect("a name").resolve(ui.translator()).into_owned();
+        let label = field
+            .name
+            .expect("a name")
+            .resolve(ui.translator())
+            .into_owned();
         let whole = field.rect;
         let box_ = whole.bottom() - size::TARGET_TOUCH_MIN;
         let above = |t: &&DrawnText| t.area.y >= whole.y - 0.5 && t.area.bottom() <= box_;
@@ -92,7 +96,11 @@ fn sign_in(s: &LockState, lang: Lang) -> MobileApp {
 
 #[test]
 fn over_a_field_for_a_secret_stands_whose_it_is() {
-    let owner = || Question::Owner(AskOwner { doubt: Doubt::Voice });
+    let owner = || {
+        Question::Owner(AskOwner {
+            doubt: Doubt::Voice,
+        })
+    };
     let settings = || {
         Question::Authenticate(Authenticate {
             app_id: "org.ultar.settings".into(),
@@ -105,17 +113,32 @@ fn over_a_field_for_a_secret_stands_whose_it_is() {
         // the person's, of whom the question is
         for question in [owner(), settings()] {
             let over = over_the_fields(&mut dialog(question.clone(), true, lang));
-            assert!(over.len() == 1 && over[0].contains(NAME), "{lang}: {over:?}");
+            assert!(
+                over.len() == 1 && over[0].contains(NAME),
+                "{lang}: {over:?}"
+            );
             // with nobody to answer it is nobody's: a plain word, no gap where a name would be
             let over = over_the_fields(&mut dialog(question, false, lang));
-            assert!(!over[0].contains("  ") && !over[0].contains("„“"), "{over:?}");
+            assert!(
+                !over[0].contains("  ") && !over[0].contains("„“"),
+                "{over:?}"
+            );
             assert_eq!(over[0].trim(), over[0], "{lang}");
         }
         // a drive's: one to open it, two that differ for a new one
-        assert_eq!(over_the_fields(&mut dialog(drive(DriveSecret::Open), true, lang)).len(), 1);
+        assert_eq!(
+            over_the_fields(&mut dialog(drive(DriveSecret::Open), true, lang)).len(),
+            1
+        );
         let new = over_the_fields(&mut dialog(drive(DriveSecret::New), true, lang));
         assert!(new.len() == 2 && new[0] != new[1], "{lang}: {new:?}");
-        // signing in: the chosen person's, by the way they sign in
+    }
+}
+
+/// Signing in: the chosen person's, by the way they sign in.
+#[test]
+fn the_sign_in_says_whose_password_or_pin_it_asks() {
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
         let mut said = Vec::new();
         for method in [Method::Password, Method::Pin] {
             let mut s = LockState {
@@ -126,7 +149,10 @@ fn over_a_field_for_a_secret_stands_whose_it_is() {
             s.choose_user(0);
             s.method = method;
             let over = over_the_fields(sign_in(&s, lang).ui());
-            assert!(over.len() == 1 && over[0].contains(NAME), "{lang}: {over:?}");
+            assert!(
+                over.len() == 1 && over[0].contains(NAME),
+                "{lang}: {over:?}"
+            );
             said.extend(over);
         }
         assert_ne!(said[0], said[1], "{lang}: a PIN is no password");

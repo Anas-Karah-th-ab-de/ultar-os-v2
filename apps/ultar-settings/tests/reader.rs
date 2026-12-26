@@ -51,7 +51,10 @@ fn the_switch_has_an_effect_and_the_keys_are_listed_while_it_reads() {
         // each as the caps of its keys
         let caps = caps(&app);
         assert_eq!(caps.len(), 10, "{lang:?}");
-        assert!(caps.contains(&Badge::key_cap("Super + Alt + S")), "{caps:?}");
+        assert!(
+            caps.contains(&Badge::key_cap("Super + Alt + S")),
+            "{caps:?}"
+        );
         assert_eq!(untranslated(&mut app), Vec::<String>::new(), "{lang:?}");
         shot(&mut app, &format!("ober-bildschirmleser-{}", lang.code()));
     }

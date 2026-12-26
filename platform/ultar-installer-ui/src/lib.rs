@@ -5,8 +5,9 @@
 //! Layers: [`wizard`] (the 16 steps, pure), [`repair`] (its way for an installed Ultar OS),
 //! [`components`] (step 8 rules), [`engine`] (disks: inspect read-only, plan with
 //! `ultar_slots::install`, write only with an [`engine::EraseConfirmation`] or an
-//! [`engine::repair::RepairConfirmation`]), [`view`] (widget trees from `ultar-ui`), [`app`] (clicks),
-//! [`ports`] (device daemon, plan files), [`headless`] (the wizard driven by a spec file, no screen).
+//! [`engine::repair::RepairConfirmation`]), [`view`] (widget trees from `ultar-ui`), [`app`]
+//! (clicks), [`ports`] (device daemon, plan files), [`headless`] (the wizard driven by a spec
+//! file, no screen).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]

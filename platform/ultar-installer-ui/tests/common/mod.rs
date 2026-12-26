@@ -327,7 +327,8 @@ pub fn installed(dir: &Path) -> (PathBuf, PathBuf) {
     let mut w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Summary);
     w.erase_confirmed = true;
     let (confirm, plan) = w.confirm_install().expect("confirm");
-    ultar_installer_ui::engine::write::execute(&plan, &confirm, &mut |_d: u64, _t: u64| {}).unwrap();
+    let mut done = |_d: u64, _t: u64| {};
+    ultar_installer_ui::engine::write::execute(&plan, &confirm, &mut done).expect("written");
     (src, tgt)
 }
 
@@ -358,8 +359,8 @@ pub fn poke(path: &Path, at: u64, data: &[u8]) {
     f.sync_all().unwrap();
 }
 
-/// Puts a kernel image with a start-image signature of `version` (form only, as the installer reads it)
-/// at byte `at` of `path`.
+/// Puts a kernel image with a start-image signature of `version` at byte `at` of `path` (form only,
+/// as the installer reads it).
 pub fn put_kernel(path: &Path, at: u64, version: u64) {
     let mut img = vec![0u8; 0x400];
     img[..2].copy_from_slice(b"MZ");

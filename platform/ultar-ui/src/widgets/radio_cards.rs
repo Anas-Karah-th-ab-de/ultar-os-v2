@@ -26,9 +26,16 @@ const CHOICE_MIN: Space = Space::S48;
 
 impl RadioGroup {
     /// The second line of option `index`: the reason it is not available, else its detail.
-    pub(crate) fn second_line(&self, index: usize) -> Option<&Label> {
+    fn second_line(&self, index: usize) -> Option<&Label> {
         self.reason(index)
             .or_else(|| self.details.get(index).and_then(Option::as_ref))
+    }
+
+    /// What a screen reader says of option `index` besides its name: its badge and its second line.
+    /// All that stands on the card is said: what a choice does belongs to choosing.
+    pub(crate) fn says(&self, index: usize) -> (Option<Label>, Option<Label>) {
+        let badge = self.badge_of(index).map(|badge| badge.label.clone());
+        (badge, self.second_line(index).cloned())
     }
 
     /// Inner spacing (inline, block) of a card of this layout.

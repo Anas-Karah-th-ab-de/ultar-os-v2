@@ -7,7 +7,7 @@ use common::*;
 use std::path::{Path, PathBuf};
 use ultar_i18n::Lang;
 use ultar_installer_ui::action::Act;
-use ultar_installer_ui::engine::{repair, write, EngineError};
+use ultar_installer_ui::engine::{repair, write, EngineError, Existing};
 use ultar_installer_ui::wizard::{DiskMode, Step};
 use ultar_installer_ui::{Exit, InstallerApp};
 use ultar_ui::event::{Action, ActionKind};
@@ -27,7 +27,11 @@ fn before_the_disk(src: &Path, disks: &[(&Path, &str)], lang: Lang) -> Installer
 }
 
 fn press(app: &mut InstallerApp, act: Act) {
-    let node = app.view.registry.node(act).unwrap_or_else(|| panic!("{act:?}"));
+    let node = app
+        .view
+        .registry
+        .node(act)
+        .unwrap_or_else(|| panic!("{act:?}"));
     click(app, node);
 }
 
@@ -57,7 +61,9 @@ fn stops(app: &InstallerApp) -> Option<&'static str> {
 fn said(app: &mut InstallerApp) -> String {
     let tr = app.ui.translator().clone();
     let tree = app.ui.a11y_tree();
-    let labels = tree.iter().flat_map(|n| [&n.name, &n.value, &n.description]);
+    let labels = tree
+        .iter()
+        .flat_map(|n| [&n.name, &n.value, &n.description]);
     let texts = labels.flatten().map(|l| l.resolve(&tr).into_owned());
     let texts = texts.collect::<Vec<_>>().join("\n");
     texts.replace(['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}'], "")
@@ -74,8 +80,28 @@ fn is_whole(app: &mut InstallerApp, what: &str) {
     let (_, drawn) = audit::record(|| ultar_ui::snapshot::render(&mut app.ui).unwrap());
     let problems = audit::problems(&drawn);
     assert!(problems.is_empty(), "{what}: {problems:?}");
-    let raw = said(app).lines().find(|l| l.starts_with("installer.")).map(str::to_owned);
+    let raw = said(app)
+        .lines()
+        .find(|l| l.starts_with("installer."))
+        .map(str::to_owned);
     assert_eq!(raw, None, "{what}");
+}
+
+/// The name as it is shown lets on, and nothing else.
+fn only_its_name_lets_on(app: &mut InstallerApp, called: &str) {
+    for (typed, reason) in [
+        ("", Some("installer.reason.repair_name")),
+        ("nvme0n1", Some("installer.reason.repair_name")),
+        (called, None),
+        (
+            &called[..called.len() - 2],
+            Some("installer.reason.repair_name"),
+        ),
+        (&format!(" {} ", called.to_uppercase()), None),
+    ] {
+        type_name(app, typed);
+        assert_eq!(stops(app), reason, "{called}: {typed:?}");
+    }
 }
 
 #[test]
@@ -89,37 +115,58 @@ fn a_disk_with_ultar_is_offered_its_repair_first_and_its_name_is_typed() {
         press(&mut app, Act::Next);
         let w = &app.model.wizard;
         assert_eq!((w.step, w.layout.mode), (Step::Disk, DiskMode::Repair));
-        assert_eq!(w.modes(), [DiskMode::Repair, DiskMode::Whole, DiskMode::Manual]);
+        assert_eq!(
+            w.modes(),
+            [DiskMode::Repair, DiskMode::Whole, DiskMode::Manual]
+        );
         let page = said(&mut app);
         assert!(page.contains("Ultar OS 0.9.9"), "{lang:?}: {page}");
-        assert!(page.contains("ultar-data") && page.contains("48"), "{lang:?}");
+        assert!(
+            page.contains("ultar-data") && page.contains("48"),
+            "{lang:?}"
+        );
         is_whole(&mut app, &format!("{lang:?}"));
         keep(&mut app, &format!("InstallerRepair-{}", lang.code()));
-        // the name as it is shown, and nothing else
-        for (typed, reason) in [
-            ("", Some("installer.reason.repair_name")),
-            ("nvme0n1", Some("installer.reason.repair_name")),
-            (called, None),
-            (&called[..called.len() - 2], Some("installer.reason.repair_name")),
-            (&format!(" {} ", called.to_uppercase()), None),
-        ] {
-            type_name(&mut app, typed);
-            assert_eq!(stops(&app), reason, "{lang:?}: {typed:?}");
-        }
+        only_its_name_lets_on(&mut app, called);
         press(&mut app, Act::Next);
-        assert_eq!(app.model.wizard.step, Step::Summary, "no account is asked for");
+        assert_eq!(
+            app.model.wizard.step,
+            Step::Summary,
+            "no account is asked for"
+        );
         let sum = said(&mut app);
         assert!(sum.contains(called) && sum.contains("ultar-data"), "{sum}");
         is_whole(&mut app, &format!("{lang:?}, summary"));
-        keep(&mut app, &format!("InstallerRepair-summary-{}", lang.code()));
+        keep(
+            &mut app,
+            &format!("InstallerRepair-summary-{}", lang.code()),
+        );
         for step in [Step::Encryption, Step::Account, Step::TimeZone] {
             assert!(!app.model.wizard.jump(step), "{step:?} is left out");
         }
         press(&mut app, Act::Prev);
-        assert_eq!(app.model.wizard.step, Step::Disk, "back past what is left out");
+        assert_eq!(
+            app.model.wizard.step,
+            Step::Disk,
+            "back past what is left out"
+        );
         assert_eq!(stops(&app), None, "what was typed is still there");
     }
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Where the system's partitions are on `tgt`, in bytes (from, to).
+fn system_of(tgt: &Path) -> Vec<(u64, u64)> {
+    let start = ["ULTAR-EFI", "ULTAR-BOOTCTL"];
+    let slots = [
+        "ultar-kernel-a",
+        "ultar-kernel-b",
+        "ultar-system-a",
+        "ultar-system-b",
+    ];
+    let system = start.into_iter().chain(slots).map(|name| part(tgt, name));
+    let span = |e: Existing| (e.first * 512, e.first * 512 + e.bytes());
+    system.map(span).collect()
 }
 
 /// The whole image before and after: only the system's partitions are other bytes.
@@ -129,7 +176,11 @@ fn a_repair_writes_the_system_and_not_one_byte_of_the_persons_data() {
     let (src, tgt) = installed(&dir);
     let data = part(&tgt, "ultar-data");
     poke(&tgt, data.first * 512 + 4096, b"DATEN-DER-PERSON");
-    poke(&tgt, data.first * 512 + data.bytes() - 16, b"LETZTE-16-BYTES!");
+    poke(
+        &tgt,
+        data.first * 512 + data.bytes() - 16,
+        b"LETZTE-16-BYTES!",
+    );
     // a broken system
     for name in ["ULTAR-EFI", "ultar-system-a", "ultar-kernel-a"] {
         poke(&tgt, part(&tgt, name).first * 512, &[0xEE; 8192]);
@@ -140,7 +191,10 @@ fn a_repair_writes_the_system_and_not_one_byte_of_the_persons_data() {
     press(&mut app, Act::Next);
     type_name(&mut app, "Festplatte");
     press(&mut app, Act::Next);
-    assert!(app.take_repair().is_none(), "nothing before the last button");
+    assert!(
+        app.take_repair().is_none(),
+        "nothing before the last button"
+    );
     assert!(bytes(&tgt, 0, size) == before, "and nothing written");
     press(&mut app, Act::Next);
     assert!(app.take_install().is_none(), "no installation comes of it");
@@ -150,12 +204,7 @@ fn a_repair_writes_the_system_and_not_one_byte_of_the_persons_data() {
     repair::execute(&plan, &confirm, &mut |_d: u64, _t: u64| steps += 1).unwrap();
     assert!(steps > 0);
     let after = bytes(&tgt, 0, size);
-    let system = ["ULTAR-EFI", "ULTAR-BOOTCTL", "ultar-kernel-a", "ultar-kernel-b"];
-    let system = system.into_iter().chain(["ultar-system-a", "ultar-system-b"]);
-    let system: Vec<(u64, u64)> = system
-        .map(|name| part(&tgt, name))
-        .map(|e| (e.first * 512, e.first * 512 + e.bytes()))
-        .collect();
+    let system = system_of(&tgt);
     let mut changed = 0;
     for (at, (a, b)) in before.iter().zip(&after).enumerate() {
         if a != b {
@@ -244,7 +293,10 @@ fn only_a_disk_with_ultar_is_repaired_and_an_older_medium_says_so() {
     type_name(&mut app, "Festplatte");
     assert_eq!(stops(&app), Some("installer.repair.older"));
     let page = said(&mut app);
-    assert!(page.contains("Ultar OS 0.9.14") && page.contains("älter als"), "{page}");
+    assert!(
+        page.contains("Ultar OS 0.9.14") && page.contains("älter als"),
+        "{page}"
+    );
     assert_eq!(sha(&tgt), before);
     std::fs::remove_dir_all(dir).unwrap();
 }

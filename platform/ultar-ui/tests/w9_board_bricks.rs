@@ -1,6 +1,6 @@
 //! Parts that boards approved on 2026-12-26 ask of the toolkit: the show button beside a password
 //! field (Login, LockedOthers, CompactSignIn), the cap of a key (SettingsScreenReader), a badge on
-//! a card of a choice (InstallerRepair) and the mark of a sheet from the bottom edge (phone boards).
+//! a card of a choice (InstallerRepair), the mark of a sheet from the bottom edge (phone boards).
 //! Measured on the painted picture, in both writing directions.
 
 mod common;
@@ -47,7 +47,7 @@ fn inked(canvas: &Canvas, area: Rect, role: ColorRole) -> usize {
         .count()
 }
 
-/// How light the lightest point of `area` is (0 to 765): thin strokes never reach their full colour.
+/// How light the lightest point of `area` is (0 to 765): thin strokes never have their full colour.
 fn lightest(canvas: &Canvas, area: Rect) -> u32 {
     let columns = |y: i32| (area.x as i32..area.right() as i32).map(move |x| (x, y));
     let points = (area.y as i32..area.bottom() as i32).flat_map(columns);
@@ -76,12 +76,14 @@ fn the_show_button_stands_beside_the_field() {
         let beside = ui
             .add_sized(root, field().eye_beside(), Sizing::width(300.0))
             .unwrap();
-        let within = ui
-            .add_sized(root, field(), Sizing::width(300.0))
-            .unwrap();
+        let within = ui.add_sized(root, field(), Sizing::width(300.0)).unwrap();
         ui.layout();
         let (own, plain) = (ui.rect(beside).unwrap(), ui.rect(within).unwrap());
-        assert_eq!((own.w, own.h), (plain.w, plain.h), "{lang:?}: as large as ever");
+        assert_eq!(
+            (own.w, own.h),
+            (plain.w, plain.h),
+            "{lang:?}: as large as ever"
+        );
         let eye = part(&mut ui, beside, 1);
         assert_eq!(eye.name, Some(k("ui.password.show")), "{lang:?}");
         let eye = eye.rect;
@@ -97,9 +99,15 @@ fn the_show_button_stands_beside_the_field() {
             true => (eye.right() + 8.0, eye.right() + 4.0),
             false => (eye.x - 9.0, eye.x - 4.0),
         };
-        assert!(is(&canvas, edge, middle, ColorRole::ControlBorder), "{lang:?}");
+        assert!(
+            is(&canvas, edge, middle, ColorRole::ControlBorder),
+            "{lang:?}"
+        );
         assert!(is(&canvas, gap, middle, ColorRole::Surface), "{lang:?}");
-        assert!(is(&canvas, eye.center().x, eye.y + 1.0, ColorRole::Surface), "{lang:?}");
+        assert!(
+            is(&canvas, eye.center().x, eye.y + 1.0, ColorRole::Surface),
+            "{lang:?}"
+        );
         // the sign itself is drawn like a button's, not like a hint in the field
         let inner = part(&mut ui, within, 1).rect;
         let inner = Rect::new(inner.x + 2.0, inner.y + 2.0, inner.w - 4.0, inner.h - 4.0);
@@ -154,9 +162,21 @@ fn the_cap_of_a_key_reads_from_left_to_right() {
         assert_eq!(at.h, other.h, "{lang:?}: as high as a badge");
         let canvas = render(&mut ui).unwrap();
         let middle = at.center();
-        assert!(is(&canvas, middle.x, at.y, ColorRole::ControlBorder), "{lang:?}");
-        assert!(is(&canvas, at.x + 3.0, middle.y, ColorRole::Surface), "{lang:?}: no fill");
-        let half = |x: f32| inked(&canvas, Rect::new(x, at.y, at.w / 2.0, at.h), ColorRole::Text);
+        assert!(
+            is(&canvas, middle.x, at.y, ColorRole::ControlBorder),
+            "{lang:?}"
+        );
+        assert!(
+            is(&canvas, at.x + 3.0, middle.y, ColorRole::Surface),
+            "{lang:?}: no fill"
+        );
+        let half = |x: f32| {
+            inked(
+                &canvas,
+                Rect::new(x, at.y, at.w / 2.0, at.h),
+                ColorRole::Text,
+            )
+        };
         let (first, last) = (half(at.x), half(middle.x));
         assert!(first > 10 && first > 3 * last, "{lang:?}: {first}, {last}");
         // said as it is written
@@ -171,7 +191,11 @@ fn a_badge_on_a_card_is_seen_and_said() {
     for lang in LANGS {
         let mut ui = page(lang, PHONE);
         let root = ui.root();
-        let names = vec![k("demo.badge.new"), k("demo.badge.beta"), k("demo.badge.online")];
+        let names = vec![
+            k("demo.badge.new"),
+            k("demo.badge.beta"),
+            k("demo.badge.online"),
+        ];
         let badge = Badge::new(k("demo.badge.synced")).tone(Tone::Success);
         let plain = RadioGroup::new(k("demo.password"), names)
             .layout(RadioLayout::Cards)
@@ -205,7 +229,11 @@ fn a_badge_on_a_card_is_seen_and_said() {
 /// to hear of it.
 #[test]
 fn a_sheet_from_the_bottom_edge_has_its_mark() {
-    let pad = || Flex::column().padding(Padding::all(Space::S24)).gap(Space::S12);
+    let pad = || {
+        Flex::column()
+            .padding(Padding::all(Space::S24))
+            .gap(Space::S12)
+    };
     for (size, is_sheet) in [(PHONE, true), (Size::new(1280.0, 800.0), false)] {
         let mut ui = page(Lang::Ar, size);
         let root = ui.root();
@@ -221,7 +249,11 @@ fn a_sheet_from_the_bottom_edge_has_its_mark() {
         let drawn = inked(&canvas, mark, ColorRole::ControlBorder);
         assert_eq!(drawn > 150, is_sheet, "{size:?}: {drawn}");
         let beside = Rect::new(mark.x - 20.0, mark.y, 16.0, mark.h);
-        assert_eq!(inked(&canvas, beside, ColorRole::ControlBorder), 0, "{size:?}");
+        assert_eq!(
+            inked(&canvas, beside, ColorRole::ControlBorder),
+            0,
+            "{size:?}"
+        );
     }
     let mut ui = page(Lang::Ar, PHONE);
     let root = ui.root();

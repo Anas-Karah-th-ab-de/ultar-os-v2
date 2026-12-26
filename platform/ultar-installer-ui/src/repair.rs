@@ -87,8 +87,8 @@ impl Wizard {
         }
     }
 
-    /// Another way of using the disk. Between a repair and an installation the steps behind the disk
-    /// are open again: an installation needs an account, and the one of a repair stays.
+    /// Another way of using the disk. Between a repair and an installation the steps behind the
+    /// disk are open again: an installation needs an account, and the one of a repair stays.
     pub fn set_mode(&mut self, mode: DiskMode) {
         let was = self.repairs();
         self.layout.mode = mode;
@@ -102,12 +102,14 @@ impl Wizard {
     /// Notes what the chosen disk is called in the language of `tr`.
     pub(crate) fn name_disk(&mut self, tr: &Translator) {
         let names: Vec<&str> = self.disks.iter().map(|d| d.name.as_str()).collect();
-        let called = self.disk.and_then(|i| disks_called(&names, tr).into_iter().nth(i));
+        let called = self
+            .disk
+            .and_then(|i| disks_called(&names, tr).into_iter().nth(i));
         self.layout.repair.shown = called.unwrap_or_default();
     }
 
-    /// Whether `step` is left out: a repair asks for no encryption, account and time zone, they stay
-    /// as they are on the disk.
+    /// Whether `step` is left out: a repair asks for no encryption, account and time zone, they
+    /// stay as they are on the disk.
     pub fn skips(&self, step: Step) -> bool {
         self.repairs() && matches!(step, Step::Encryption | Step::Account | Step::TimeZone)
     }
@@ -143,8 +145,8 @@ impl Wizard {
         }
     }
 
-    /// The Repair button on the summary: the confirmation for exactly the chosen disk, only with its
-    /// name typed. Moves to step 15.
+    /// The Repair button on the summary: the confirmation for exactly the chosen disk, only with
+    /// its name typed. Moves to step 15.
     pub fn confirm_repair(&mut self) -> Result<(RepairConfirmation, RepairPlan), &'static str> {
         if self.step != Step::Summary || !self.repairs() {
             return Err("installer.reason.not_summary");

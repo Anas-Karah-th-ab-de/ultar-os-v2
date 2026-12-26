@@ -99,14 +99,21 @@ fn the_apps_that_end_are_shown_with_their_symbols() {
         let mut m = sample(false);
         m.status.session.front = Some(Some("leila".into()));
         m.status.session.accounts = 2;
-        m.windows = open.iter().zip(1..).map(|(app, id)| window(id, app)).collect();
+        m.windows = open
+            .iter()
+            .zip(1..)
+            .map(|(app, id)| window(id, app))
+            .collect();
         m.go(Screen::Quick);
         let mut a = app(lang, ThemeKind::Dark, m);
         tap(&mut a, &Click::Power);
         tap(&mut a, &Click::SignOut);
         a.ui().advance_to(10_000);
         let named = ultar_mobile::model::session::open_apps(&a.model);
-        let named: Vec<App> = named.iter().map(|id| a.model.app(id).unwrap().clone()).collect();
+        let named: Vec<App> = named
+            .iter()
+            .map(|id| a.model.app(id).unwrap().clone())
+            .collect();
         assert_eq!(named.len(), open.len());
         let sheet = a.ui().open_dialog_node().expect("the question");
         for app in named {
@@ -116,7 +123,10 @@ fn the_apps_that_end_are_shown_with_their_symbols() {
             let is_its = |w: &Widget| matches!(w, Widget::Icon(i) if i.icon == app.icon);
             assert!(ui.widget(symbol).is_some_and(is_its), "{lang}: {name:?}");
             let (s, t) = (ui.rect(symbol).unwrap(), ui.rect(text).unwrap());
-            assert!((s.center().y - t.center().y).abs() < 1.0, "{lang}: one line");
+            assert!(
+                (s.center().y - t.center().y).abs() < 1.0,
+                "{lang}: one line"
+            );
             let before = match lang == Lang::Ar {
                 true => s.x >= t.right(),
                 false => s.right() <= t.x,
