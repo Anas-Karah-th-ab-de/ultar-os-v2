@@ -3,7 +3,8 @@
 //! permission in words. A raw id is shown nowhere.
 
 use ultar_i18n::Translator;
-use ultar_ui::icon::family::name_of_id;
+use ultar_ui::icon::family::{app_symbol, name_of_id};
+use ultar_ui::icon::IconId;
 use ultar_ui::widgets::Label;
 
 /// Prefix of the apps of the base system in the shells.
@@ -31,6 +32,12 @@ pub fn app_text(tr: &Translator, id: &str) -> String {
         Some(key) => tr.t(&key).into_owned(),
         None => name_of_id(id),
     }
+}
+
+/// The sign of app `id`, as its symbol carries it; one the system does not know (a program of
+/// another system, an app of the Store) is a package.
+pub fn sign(id: &str) -> IconId {
+    app_symbol(id).map_or(IconId::Package, |(_, sign)| sign)
 }
 
 /// What a permission of the launcher allows (`network`, `ui.capture`).

@@ -15,6 +15,8 @@ use crate::widgets::{Label, MeasureCx, PaintCx};
 const PAD: Space = Space::S12;
 /// Space above the split bar of a card (boards: 8).
 const SPLIT_GAP: Space = Space::S8;
+/// Height of a badge in a card with the space above it (boards: 24 and 4).
+const BADGE: f32 = Space::S24.points() + Space::S4.points();
 /// Space between the lines of a tile.
 const TILE_GAP: Space = Space::S4;
 /// Inner spacing of a compact choice (inline, block).
@@ -27,6 +29,13 @@ impl RadioGroup {
     fn second_line(&self, index: usize) -> Option<&Label> {
         self.reason(index)
             .or_else(|| self.details.get(index).and_then(Option::as_ref))
+    }
+
+    /// What a screen reader says of option `index` besides its name: its badge and its second line.
+    /// All that stands on the card is said: what a choice does belongs to choosing.
+    pub(crate) fn says(&self, index: usize) -> (Option<Label>, Option<Label>) {
+        let badge = self.badge_of(index).map(|badge| badge.label.clone());
+        (badge, self.second_line(index).cloned())
     }
 
     /// Inner spacing (inline, block) of a card of this layout.
@@ -188,6 +197,9 @@ impl RadioGroup {
         if self.picture_of(index).is_some() {
             text += size::ICON + TILE_GAP.points();
         }
+        if self.badge_of(index).is_some() {
+            text += BADGE;
+        }
         match self.layout {
             // Boards: border-box with the two-border edge of the chosen choice.
             RadioLayout::Choices => {
@@ -305,6 +317,10 @@ impl RadioGroup {
                 let h = size::ICON + 2.0 * size::BORDER;
                 let bar = Rect::new(text.x, text.bottom() - h, text.w, h);
                 self.paint_split(p, cx, bar, index);
+            }
+            if let Some(badge) = self.badge_of(index) {
+                let h = Space::S24.points();
+                badge.paint_in(p, cx, Rect::new(text.x, text.bottom() - h, text.w, h));
             }
         }
     }

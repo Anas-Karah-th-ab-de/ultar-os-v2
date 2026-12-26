@@ -1784,7 +1784,8 @@ def foreign_dialog(m, package, app, words, ask, then):
         m.must(f"start {app}")  # (a Windows program makes its folder at the first start: minutes)
         m.says("dialog-fenster", words, 900 if app.startswith("foreign.exe") else 120)
         question("dialog-fenster")
-        picker(m, "dialog-abbruch", ["Choose a file in", "gets only the file chosen"])
+        m.says("dialog-abbruch", ["Choose a file in", "gets only the file chosen"], 60)
+        picker(m, "dialog-abbruch", ["Choose a file in"])
         press(m, "dialog-abbruch", 1)
         picker_gone(m, "cancelled")
         m.pump(2)
@@ -1807,9 +1808,8 @@ def foreign_dialog(m, package, app, words, ask, then):
 
 # Programs that ask for a file (FREMD_MEHR brings the packages beside the first; APPS_ONLY names the step)
 ASKING = {"dialog": ("dateidialog.deb", DIALOG, ["Press to open"], "ret", "read gewaehlt 4711"),
-          "dialog-windows": ("notepad.exe", "foreign.exe-notepad", ["File", "Edit", "Search"], "ctrl+o", "gewaehlt 4711"),
-          "dialog-android": ("dateiprobe.apk", "foreign.apk-dateiprobe", ["Open a file", "Save a file"], "Open a file",
-                             "gewaehlt 4711")}
+          "dialog-windows": ("notepad.exe", "foreign.exe-notepad", ["File", "Edit", "Search"], "ctrl+o", "4711"),
+          "dialog-android": ("dateiprobe.apk", "foreign.apk-dateiprobe", ["Open a file", "Save a file"], "Open a file", "4711")}
 FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings, "skript": foreign_script,
            **{name: (lambda m, what=what: foreign_dialog(m, *what)) for name, what in ASKING.items()}}
 

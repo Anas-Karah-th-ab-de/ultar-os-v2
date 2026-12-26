@@ -69,6 +69,8 @@ pub struct TextField {
     pub(crate) reveal_outside: bool,
     /// `true` while the password is shown by that separate button (a toggle).
     pub(crate) shown: bool,
+    /// `true` when the field's own show button stands beside its box ([`TextField::eye_beside`]).
+    pub(crate) beside: bool,
     /// Action button inside the field at its end edge (icon, accessible name); a click on it
     /// reports `Activated` for the field (boards: the backspace of the phone number field).
     pub(crate) end_action: Option<(crate::icon::IconId, Label)>,
@@ -129,6 +131,7 @@ impl TextField {
             show_label: false,
             reveal_outside: false,
             shown: false,
+            beside: false,
             end_action: None,
             fill: false,
             text: String::new(),
@@ -549,13 +552,14 @@ impl TextField {
     ) {
         let previous = p.set_opacity(v.opacity());
         let field = self.field(rect, cx.mode);
+        let frame = self.frame(field, p.env().direction);
         let bg = if v.hovered && !has_focus {
             ColorRole::Hover
         } else {
             ColorRole::Raised
         };
         let bg = p.color(bg);
-        p.fill(field, Some(Radius::Control), bg);
+        p.fill(frame, Some(Radius::Control), bg);
         // Boards: an error and the field being typed into (pressed, or focused by the
         // pointer) have a 2-point edge in `danger` / `text`; keyboard focus keeps the
         // `control_border` edge and adds the blue focus ring (gold is never a focus colour).
@@ -566,7 +570,7 @@ impl TextField {
             (false, false) => (ColorRole::ControlBorder, p.hairline()),
         };
         let border = p.color(border);
-        p.stroke(field, Some(Radius::Control), width, border);
+        p.stroke(frame, Some(Radius::Control), width, border);
         self.paint_search_parts(p, field);
         if v.loading {
             // Boards: a progress ring in `text_muted` at the start of the field.
@@ -587,7 +591,7 @@ impl TextField {
         if v.focused {
             match self.end_button_rect(field, p.env().direction) {
                 Some(eye) if self.eye_focused => style::focus_ring(p, eye, Radius::Control),
-                _ => style::focus_ring(p, field, Radius::Card),
+                _ => style::focus_ring(p, frame, Radius::Card),
             }
         }
         p.set_opacity(previous);
