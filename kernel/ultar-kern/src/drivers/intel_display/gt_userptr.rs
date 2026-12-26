@@ -52,7 +52,7 @@ pub fn user_pages(dev: &mut Device, addr: u64, len: u64) -> Result<UserPages<Pin
                 for &a in frames {
                     pages.push(screen_page(dev, shown, a).ok_or(Errno::Fault)?);
                 }
-                tell(*idx, shown, &pages);
+                tell(*idx, shown, dev.aperture, &pages);
             }
             Backing::Obj(o, ..) => {
                 uncached &= o.write_combining();
@@ -125,14 +125,15 @@ fn screen_page(dev: &mut Device, (base, surf): (u64, u64), a: u64) -> Option<u64
     ggtt::pte_page(pte).map(|p| p | mark)
 }
 
-/// For the log, once: where the GPU finds the screen.
-fn tell(idx: u8, (base, surf): (u64, u64), pages: &[u64]) {
+/// For the log, once: where the GPU finds the screen, and how far into BAR2 the CPU does.
+fn tell(idx: u8, (base, surf): (u64, u64), bar2: Option<(u64, u64)>, pages: &[u64]) {
     static TOLD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
     if TOLD.swap(true, core::sync::atomic::Ordering::Relaxed) {
         return;
     }
     let first = pages.first().copied().unwrap_or(0);
     let what = if first & DEVICE_MEMORY != 0 { "chip memory" } else { "RAM" };
-    let at = first & !DEVICE_MEMORY;
-    crate::kprintln!("[intel-gt] screen {idx} for the GPU: CPU {base:#x}, GGTT {surf:#x}, {what} {at:#x}");
+    let (at, bar2) = (first & !DEVICE_MEMORY, bar2.map_or(0, |b| b.0));
+    let into = base.wrapping_sub(bar2);
+    crate::kprintln!("[intel-gt] screen {idx} for the GPU: CPU {bar2:#x}+{into:#x}, GGTT {surf:#x}, {what} {at:#x}");
 }
