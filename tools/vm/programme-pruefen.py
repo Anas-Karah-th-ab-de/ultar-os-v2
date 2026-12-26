@@ -40,6 +40,7 @@ NOT_STARTED = {
     'ultar-i18n': 'usage line of the language pack tool, in the same catalogue',
     'ultar-i18n-check': 'comment of that catalogue: a check of the CI',
     'ultar-modelpack': 'ultar-modeld: who made a pack of a model',
+    'ultar-infer': 'ultar-llm (infer.rs): how it names its own compute path, a library inside it',
     'ultar-compat': 'ultar-init starts it where the old Linux base has it (start.rs, COMPAT_BIN)',
     'ultar-ctl': 'ultar-init, ultar-sshd: the control tool of the old Linux base',
     'ultar-shell': 'ultar-init, rescue.rs: a program of the old Linux base it ends when it hangs',
