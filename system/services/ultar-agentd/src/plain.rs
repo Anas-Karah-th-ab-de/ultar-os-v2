@@ -259,7 +259,7 @@ fn add_drive(drives: &mut Vec<TextArg>, name: &str, room: &str) {
     drives.push(TextArg::Verbatim(room.to_owned()));
 }
 
-/// `<id> = <name> (connected)`, by `; `.
+/// `<id> = <name> (connected, phone)`, by `; `; what it is, is for the model.
 fn devices(told: &str) -> Option<Text> {
     if told.is_empty() {
         return Some(Text::key("agent.tells.no_devices"));
@@ -268,9 +268,9 @@ fn devices(told: &str) -> Option<Text> {
     for one in told.split("; ") {
         let (_, device) = one.split_once(" = ")?;
         let (name, how) = device.rsplit_once(" (")?;
-        match how {
-            "connected)" => here.push(name),
-            "not connected)" => away.push(name),
+        match how.trim_end_matches(')').split(", ").next()? {
+            "connected" => here.push(name),
+            "not connected" => away.push(name),
             _ => return None,
         }
     }
@@ -370,14 +370,14 @@ pub(crate) mod tests {
         let one = |told| read("devices", told);
         assert_eq!(one(""), expect("no_devices", &[]));
         assert_eq!(
-            one("a = Phone (connected)"),
+            one("a = Phone (connected, phone)"),
             expect("devices_here", &["Phone"])
         );
         assert_eq!(
             one("a = PC (1) (not connected)"),
             expect("devices_away", &["PC (1)"])
         );
-        let both = "a = Phone (connected); b = PC (not connected); c = TV (connected)";
+        let both = "a = Phone (connected); b = PC (not connected, computer); c = TV (connected)";
         assert_eq!(one(both), expect("devices", &["Phone, TV", "PC"]));
         let one = |told| read("sound_status", told);
         let loud = "volume 55, muted false, output Speakers, true sound";

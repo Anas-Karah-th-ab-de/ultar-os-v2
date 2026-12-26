@@ -172,7 +172,8 @@ impl BusTools<'_> {
                 } else {
                     "not connected"
                 };
-                format!("{} = {} ({how})", p.id, p.name)
+                let kind = crate::toolbox_device::kind_told(p);
+                format!("{} = {} ({how}{kind})", p.id, p.name)
             })
             .collect();
         done(true, &list.join("; "))

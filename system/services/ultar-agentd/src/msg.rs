@@ -1,6 +1,8 @@
 //! The words the smallest help understands, in Arabic, English and German. No model is
 //! involved: a request is matched against these words and nothing else.
 
+use ultar_bus::messages::mesh::DeviceKind;
+
 /// Words that ask to open something, and the apps they can name: `(words, app id)`.
 pub const OPEN: [&str; 7] = ["افتح", "شغّل", "شغل", "open", "start", "öffne", "starte"];
 
@@ -238,6 +240,56 @@ pub const BY_THE_WAY: [&str; 20] = [
     "denn",
     "eigentlich",
     "aktuell",
+];
+/// What people say for a device instead of its name, by its kind, in small letters: "mein Handy".
+pub const KINDS: [(DeviceKind, &[&str]); 4] = [
+    (
+        DeviceKind::Phone,
+        &[
+            "هاتف",
+            "الهاتف",
+            "هاتفي",
+            "جوال",
+            "الجوال",
+            "جوالي",
+            "موبايل",
+            "الموبايل",
+            "موبايلي",
+            "phone",
+            "mobile",
+            "smartphone",
+            "handy",
+            "telefon",
+            "mobiltelefon",
+        ],
+    ),
+    (
+        DeviceKind::Tablet,
+        &["تابلت", "الجهاز اللوحي", "جهازي اللوحي", "tablet"],
+    ),
+    (
+        DeviceKind::Desktop,
+        &[
+            "حاسوب",
+            "الحاسوب",
+            "حاسوبي",
+            "كمبيوتر",
+            "الكمبيوتر",
+            "computer",
+            "pc",
+            "laptop",
+            "notebook",
+            "rechner",
+        ],
+    ),
+    (
+        DeviceKind::Tv,
+        &["تلفاز", "التلفاز", "tv", "television", "fernseher"],
+    ),
+];
+/// Words before it that say whose it is.
+pub const WHOSE: [&str; 9] = [
+    "my", "the", "mein", "meine", "meinem", "meinen", "das", "dem", "den",
 ];
 /// Words that make a request a question about this system.
 pub const HOW: [&str; 9] = [
