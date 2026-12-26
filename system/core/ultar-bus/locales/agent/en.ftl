@@ -13,6 +13,7 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.now = It is {arg0}. Today is {arg1}, {arg2} {arg3} {arg4}.
 agent.tells.battery = Battery: {arg0}%
 agent.tells.battery_charging = Battery: {arg0}%, charging
 agent.tells.no_battery = This device has no battery.

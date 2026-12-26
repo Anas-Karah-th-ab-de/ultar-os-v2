@@ -1,6 +1,7 @@
 //! The tools on the real system: each one is a typed call on the system bus, made with
 //! the helper's own identity. What the bus policy does not allow the helper, it cannot do.
 
+use crate::clock::Now;
 use crate::tools::{self, Call, Outcome, Toolbox};
 use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
@@ -45,6 +46,8 @@ pub struct BusTools<'a> {
     pub reach: String,
     /// What the helper did lately, in words for the model.
     pub lately: String,
+    /// When the request came (`None`: nothing in it asks a model, or the clock is not set).
+    pub now: Option<Now>,
     /// Number of the request (its card).
     pub id: u64,
     /// What was asked, as the card shows it (empty while incognito).
@@ -331,6 +334,10 @@ impl Toolbox for BusTools<'_> {
     fn no_way(&self) -> Option<(Text, bool)> {
         let (text, tries) = self.sofar.no_sheet.lock().ok()?.clone()?;
         Some((text, tries > 1))
+    }
+
+    fn now(&self) -> Option<Now> {
+        self.now.clone()
     }
 
     fn may_recall(&self, request: &str) -> bool {

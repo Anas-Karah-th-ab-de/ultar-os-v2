@@ -13,6 +13,7 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.now = الساعة الآن {arg0}. اليوم {arg1}، {arg2} {arg3} {arg4}.
 agent.tells.battery = البطارية: {arg0}%
 agent.tells.battery_charging = البطارية: {arg0}%، قيد الشحن
 agent.tells.no_battery = لا توجد بطارية في هذا الجهاز.

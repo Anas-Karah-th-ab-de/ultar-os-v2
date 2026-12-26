@@ -13,6 +13,7 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.now = Es ist {arg0}. Heute ist {arg1}, der {arg2}. {arg3} {arg4}.
 agent.tells.battery = Akkustand: {arg0} %
 agent.tells.battery_charging = Akkustand: {arg0} %, wird geladen
 agent.tells.no_battery = Dieses Gerät hat keinen Akku.

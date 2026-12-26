@@ -176,6 +176,9 @@ JSON-Feldes weiter, bis die Zeit ablief (18 von 28 richtig). In einem Schlüssel
 - **Sprache:** Kleine Modelle erzählen das Ergebnis gern englisch oder mischen zwei Schriften in einem arabischen Satz. Jede
   Aufforderung nennt deshalb die Sprache der Anfrage; kommt die Antwort trotzdem in einer anderen, nimmt der Helfer seinen eigenen
   Satz („Erledigt“, Akkustand, Speicher) oder lässt es das Modell einmal wiederholen (`tongue.rs`).
+- **Uhrzeit:** Ein Modell kennt weder Tag noch Zeit. Jede Aufforderung nennt Wochentag, Datum, Uhrzeit und Zeitzone der Person
+  (`clock.rs`), hinter der Frage: Davor stehen nur die Regeln, die das Modell behält. Fragt jemand nur nach Uhrzeit oder Datum, antwortet
+  die Uhr sofort und ohne Modell.
 - **Anrede:** Alles, was Ultar selbst schreibt, duzt. Dem Modell sagt es jede Aufforderung („German (du, never Sie)“, `workshop.rs`).
   Allein in den Regeln am Anfang ging es dem kleinen Modell verloren. Gemessen mit Qwen3 1,7B (Linux, 25.12.2026, 46 Anfragen): Von sechs
   Antworten, die die Person anreden, duzen vier statt zwei; richtig sind 38 statt 37 von 46.
