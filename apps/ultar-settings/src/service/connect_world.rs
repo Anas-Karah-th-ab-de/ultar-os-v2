@@ -36,8 +36,6 @@ pub struct ConnectWorld {
     pub joins: Vec<FakeJoin>,
     /// Outputs (`None`: the call fails).
     pub outputs: Option<Vec<Output>>,
-    /// Nobody chose the one in use.
-    pub output_automatic: bool,
     /// Microphones (`None`: the call fails).
     pub inputs: Option<InputsReply>,
     /// `net.ipv4_trial` (`None`: the service does not tell it).
@@ -57,6 +55,8 @@ pub struct ConnectWorld {
 pub struct RulesWorld {
     /// `audio.routes` (`None`: the call fails).
     pub sound: Option<RoutesReply>,
+    /// Nobody chose the output in use.
+    pub output_automatic: bool,
     /// `net.ipv6` (`None`: no such topic).
     pub ipv6: Option<Ipv6State>,
     /// The rules, the sign-in, the VPN and sharing the internet.

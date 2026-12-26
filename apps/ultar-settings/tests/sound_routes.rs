@@ -170,7 +170,7 @@ fn automatic_names_the_output_it_took() {
     let world = world(&TWO);
     {
         let mut w = world.borrow_mut();
-        w.system.connect.output_automatic = true;
+        w.system.connect.rules.output_automatic = true;
         let list = w.system.connect.outputs.as_mut().unwrap();
         list[0].name.kind = DeviceKind::DisplayPort;
         list[0].name.own = "VX3218".into();

@@ -16,7 +16,7 @@ impl FakeConnect {
     /// The output the person chose; empty: nobody chooses any more.
     fn choose_output(&self, id: String) {
         let mut w = self.0.borrow_mut();
-        w.system.connect.output_automatic = id.is_empty();
+        w.system.connect.rules.output_automatic = id.is_empty();
         if id.is_empty() {
             return;
         }
@@ -346,7 +346,7 @@ impl ConnectPort for FakeConnect {
         let outputs = w.system.connect.outputs.clone();
         Ok(OutputsReply {
             outputs: outputs.ok_or(PortError::Unavailable)?,
-            automatic: w.system.connect.output_automatic,
+            automatic: w.system.connect.rules.output_automatic,
         })
     }
 
