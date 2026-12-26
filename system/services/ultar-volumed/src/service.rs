@@ -98,6 +98,17 @@ pub fn space_of(path: &Path) -> Option<(u64, u64)> {
     ))
 }
 
+/// Whether nothing can be stored on the file system at `path`.
+pub fn only_read(path: &Path) -> bool {
+    // (no test can make the disk it runs on take nothing)
+    #[cfg(debug_assertions)]
+    if path.join(".only-read").exists() {
+        return true;
+    }
+    rustix::fs::statvfs(path)
+        .is_ok_and(|stat| stat.f_flag.contains(rustix::fs::StatVfsMountFlags::RDONLY))
+}
+
 /// A label as a folder name: letters, digits, `-` and `_` only, never empty.
 pub fn folder(label: &str, device: &str) -> String {
     let clean: String = label

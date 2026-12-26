@@ -25,6 +25,7 @@
 
 use crate::appid::AppId;
 use crate::atomic;
+use crate::datadir::{ensure_private_dir, DirError};
 use crate::perm::PermissionSet;
 use crate::profile::ProfileName;
 use sha2::{Digest, Sha256};
@@ -346,10 +347,13 @@ pub struct Store {
 impl Store {
     /// Opens the store in `dir` (created `0700` if missing).
     pub fn open(dir: &Path, range: UidRange) -> Result<Self, StateError> {
-        crate::datadir::ensure_private_dir(dir)
+        ensure_private_dir(dir)
             .map_err(|_| StateError::Io(std::io::ErrorKind::PermissionDenied))?;
-        crate::datadir::ensure_private_dir(&dir.join(MANIFESTS))
-            .map_err(|_| StateError::Io(std::io::ErrorKind::PermissionDenied))?;
+        match ensure_private_dir(&dir.join(MANIFESTS)) {
+            // (the disk takes nothing and has no such folder: no app is installed)
+            Err(DirError::Io(std::io::ErrorKind::ReadOnlyFilesystem)) => {}
+            made => made.map_err(|_| StateError::Io(std::io::ErrorKind::PermissionDenied))?,
+        }
         let file = dir.join(STATE_FILE);
         let mut state = match atomic::read(&file, MAX_STATE_BYTES) {
             Ok(bytes) => {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Disks that fail under the kernel's own NVMe and AHCI drivers (OFFEN-PLAN 7.18, docs/archiv/integration/treiber-sicherheit.md):
 # an unreadable sector, a drive that does not answer in time, and a data disk whose journal cannot be written.
-# IMG=<start image> (out/ultar-kern-esp.img), OUT=<log>. Needs mke2fs and debugfs. Verdict: PLATTEN-FEHLER: ALLES OK.
+# IMG=<start image> (out/ultar-kern-esp.img), OUT=<log>. Needs mke2fs, debugfs, e2fsck. Verdict: PLATTEN-FEHLER: ALLES OK.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 LOG="${OUT:-out/platten-fehler.log}"; mkdir -p "$(dirname "$LOG")"

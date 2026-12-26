@@ -119,7 +119,7 @@ impl World {
             services(&bus, &stop, &starts);
         }
         match tag {
-            "lateauth" => {}
+            "lateauth" | "unreadable" => {}
             "noaccount" => auth(&bus, &stop, &[]),
             "persons" => auth(&bus, &stop, &["anas", "leila"]),
             _ => auth(&bus, &stop, &["anas"]),

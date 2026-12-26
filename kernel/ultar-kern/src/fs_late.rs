@@ -6,13 +6,13 @@
 //! ([`mount_again`]; OFFEN-PLAN 9.10d). Never called from the driver's own thread: the probing reads the
 //! disk, and those reads wait for the driver.
 
-use super::{fs_exfat, fs_ntfs, gpt_entry_size_ok, le32, nur_ram, rd, tmpfs, try_fat, Mnt, MOUNTS};
+use super::{fs_exfat, fs_ntfs, gpt_entry_size_ok, le32, nur_ram, rd, tmpfs, try_fat, Mnt, MOUNTS, RAM};
 use crate::driver::{BlockDev, BLOCK};
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// Disks looked at so far (the start's `mount` saw all that were there).
 static SEEN: AtomicUsize = AtomicUsize::new(usize::MAX);
@@ -150,22 +150,70 @@ pub fn taken_out(path: &str) -> bool {
     path.starts_with("/media/") && LOST.lock().iter().any(|p| path == p || path.strip_prefix(p.as_str()).is_some_and(|r| r.starts_with('/')))
 }
 
-/// Whether the disk that holds `path` takes nothing: a drive below `/media` that is only read (another system's on a
-/// built-in disk, NTFS), or any ext4 that stopped because its journal could not be written (`Ext4::stopped`). Nothing is
-/// stored there – before 24.12.2026 (a stopped `/data`: 25.12.2026) a program got "stored" for a file in memory, gone
-/// at the next start. (Asked for every path: outside `/media` without a look at the disks until one stopped.)
+/// `/data` takes nothing: its partition is mounted and only read, or it is there and not mounted – still encrypted, or damaged.
+static DATA_SHUT: AtomicBool = AtomicBool::new(false);
+
+/// Whether `/data` takes nothing from now on (`fs::data_mount`, `fs::mount`).
+pub fn shut_data(shut: bool) {
+    DATA_SHUT.store(shut, Ordering::Release);
+}
+
+/// Whether `/data` takes nothing ([`shut_data`]).
+pub fn data_shut() -> bool {
+    DATA_SHUT.load(Ordering::Acquire)
+}
+
+/// Whether nobody may write at `path`: the disk that holds it [takes nothing](takes_nothing) – but for a file of the
+/// installation medium, which is written where it lies, and [the folders of init](folder_of_init).
 pub fn only_read(path: &str) -> bool {
-    let media = |p: &str| p.starts_with("/media/");
-    if !media(path) && !crate::ext4::any_stopped() || tmpfs::is_private(path) || nur_ram(path) {
+    takes_nothing(path) && !in_place(path) && !folder_of_init(path)
+}
+
+/// Whether ultar-init asks, the first process, about a folder of a service below a `/data` that is without its file system
+/// (still encrypted, damaged). It may make them, in memory: a service without its folder ends, and the session that can say
+/// what is wrong would not come up. They stay empty – no file is taken there, from nobody ([`takes_nothing`]).
+pub fn folder_of_init(path: &str) -> bool {
+    let below = path.strip_prefix("/data").is_some_and(|r| r.is_empty() || r.starts_with('/'));
+    data_shut() && below && !MOUNTS.lock().iter().any(|(p, _)| p == "/data") && crate::proc::current_group() == 1
+}
+
+/// The disk came to `/data` after all: what was made there in memory before ([`folder_of_init`]) goes. One that the disk does
+/// not have would stay to be seen, and nothing could be put in it.
+pub fn folders_of_init_go() {
+    let made: Vec<String> = RAM.lock().range(String::from("/data/")..).map(|(k, _)| k.clone()).take_while(|k| k.starts_with("/data/")).collect();
+    for k in made.iter().filter(|k| !nur_ram(k)) {
+        tmpfs::discard(k);
+    }
+}
+
+/// Whether the disk that holds `path` takes nothing: a drive below `/media` that is only read (another system's on a
+/// built-in disk, NTFS), a `/data` whose file system cannot be written or was not opened ([`shut_data`]), the start partition
+/// (the kernel alone writes it), or any ext4 that stopped because its journal could not be written (`Ext4::stopped`). Nothing
+/// is stored there – before 24.12.2026 (a stopped `/data`: 25.12.2026; one that cannot be written, the start partition:
+/// 26.12.2026) a program got "stored" for a file in memory, gone at the next start. Only `/` has its layer in memory: the
+/// slot's system is sealed. (Asked for every path: elsewhere without a look at the disks until one stopped.)
+pub fn takes_nothing(path: &str) -> bool {
+    let below = |p: &str| path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'));
+    let data = data_shut() && below("/data");
+    if !path.starts_with("/media/") && !data && !below("/boot/efi") && !crate::ext4::any_stopped() || tmpfs::is_private(path) || nur_ram(path) {
         return false;
     }
-    let holds = |p: &str| p == "/" || path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'));
     let m = MOUNTS.lock();
-    m.iter().filter(|(p, _)| holds(p)).max_by_key(|(p, _)| p.len()).is_some_and(|(p, m)| match m {
-        Mnt::Ext4(x, rw) => x.stopped() || !*rw && media(p),
+    if data && !m.iter().any(|(p, _)| p == "/data") {
+        return true;
+    }
+    m.iter().filter(|(p, _)| p == "/" || below(p)).max_by_key(|(p, _)| p.len()).is_some_and(|(p, m)| match m {
+        Mnt::Ext4(x, rw) => x.stopped() || !*rw && p != "/",
         Mnt::Rw(_) | Mnt::Gone => false,
-        Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => media(p),
+        Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => p != "/",
     })
+}
+
+/// Whether `path` is a file of the installation medium that is written where it lies (`Fat::in_place`).
+fn in_place(path: &str) -> bool {
+    let m = MOUNTS.lock();
+    let rel = |p: &str| path.strip_prefix(p).filter(|r| r.starts_with('/'));
+    m.iter().any(|(p, m)| matches!(m, Mnt::Fat(f) if p != "/" && rel(p).is_some_and(|r| f.in_place(r))))
 }
 
 /// The group of the person's files (`userfiles`, rootfs/etc/ultar/ids.toml): the apps that show them.

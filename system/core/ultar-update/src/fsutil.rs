@@ -1,5 +1,6 @@
 //! Small durable-file helpers: atomic replacement, bounded reads, directory flush.
 
+use crate::error::UpdateError;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -99,6 +100,22 @@ pub fn read_bounded(path: &Path, max: u64) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
+/// Whether it failed because the disk takes nothing (`/data` when its file system cannot be
+/// written).
+pub(crate) fn only_read(e: &UpdateError) -> bool {
+    matches!(e, UpdateError::Io(e) if e.kind() == io::ErrorKind::ReadOnlyFilesystem)
+}
+
+/// What the start wanted to store is left undone on a disk that takes nothing. The daemon still
+/// says what runs and confirms a new release – the start flags are not on that disk –, and the
+/// next start does the rest.
+pub(crate) fn unless_only_read(done: Result<(), UpdateError>) -> Result<(), UpdateError> {
+    match done {
+        Err(e) if only_read(&e) => Ok(()),
+        done => done,
+    }
+}
+
 /// Removes a file; a file that is not there is not an error.
 pub fn remove_if_present(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
@@ -120,6 +137,16 @@ mod tests {
         write_atomic(&path, b"two").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"two");
         assert!(!temp_path(&path).exists());
+    }
+
+    #[test]
+    fn only_a_disk_that_takes_nothing_is_passed_over() {
+        let failed = |errno: rustix::io::Errno| Err(UpdateError::Io(errno.into()));
+        assert!(unless_only_read(failed(rustix::io::Errno::ROFS)).is_ok());
+        for errno in [rustix::io::Errno::NOSPC, rustix::io::Errno::ACCESS] {
+            assert!(unless_only_read(failed(errno)).is_err(), "{errno:?}");
+        }
+        assert!(unless_only_read(Err(UpdateError::StateCorrupt)).is_err());
     }
 
     #[test]

@@ -8,6 +8,8 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static int fails;
@@ -36,6 +38,17 @@ static int control(const char *cmd) {
     return e;
 }
 
+/* /data while nothing is mounted there takes nothing from anybody but the first process, which may make folders (ultar-init) */
+static int nothing_taken(void) {
+    pid_t child = fork();
+    if (child == 0) {
+        int file = open("/data/zu.txt", O_WRONLY | O_CREAT, 0644);
+        _exit(!(file < 0 && errno == EROFS && mkdir("/data/zu", 0755) < 0 && errno == EROFS));
+    }
+    int how = 1;
+    return child > 0 && waitpid(child, &how, 0) == child && how == 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2 || strlen(argv[1]) != 128) {
         printf("usage: crypttest <128 hex digits>\n");
@@ -43,6 +56,10 @@ int main(int argc, char **argv) {
     }
     check("locked before the key", state_is("locked"));
     check("/data not mounted while locked", access("/data/probe.txt", F_OK) != 0);
+    /* (until 26.12.2026 such a file went into memory: gone at the next start, and from /data once it was opened) */
+    check("nothing taken for stored while locked", nothing_taken());
+    int data = mkdir("/data", 0755) == 0 || errno == EEXIST;
+    check("the first process makes a folder there, and no file", data && mkdir("/data/dienst", 0755) == 0 && open("/data/dienst/a", O_WRONLY | O_CREAT, 0644) < 0 && errno == EROFS);
     int raw = open("/dev/ultar/part/ultar-data", O_RDONLY);
     char head[8] = {0};
     check("header node readable", raw >= 0 && pread(raw, head, 8, 0) == 8 && memcmp(head, "LUKS\xba\xbe\x00\x02", 8) == 0);
@@ -58,6 +75,7 @@ int main(int argc, char **argv) {
     snprintf(cmd, sizeof cmd, "open 16777216 %s", argv[1]);
     check("right key accepted", control(cmd) == 0);
     check("open after the key", state_is("open"));
+    check("the folder from before is not on the disk", access("/data/dienst", F_OK) != 0);
     check("second open refused", control(cmd) == -EBUSY);
     char probe[64] = {0};
     int fd = open("/data/probe.txt", O_RDONLY);

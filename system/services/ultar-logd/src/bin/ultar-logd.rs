@@ -161,28 +161,37 @@ fn load_access(
     }
 }
 
+/// What came of `--chain-key-create`.
+enum ChainKey {
+    /// The key is where it was given, or none was asked for; `true`: made at this start.
+    Given(bool),
+    /// The disk takes nothing and holds no key: the records stay in memory, and so does a chain
+    /// that nobody will check.
+    Nowhere,
+}
+
 /// With `--chain-key-create` and a key file: creates the device's own chain key when it is
-/// missing. `Some(true)`: made now; `None`: it could not be made (said in the log).
-fn create_chain_key(args: &DaemonArgs, lang: Lang) -> Option<bool> {
-    match (&args.chain_key, args.chain_key_create) {
-        (Some(SecretSource::File(path)), true) => {
-            match ultar_logd::chainkey::create_if_missing(path) {
-                Ok(made) => Some(made),
-                Err(error) => {
-                    say_detail(lang, Msg::SecretRejected, &error);
-                    None
-                }
-            }
+/// missing. `None`: it could not be made (said in the log).
+fn create_chain_key(args: &DaemonArgs, lang: Lang) -> Option<ChainKey> {
+    let (Some(SecretSource::File(path)), true) = (&args.chain_key, args.chain_key_create) else {
+        return Some(ChainKey::Given(false));
+    };
+    match ultar_logd::chainkey::create_if_missing(path) {
+        Ok(made) => Some(ChainKey::Given(made)),
+        Err(error) => {
+            say_detail(lang, Msg::SecretRejected, &error);
+            (error.kind() == std::io::ErrorKind::ReadOnlyFilesystem).then_some(ChainKey::Nowhere)
         }
-        _ => Some(false),
     }
 }
 
 fn load(args: &DaemonArgs, lang: Lang, runtime: &Runtime) -> Option<Loaded> {
-    let key_created = create_chain_key(args, lang)?;
-    let chain = match &args.chain_key {
-        None => Chain::unkeyed(),
-        Some(source) => Chain::keyed(secret(runtime, source, lang).ok()?.expose()),
+    let made = create_chain_key(args, lang)?;
+    let chain = match (&args.chain_key, &made) {
+        (Some(source), ChainKey::Given(_)) => {
+            Chain::keyed(secret(runtime, source, lang).ok()?.expose())
+        }
+        _ => Chain::unkeyed(),
     };
     let bus_token = match &args.bus_token {
         Some(source @ SecretSource::Fd(_)) => Some(secret(runtime, source, lang).ok()?),
@@ -232,7 +241,7 @@ fn load(args: &DaemonArgs, lang: Lang, runtime: &Runtime) -> Option<Loaded> {
         access,
         listeners,
         bus_token,
-        key_created,
+        key_created: matches!(made, ChainKey::Given(true)),
     })
 }
 

@@ -90,7 +90,8 @@ pub fn quarantine(dir: &Path, name: &str) -> io::Result<String> {
     Ok(format!("{QUARANTINE_DIR}/{name}.0"))
 }
 
-/// Removes temporary files a crash left behind. Returns how many.
+/// Removes temporary files a crash left behind. Returns how many. On a disk that takes nothing
+/// they stay: nobody reads them.
 pub fn remove_stale_temp(dir: &Path) -> io::Result<usize> {
     let mut removed = 0;
     for entry in fs::read_dir(dir)? {
@@ -100,8 +101,13 @@ pub fn remove_stale_temp(dir: &Path) -> io::Result<usize> {
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.ends_with(TEMP_SUFFIX));
         if is_temp && path.is_file() {
-            fs::remove_file(&path)?;
-            removed += 1;
+            match fs::remove_file(&path) {
+                Err(e) if e.kind() == io::ErrorKind::ReadOnlyFilesystem => {}
+                gone => {
+                    gone?;
+                    removed += 1;
+                }
+            }
         }
     }
     Ok(removed)

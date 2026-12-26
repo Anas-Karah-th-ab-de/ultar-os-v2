@@ -701,6 +701,30 @@ neu = 'STOPPED.store(false, Ordering::Release);'
 rot = 'FAIL  /data says that nothing is written any more'
 
 [[probe]]
+tor = ["PLATTEN-FEHLER"]
+fehler = "files on a /data that cannot be written from the start are taken into memory, as if they were stored"
+datei = "kernel/ultar-kern/src/fs_late.rs"
+alt = 'Mnt::Ext4(x, rw) => x.stopped() || !*rw && p != "/",'
+neu = 'Mnt::Ext4(x, rw) => x.stopped() || !*rw && p != "/" && p != "/data",'
+rot = 'FAIL  a feature nobody here knows: /data says that nothing is written'
+
+[[probe]]
+tor = ["PLATTEN-FEHLER"]
+fehler = "files on the start partition are taken into memory, as if they were stored"
+datei = "kernel/ultar-kern/src/fs_late.rs"
+alt = 'Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => p != "/",'
+neu = 'Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => p != "/" && p != "/boot/efi",'
+rot = 'FAIL  .*: /boot/efi says that nothing is written'
+
+[[probe]]
+tor = ["PLATTEN-FEHLER"]
+fehler = "every process makes folders on a /data that has no file system"
+datei = "kernel/ultar-kern/src/fs_late.rs"
+alt = '&& crate::proc::current_group() == 1'
+neu = '&& crate::proc::current_group() != 0'
+rot = 'FAIL  no superblock: only the first process makes folders'
+
+[[probe]]
 tor = ["START-PLATTE"]
 fehler = "no driver of the kernel takes the boot disk over when the driver process reports none"
 datei = "kernel/ultar-kern/src/proc/carried.rs"
@@ -1231,6 +1255,14 @@ datei = "system/core/ultar-luks/src/keyslot.rs"
 alt = 'Ok(same(&got, &want))'
 neu = 'Ok(same(&got, &want) || !want.is_empty())'
 rot = 'FEHLER: falsches Passwort angenommen'
+
+[[probe]]
+tor = ["CRYPTTEST"]
+fehler = "the folders made before the key was there stay to be seen beside the disk's own"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'fs_late::folders_of_init_go();'
+neu = '// fs_late::folders_of_init_go();'
+rot = 'FAIL  CRYPTTEST'
 
 [[probe]]
 tor = ["CRYPTTEST"]
@@ -1773,6 +1805,33 @@ neu = 'let _ = Request::Unlock { surface };'
 stuecke = ["programme", "abbild"]
 umgebung = { WAIT = "180" }
 rot = 'FAIL  VMWARE-INPUT'
+
+[[probe]]
+tor = ["DATEN-NUR-LESEN"]
+fehler = "a service whose folder cannot be made on /data is not started"
+datei = "system/core/ultar-init/src/start.rs"
+alt = 'Err(e) if e.kind() == std::io::ErrorKind::ReadOnlyFilesystem => {}'
+neu = 'Err(e) if e.kind() == std::io::ErrorKind::StaleNetworkFileHandle => {}'
+stuecke = ["programme", "abbild"]
+rot = 'FAIL  an unknown feature: '
+
+[[probe]]
+tor = ["DATEN-NUR-LESEN"]
+fehler = "accounts that cannot be read are told as no account"
+datei = "system/services/ultar-auth/src/store.rs"
+alt = 'None if file::only_read(dir) => Err('
+neu = 'None if file::only_read(dir) && dir.as_os_str().is_empty() => Err('
+stuecke = ["programme", "abbild"]
+rot = 'FAIL  no file system: the sign-in says why nobody can'
+
+[[probe]]
+tor = ["DATEN-NUR-LESEN"]
+fehler = "what the system said before the person signed in never reaches their desktop"
+datei = "platform/ultar-desktop/src/model/notes.rs"
+alt = 'for posted in open.into_iter().filter(own) {'
+neu = 'for posted in open.into_iter().filter(own).skip(usize::MAX) {'
+stuecke = ["programme", "abbild"]
+rot = 'FAIL  an unknown feature: the person is told'
 
 [[probe]]
 tor = ["ABBILD-OHNE-VERBUND"]

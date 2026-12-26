@@ -95,7 +95,11 @@ pub struct UserInfo {
     pub admin: bool,
 }
 
-/// `auth.users` – the users that can sign in.
+/// `auth.users`: there may be accounts, and they cannot be read – their file is damaged, or the
+/// disk is. "None" would be another answer: a phone that has no account opens its lock.
+pub const ERROR_UNREADABLE: u32 = 1;
+
+/// `auth.users` – the users that can sign in ([`ERROR_UNREADABLE`]: it cannot be said).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Users {}
 

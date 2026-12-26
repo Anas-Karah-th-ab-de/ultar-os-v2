@@ -275,7 +275,7 @@ tor PCI-HOTPLUG 520 frist=1800 braucht=kern,kern-recovery,programme -- bash tool
 tor TREIBER-PROZESS 180 braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-prozess.sh
 tor HELLIGKEIT-VM 30 braucht=kern,kern-recovery,programme -- bash tools/kern-test/helligkeit.sh
 tor XHCI-KERN 190 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
-tor PLATTEN-FEHLER 45 darf="a drive that does not answer" werkzeug=mke2fs,debugfs braucht=kern -- bash tools/kern-test/platten-fehler.sh
+tor PLATTEN-FEHLER 45 darf="a drive that does not answer" werkzeug=mke2fs,debugfs,e2fsck braucht=kern -- bash tools/kern-test/platten-fehler.sh
 # The boot disk driven by a process: a kernel that carries the block driver starts from virtio-blk, NVMe and AHCI through the
 # block bridge, the driver is killed while a program writes; fallback to the kernel driver
 tor START-PLATTE 230 braucht=kern,kern-start -- env -u IMG ESP="${IMG:-}" bash tools/kern-test/start-platte.sh
@@ -471,6 +471,10 @@ for lauf in usb ps2 usb-hd usb-xga bt; do
   tor "VMWARE-INPUT-E2E ($lauf)" "$([ "$lauf" = bt ] && echo 100 || echo 610)" lauf=eingabe aus=VMWARE_INPUT frist=3600 werkzeug=tesseract \
     braucht=abbild,programme -- eingabe "$lauf"
 done
+# … and the same disk when nothing can be stored on its data partition: an ext4 feature nobody here knows, a damaged journal.
+# The person signs in as before and is told, no service falls, not a byte is written
+daten_nur_lesen() { VMDK=$V/abbild/UltarOS-v2.vmdk VM_PASSWORD_FILE=$V/abbild/test.password OUT=$ULTAR_TOR_LOGS bash tools/kern-test/daten-nur-lesen.sh; }
+tor DATEN-NUR-LESEN 230 lauf=eingabe aus=VMWARE_INPUT werkzeug=tesseract,debugfs braucht=abbild -- daten_nur_lesen
 # The image without the device mesh (OFFEN-PLAN 6.6), made of the same programs, looked into, started and driven once. It needs
 # the ordinary image only so that both are not built at once: make-vmware.sh works in one folder
 ohne_verbund() { BIN=$GATE_BIN bash tools/vm/abbild-ohne-verbund.sh; }

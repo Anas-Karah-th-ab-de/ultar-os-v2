@@ -323,7 +323,7 @@ lock.error.no_service = Der Anmeldedienst antwortet nicht. Erneut versuchen.
 lock.error.no_user = Auf diesem Gerät gibt es keinen Benutzer.
 lock.error.other_user = Nur die Person, der diese Sitzung gehört, kann sie entsperren. Andere melden sich an, nachdem sie sich abgemeldet hat.
 lock.error.outside_hours = Anmeldung ist zwischen {from} und {until} erlaubt.
-lock.error.unavailable = Anmeldung unmöglich: die Kontodatei ist beschädigt.
+lock.error.unavailable = Anmeldung unmöglich: Die Konten auf diesem Gerät lassen sich nicht lesen.
 lock.error.wait = Falsches Kennwort. Erneut in {seconds} s.
 lock.error.wrong = Falsches Kennwort.
 lock.media = Mediensteuerung
@@ -585,6 +585,8 @@ desk.helper.suggestion.yes = Machen
 # Die Benachrichtigungen des Volumedienstes (Wechseldatenträger, wenig Speicher).
 volumed.low_space.title = Speicher fast voll
 volumed.low_space.body = Nur {arg0}% des Speichers sind frei. Entferne, was du nicht mehr brauchst.
+volumed.only_read.title = Auf diesem Gerät lässt sich nichts mehr speichern
+volumed.only_read.body = Deine Dateien sind da, aber Änderungen bleiben nicht erhalten. Kopiere sie auf ein anderes Laufwerk.
 accountd.remote.ring.title = Dieses Gerät wird gesucht
 accountd.remote.ring.body = Der Besitzer lässt es über sein Kundenkonto klingeln.
 accountd.remote.message.title = Nachricht vom Besitzer dieses Geräts

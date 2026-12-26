@@ -43,7 +43,7 @@ pub enum Stage {
 pub enum SignInError {
     /// Wrong password or PIN.
     Wrong,
-    /// The account store is damaged (nobody can sign in).
+    /// The accounts cannot be read: their file is damaged, or the disk is (nobody can sign in).
     Unavailable,
     /// The authentication service does not answer.
     NoService,
@@ -188,6 +188,25 @@ impl LockState {
         self.error = None;
         self.show_sign_in();
         true
+    }
+
+    /// What the authentication service says of its accounts, `wanted` first; `None`: it cannot read
+    /// them, and the sign-in says so instead of "no user on this device".
+    pub fn accounts(&mut self, users: Option<Vec<UserInfo>>, wanted: Option<&str>) {
+        let Some(users) = users else {
+            if self.error == Some(SignInError::NoUser) {
+                self.error = Some(SignInError::Unavailable);
+            }
+            return;
+        };
+        let known = |u: &&UserInfo| Some(u.name.as_str()) == wanted;
+        self.user = users.iter().find(known).or(users.first()).cloned();
+        self.users = users;
+        // said before the list came; now somebody is there
+        let nobody = [Some(SignInError::NoUser), Some(SignInError::Unavailable)];
+        if self.user.is_some() && nobody.contains(&self.error) {
+            self.error = None;
+        }
     }
 
     /// The session was locked: show the cover.
@@ -400,6 +419,11 @@ mod tests {
         s.show_sign_in();
         assert_eq!(s.error, Some(SignInError::NoUser));
         assert!(s.submit(Secret::new("x".into()), 0, 720).is_none());
+        // the account file is damaged: that is said, not that there is nobody
+        s.accounts(None, None);
+        assert_eq!(s.error, Some(SignInError::Unavailable));
+        s.accounts(Some(vec![user(false)]), None);
+        assert_eq!((s.error, s.user.clone()), (None, Some(user(false))));
         let mut p = LockState {
             user: Some(user(false)),
             ..LockState::default()

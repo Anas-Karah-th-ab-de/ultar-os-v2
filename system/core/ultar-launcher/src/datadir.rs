@@ -47,6 +47,16 @@ fn create_dir(path: &Path, mode: u32) -> Result<(), DirError> {
     }
 }
 
+/// Gives `path` (it looked like `meta`) the rights `mode` where it has others. Where it has them
+/// the disk is not asked: one that takes nothing refuses even a change that changes nothing, and
+/// on such a `/data` no app would start any more.
+fn ensure_mode(path: &Path, meta: &std::fs::Metadata, mode: u32) -> std::io::Result<()> {
+    if meta.mode() & 0o7777 == mode {
+        return Ok(());
+    }
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+}
+
 /// Makes sure `path` is a directory of this process's user that nobody
 /// else may write (created `0700` if missing; group/other write bits of an
 /// existing one are a refusal, not something to repair silently).
@@ -72,7 +82,7 @@ pub fn ensure_public_dir(path: &Path) -> Result<(), DirError> {
     if meta.uid() != ultar_sys::euid() || meta.mode() & 0o022 != 0 {
         return Err(DirError::Untrusted);
     }
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
+    ensure_mode(path, &meta, 0o755)?;
     Ok(())
 }
 
@@ -117,7 +127,8 @@ fn app_dir(root: &Path, name: &str, owner: Option<Owner>, mode: u32) -> Result<P
             std::os::unix::fs::lchown(&path, Some(owner.uid), Some(owner.gid))?;
         }
     }
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))?;
+    // (what it looks like after the change of owner: that takes set-id bits away)
+    ensure_mode(&path, &std::fs::symlink_metadata(&path)?, mode)?;
     let meta = std::fs::symlink_metadata(&path)?;
     let wanted = owner.map_or(ultar_sys::euid(), |o| o.uid);
     if meta.uid() != wanted || meta.mode() & 0o7777 != mode {
