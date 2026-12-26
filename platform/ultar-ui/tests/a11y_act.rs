@@ -7,9 +7,10 @@ use common::gallery::{file_menu, gallery};
 use common::{click, display_settings};
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::geom::Rect;
+use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{A11yNode, NodeId, Role, Ui, MENU_PARTS};
-use ultar_ui::widgets::{Label, PictureText, PixelArea, TextField};
+use ultar_ui::widgets::{Label, PictureText, PixelArea, Text, TextField};
 use ultar_ui::{Lang, Size};
 
 const SURFACE: Size = Size::new(720.0, 760.0);
@@ -166,8 +167,52 @@ fn a_picture_says_its_lines() {
     assert_eq!(plain(parts[3].description.as_ref().unwrap()), "B3");
     ui.set_picture_text(area, None).unwrap();
     assert_eq!(node(&mut ui, area, None).role, Role::Image);
-    let title = ui.add(root, ultar_ui::widgets::Text::new(Label::data("x")));
+    let title = ui.add(root, Text::new(Label::data("x")));
     assert!(ui
         .set_picture_text(title.unwrap(), Some(PictureText::default()))
         .is_err());
+}
+
+#[test]
+fn the_lines_of_a_picture_can_be_pressed() {
+    let mut ui = common::ui(Lang::De, ThemeKind::Light, SURFACE);
+    let root = ui.root();
+    let area = PixelArea::new(Label::data("text"));
+    let area = ui.add_sized(root, area, Sizing::grow(1)).unwrap();
+    let mut text = PictureText {
+        press: true,
+        ..PictureText::default()
+    };
+    for (i, line) in ["Kaffee", "Tee"].into_iter().enumerate() {
+        text.push(line, Rect::new(8.0, 20.0 * i as f32, 300.0, 20.0));
+    }
+    ui.set_picture_text(area, Some(text.clone())).unwrap();
+    assert_eq!(node(&mut ui, area, Some(1)).role, Role::Button);
+    let pressed = Action {
+        node: area,
+        kind: ActionKind::Selected(1),
+    };
+    assert_eq!(press(&mut ui, area, Some(1)), [pressed]);
+    // the picture itself is no line, there is no third one, and disabled it is not pressed
+    assert!(press(&mut ui, area, None).is_empty());
+    assert!(press(&mut ui, area, Some(2)).is_empty());
+    ui.set_disabled(area, true).unwrap();
+    assert!(press(&mut ui, area, Some(1)).is_empty());
+    ui.set_disabled(area, false).unwrap();
+    // lines that are only read report nothing
+    text.press = false;
+    ui.set_picture_text(area, Some(text)).unwrap();
+    assert_eq!(node(&mut ui, area, Some(1)).role, Role::Text);
+    assert!(press(&mut ui, area, Some(1)).is_empty());
+}
+
+#[test]
+fn a_text_that_says_how_things_stand_is_a_message() {
+    let mut ui = common::ui(Lang::En, ThemeKind::Light, SURFACE);
+    let root = ui.root();
+    let text = Text::new(Label::data("4 lines"));
+    let plain = ui.add(root, text.clone()).unwrap();
+    let live = ui.add(root, text.live()).unwrap();
+    assert_eq!(node(&mut ui, plain, None).role, Role::Text);
+    assert_eq!(node(&mut ui, live, None).role, Role::Status);
 }
