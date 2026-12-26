@@ -265,6 +265,39 @@ fn rights_and_shares_are_each_persons_own() {
 }
 
 #[test]
+fn an_ended_pairing_ends_the_shares_of_everybody() {
+    let mut seat = Seat::new("people-parting");
+    for who in [anas(), leila()] {
+        assert_eq!(seat.launcher.person_front(&who), P::Done);
+        let brief = seat.world.path("areas/documents/brief.txt");
+        std::fs::write(brief, who.user.as_bytes()).unwrap();
+        for target in ["mesh:dev1", "mesh:dev2"] {
+            let place = "files://documents/brief.txt";
+            seat.launcher.share_add(FILES, place, target).unwrap();
+        }
+        seat.launcher.person_end();
+    }
+    // nobody is in front, and the launcher starts again after it heard of it
+    let gone = |seat: &Seat, device: &str| {
+        let ended = seat.launcher.peer_gone("system.mesh", &[device.to_owned()]);
+        ended.unwrap()
+    };
+    assert_eq!(gone(&seat, "dev1"), 2);
+    seat.restart();
+    for who in [anas(), leila()] {
+        assert_eq!(seat.launcher.person_front(&who), P::Done);
+        let shares = seat.launcher.share_list();
+        assert_eq!(shares.len(), 1, "{}", who.user);
+        assert_eq!(shares[0].target, "mesh:dev2");
+    }
+    // one of them is in front: the other one's go as well
+    assert_eq!(gone(&seat, "dev2"), 2);
+    assert!(seat.launcher.share_list().is_empty());
+    assert_eq!(seat.launcher.person_front(&anas()), P::Done);
+    assert!(seat.launcher.share_list().is_empty());
+}
+
+#[test]
 fn an_app_is_removed_for_everybody_with_its_data() {
     let mut seat = Seat::new("people-app");
     seat.launcher.person_front(&anas());

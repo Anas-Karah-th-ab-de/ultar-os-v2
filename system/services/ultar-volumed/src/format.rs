@@ -9,7 +9,7 @@
 //! survive there even after a full overwrite; only the drive's own erase command or
 //! encryption with a destroyed key closes that gap (docs/archiv/integration/volumes-format.md).
 
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use ultar_bus::messages::volumes::FileSystem;
 
 /// Bytes written at once.
@@ -134,6 +134,33 @@ pub fn kept_label(fs: FileSystem, wanted: &str) -> String {
     }
 }
 
+/// Gathers what `fatfs` writes in bytes and in sectors – of a drive of 1.5 GB alone the tables are
+/// 6000 of them – into pieces of [`CHUNK`]. Each write is a command of its own to a stick, and a
+/// quick format took minutes.
+struct Gathered<'a, D: Read + Write + Seek>(BufWriter<&'a mut D>);
+
+impl<D: Read + Write + Seek> Read for Gathered<'_, D> {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        self.0.flush()?;
+        self.0.get_mut().read(into)
+    }
+}
+
+impl<D: Read + Write + Seek> Write for Gathered<'_, D> {
+    fn write(&mut self, from: &[u8]) -> std::io::Result<usize> {
+        self.0.write(from)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl<D: Read + Write + Seek> Seek for Gathered<'_, D> {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
 /// The new, empty file system `fs` named `label` on the erased `drive`.
 fn make<D: Read + Write + Seek>(
     drive: &mut D,
@@ -158,7 +185,9 @@ fn make<D: Read + Write + Seek>(
             let options = fatfs::FormatVolumeOptions::new()
                 .volume_label(label_of(name))
                 .total_sectors(u32::try_from(size / 512).unwrap_or(u32::MAX));
-            fatfs::format_volume(&mut *drive, options).map_err(|_| FormatError::Format)
+            let mut drive = Gathered(BufWriter::with_capacity(CHUNK, drive));
+            fatfs::format_volume(&mut drive, options).map_err(|_| FormatError::Format)?;
+            drive.flush().map_err(|_| FormatError::Io)
         }
         FileSystem::ExFat => {
             let serial = u32::from_le_bytes([id[0], id[1], id[2], id[3]]);
@@ -290,6 +319,54 @@ mod tests {
         // the middle of the drive still holds the old blocks: a quick format is not an erase
         let middle = size / 2;
         assert_eq!(bytes[middle], (middle % 251) as u8 | 1);
+    }
+
+    /// A drive that keeps nothing and counts its commands: a stick takes one for every write.
+    struct Counted {
+        at: u64,
+        size: u64,
+        writes: usize,
+    }
+    impl Read for Counted {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            into.fill(0);
+            self.at += into.len() as u64;
+            Ok(into.len())
+        }
+    }
+    impl Write for Counted {
+        fn write(&mut self, from: &[u8]) -> std::io::Result<usize> {
+            self.at += from.len() as u64;
+            self.writes += 1;
+            Ok(from.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    impl Seek for Counted {
+        fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+            let to = match to {
+                SeekFrom::Start(at) => Some(at),
+                SeekFrom::End(by) => self.size.checked_add_signed(by),
+                SeekFrom::Current(by) => self.at.checked_add_signed(by),
+            };
+            self.at = to.ok_or(std::io::ErrorKind::InvalidInput)?;
+            Ok(self.at)
+        }
+    }
+
+    /// (2026-12-26, in a virtual machine: 45 to 200 s for 1.5 GB, exFAT 2 to 5 s.)
+    #[test]
+    fn a_quick_fat32_is_written_in_large_pieces() {
+        let size = 1536 << 20;
+        let (at, writes) = (0, 0);
+        let mut drive = Counted { at, size, writes };
+        let fat = FileSystem::Fat32;
+        erase_and_format(&mut drive, size, "a", false, fat, &mut |_| {}).unwrap();
+        // (the places behind the last cluster are marked one by one, up to 127 in each of the two
+        // tables; sector by sector it was 6485 writes)
+        assert!(drive.writes < 512, "{} writes", drive.writes);
     }
 
     #[test]

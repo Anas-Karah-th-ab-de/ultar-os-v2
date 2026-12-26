@@ -26,6 +26,8 @@ pub(crate) struct FromLauncher {
     pub(crate) files: bool,
     /// When it is asked for its apps next (`None`: with the next tick).
     apps_at: Option<Instant>,
+    /// What it hears of pairings that ended ([`crate::parting`]).
+    pub(crate) partings: crate::parting::Told,
 }
 
 impl FromLauncher {

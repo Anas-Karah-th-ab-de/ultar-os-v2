@@ -141,6 +141,24 @@ fn a_new_password_is_typed_twice_and_a_slip_is_said_at_its_field() {
     }
 }
 
+/// (2026-12-26, in a virtual machine: the second password stood, as dots, behind the first.)
+#[test]
+fn tab_leads_from_the_new_password_to_its_repetition() {
+    for lang in LANGS {
+        let mut view = shown(&ask(DriveSecret::New, ""), lang, ThemeKind::Dark);
+        typed(&mut view, "lang genug");
+        view.ui.handle(Event::Key {
+            key: Key::Tab,
+            modifiers: Modifiers::default(),
+        });
+        typed(&mut view, "lang genug");
+        for target in [Target::Password, Target::PasswordAgain] {
+            let field = view.node(&target).unwrap();
+            assert_eq!(view.ui.text(field), Ok("lang genug"), "{lang}");
+        }
+    }
+}
+
 /// The name of a drive or of a device comes from outside: a mark of direction, a blank without a
 /// width and a control character are to be seen in the question, and an Arabic name is as it was.
 #[test]

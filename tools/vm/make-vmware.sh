@@ -168,8 +168,6 @@ PROGRAMS="$PROGRAMS ultar-ident"
 PROGRAMS="$PROGRAMS ultar-zufallsquelle ultar-netztreiber ultar-usbtreiber ultar-tontreiber ultar-anzeigetreiber ultar-usb4treiber ultar-wlantreiber ultar-npu-treiber"
 # the system apps (installed as signed packages through the launcher, step 2)
 PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks ultar-backup ultar-calendar ultar-manual"
-# what Files starts beside itself to read a RAR archive (apps/ultar-files/src/fs/rar.rs); without it every .rar was "not there"
-PROGRAMS="$PROGRAMS ultar-unrar"
 # the small office apps only on the phone: the desktop has Ultar Office (OFFICE_STAGING, step 2; system-apps.sh)
 [ "$EDITION" = phone ] && PROGRAMS="$PROGRAMS ultar-doc ultar-sheet"
 INSTALLER_IMG=${INSTALLER_IMG:-}
@@ -218,6 +216,7 @@ fi
 source tools/vm/system-apps.sh
 system_apps "" "$EDITION"   # no language: the launcher gives each app the person's
 APPS=$SYSTEM_APPS
+PROGRAMS="$PROGRAMS $SYSTEM_APP_HELPERS"
 if [ -z "${BIN:-}" ]; then
   # one list and one build with the gates of the kernel chain (tools/kern-test/vorbau.sh), tools/vm/programme.sh
   source tools/vm/programme.sh
@@ -514,7 +513,12 @@ awk -v P="$R/etc/passwd" -v G="$R/etc/group" '
       print k ":x:" gid[k] ":" mem[k] >> G
     }
   }' rootfs/etc/ultar/ids.toml
+programs_there() { # [--ohne <program>]…: what this tree leaves out on purpose
+  [ "${OHNE_VERBUND:-0}" != 1 ] || set -- "$@" --ohne ultar-mesh
+  python3 -I tools/vm/programme-pruefen.py "$R" "$@" || fail "a program is missing in the image"
+}
 if [ -n "$TREE_ONLY" ]; then
+  programs_there --ohne ultar-updated --ohne uupdate
   mv "$R" "$OUT/$NAME-tree"
   echo "MAKE-VMWARE: ALLES OK ($OUT/$NAME-tree)"
   exit 0
@@ -616,6 +620,8 @@ for f in rootfs/etc/ultar/services/*.toml; do
     fail "service missing in the image: $n ($e is there)"
   fi
 done
+# and the other way round: every program that a service, a manifest or another program names is in the tree
+programs_there
 # name resolution for every program: /etc/resolv.conf is the network service's file (netd.toml; the kernel's own DHCP
 # writes the file itself when it drives the card). Missing until 14.12.2026: no name resolution outside netd on G1
 ln -sfn ../run/ultar/net/resolv.conf "$R/etc/resolv.conf"

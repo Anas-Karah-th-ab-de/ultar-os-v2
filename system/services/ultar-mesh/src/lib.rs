@@ -46,6 +46,7 @@ pub mod node;
 pub mod offers;
 pub mod own_name;
 mod pairing;
+mod parting;
 mod person;
 mod received;
 mod refusal;

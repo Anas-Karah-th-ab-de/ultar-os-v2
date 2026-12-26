@@ -56,6 +56,9 @@ nachahmen, bedienen oder mitlesen.
   Arbeit), wartet sie damit, solange die Person etwas hält oder ein Menü offen ist (`Ui::is_busy`, `Rebuild` in `ultar-ui`; ein Druck
   hält höchstens 5 s auf). Balken, Bilder und Ton laufen weiter. Kann die Seite trotzdem wechseln, nennt ein Knopf seine Sache beim
   Namen, nie ihren Platz in der Liste. `static_checks.py` (Teil `hold`) meldet eine App, die nicht wartet.
+- Öffnet sich ein Fenster unter dem ruhenden Zeiger, erfährt es vom Zeiger vor dem Knopf (`State::meet_pointer`, seit 26.12.2026). Davor
+  ging der erste Klick verloren, wenn die Maus sich nicht bewegt hatte: GTK und Android-Apps verwerfen einen Knopf an einer Fläche, die der
+  Zeiger nie betreten hat (`ultar-compositor/tests/input_routing.rs`).
 - Menüs der Hülle (Beenden, Auswerfen, Papierkorb) folgen ihrer Sache, wenn sich die Liste ändert, und schließen mit ihr. Verlässt eine
   Systemfrage den Bildschirm, nimmt die nächste 500 ms lang keinen Klick an: ein Doppelklick beantwortet nur eine Frage.
 - Geht eine Zeile mit „Auswerfen“ oder „Vergessen“ weg, rückt die nächste unter den Zeiger. Darum behalten die Zeilen ihre Reihenfolge,
@@ -64,6 +67,8 @@ nachahmen, bedienen oder mitlesen.
 - Findet eine Suche etwas, während die Maus über der Seite steht, bleibt unter ihr, was dort steht (Einstellungen › WLAN, `app/places.rs`):
   Die Seite rollt um das, was darüber dazukam, und behält unten so viel Platz, wie vorher frei war. Tippt ein Finger, zählt 500 ms lang nur,
   was schon vorher dort stand. Eine neue Suche leert die Liste nicht; ihr Knopf zeigt, dass sie läuft.
+- In einem Kennwortfeld führt die Tabulatortaste gleich zum nächsten Feld, Umschalt+Tab hält zuerst auf dem Auge. Was man dort tippt,
+  schreibt nichts: Vorher stand das wiederholte Kennwort als Punkte hinter dem ersten (`ultar-ui/tests/round4.rs`).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`. Was schon gebaut und noch nicht freigegeben ist, liegt in
   `design/entwuerfe`: 13 Tafeln (26.12.2026).
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.

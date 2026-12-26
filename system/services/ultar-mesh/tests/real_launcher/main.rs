@@ -7,6 +7,7 @@
 mod common;
 mod device;
 mod jobs;
+mod parting;
 
 use device::{call, pair, Device, Setup};
 use std::os::fd::AsFd;
