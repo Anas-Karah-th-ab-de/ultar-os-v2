@@ -58,7 +58,7 @@ PROGRAMS = {
     # they ask for a file; nobody here can choose one, and the program must hear of that (`then`: what it says after a press)
     "dateidialog": {"words": ["Press", "to", "open", "file"], "menu": None, "text": False, "answer": None,
                     "then": "DATEIDIALOG: cancelled", "title": {"en": "File dialog"}},
-    "dateiprobe": {"words": {"en": ["Open", "file", "Save"], "de": ["Datei", "öffnen", "speichern"]},
+    "dateiprobe": {"words": {"en": ["Open", "file", "Save"], "de": ["Datei", "speichern", "Dateiprobe"]},
                    "menu": None, "text": False, "answer": None, "title": {"en": "File sample", "de": "Dateiprobe"}},
     "sprachprobe": {"words": {"en": ["This", "app", "speaks", "English"], "de": ["Diese", "App", "spricht", "Deutsch"]},
                     "menu": None, "text": False, "answer": None,

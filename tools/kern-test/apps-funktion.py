@@ -1777,7 +1777,8 @@ def foreign_dialog(m, package, app, words, ask, then):
 # Programs that ask for a file (FREMD_MEHR brings the packages beside the first; APPS_ONLY names the step)
 ASKING = {"dialog": ("dateidialog.deb", DIALOG, ["Press to open"], "ret", "read gewaehlt 4711"),
           "dialog-windows": ("notepad.exe", "foreign.exe-notepad", ["File", "Edit", "Search"], "ctrl+o", "gewaehlt 4711"),
-          "dialog-android": ("dateiprobe.apk", "foreign.apk-dateiprobe", ["Open file", "Save file"], "Open file", "gewaehlt 4711")}
+          "dialog-android": ("dateiprobe.apk", "foreign.apk-dateiprobe", ["Open file", "Save file"], "Open file",
+                             "gewaehlt 4711")}
 FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings, "skript": foreign_script,
            **{name: (lambda m, what=what: foreign_dialog(m, *what)) for name, what in ASKING.items()}}
 
