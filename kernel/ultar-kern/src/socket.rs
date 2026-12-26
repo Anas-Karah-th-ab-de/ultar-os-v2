@@ -32,7 +32,7 @@ mod family;
 mod icmp;
 pub mod names;
 mod way;
-pub use arp::{forget as arp_forget, text as arp_text};
+pub use arp::{forget as arp_forget, moved as arp_moved, text as arp_text};
 pub use family::{bind, is_v6, make_addr, only_v6, parse_addr, set_only_v6, tcp6_text, too_big};
 pub use icmp::{create as icmp_socket, reply_in as icmp_reply, Icmp};
 
@@ -341,7 +341,6 @@ const RCV_SHIFT: u8 = 5;
 const SND_MAX: usize = 1 << 20;
 /// Segments kept ahead of a gap per socket (a full window of 1460-byte segments)
 const MAX_OOO: usize = TCP_RX / MSS as usize + 1;
-const MAX_ARP: usize = 256;
 const MAX_TXQ: usize = 1024;
 
 /// SYN-Cookies: ist die Warteschlange halboffener Verbindungen voll (SYN-Flut), wird kein Zustand mehr
@@ -369,7 +368,6 @@ fn cookie_fenster() -> u64 {
     crate::arch::uptime_ms() / 64_000
 }
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-static ARP: Mutex<Vec<([u8; 4], [u8; 6])>> = Mutex::new(Vec::new());
 /// Loopback frames with the namespace they were sent in
 static LOOP: Mutex<VecDeque<(u64, Vec<u8>)>> = Mutex::new(VecDeque::new());
 
@@ -498,7 +496,6 @@ struct Out {
 }
 
 static TXQ: Mutex<VecDeque<Out>> = Mutex::new(VecDeque::new());
-static ARP_ASKED: Mutex<Vec<([u8; 4], u64)>> = Mutex::new(Vec::new());
 
 /// An answer the kernel gives by itself.
 pub fn send_ip_from(ns: u64, src: Ip, dst: Ip, proto: u8, payload: &[u8]) {
@@ -591,8 +588,7 @@ fn flush_queue() {
             raw_send(nic, &eth([0x01, 0x00, 0x5e, dst[1] & 0x7f, dst[2], dst[3]], my, 0x0800, pkt));
             continue;
         }
-        let m = ARP.lock().iter().find(|e| e.0 == hop).map(|e| e.1);
-        match m {
+        match arp::of(nic, my, cfg.ip, hop, now) {
             Some(m) => {
                 let wait = full.contains(&nic) || !raw_send(nic, &eth(m, my, 0x0800, pkt)) && crate::net::tx_full(nic);
                 if wait {
@@ -607,7 +603,6 @@ fn flush_queue() {
             }
             None => {
                 if now - t < 3000 {
-                    ask_arp(nic, my, cfg.ip, hop, now);
                     keep.push(out);
                 }
             }
@@ -630,22 +625,6 @@ fn way_out(src: [u8; 4], dst: [u8; 4], limited: bool, group: bool, cards: Cards)
         crate::route::lookup_from(src, dst, cards).or_else(default)
     } else {
         crate::route::lookup_from(src, dst, cards)
-    }
-}
-
-/// Ask for the MAC address of `hop` on interface `nic` (at most every 300 ms per address).
-fn ask_arp(nic: usize, my: [u8; 6], ip: [u8; 4], hop: [u8; 4], now: u64) {
-    let mut asked = ARP_ASKED.lock();
-    let last = asked.iter().find(|a| a.0 == hop).map(|a| a.1).unwrap_or(0);
-    if now.saturating_sub(last) > 300 || last == 0 {
-        asked.retain(|a| a.0 != hop);
-        asked.push((hop, now));
-        let mut a = vec![0, 1, 8, 0, 6, 4, 0, 1];
-        a.extend_from_slice(&my);
-        a.extend_from_slice(&ip);
-        a.extend_from_slice(&[0; 6]);
-        a.extend_from_slice(&hop);
-        raw_send(nic, &eth([0xff; 6], my, 0x0806, &a));
     }
 }
 

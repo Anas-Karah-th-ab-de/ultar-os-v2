@@ -2,12 +2,40 @@
 //! und Zähler je Schnittstelle für `/sys/class/net/<if>/ultar_ipv4` – damit am Gerät sichtbar ist,
 //! ob eine Gegenstelle nach unserer Adresse fragt und ob die Antwort die Karte erreicht (OFFEN-PLAN 4.3l).
 
-use super::{mac_of, raw_send, ARP, ARP_ASKED, MAX_ARP};
+use super::{mac_of, raw_send};
 use crate::net::eth;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 use spin::Mutex;
+use ultar_ip6::neigh::{Look, Pace, Table};
+
+/// Which Ethernet address an address in the network of a card has. Until 26.12.2026 what was learned once counted until the
+/// next start, for all cards alike: in another network whose router has the same address – two boxes of one make – everything
+/// went to the router of the network before, and nothing came back.
+static NEIGHBOURS: Mutex<Table<(usize, [u8; 4])>> = Mutex::new(Table::new(Pace { ask: 300, tries: 10, gone: 300 }));
+
+/// The Ethernet address of `hop` for a packet that leaves now through interface `nic` (`my`, `from`); `None`: it is asked for.
+pub(super) fn of(nic: usize, my: [u8; 6], from: [u8; 4], hop: [u8; 4], now: u64) -> Option<[u8; 6]> {
+    let look = NEIGHBOURS.lock().look((nic, hop), now);
+    if matches!(look, Look::Send { ask: true, .. } | Look::Wait { ask: true }) {
+        let mut a = vec![0, 1, 8, 0, 6, 4, 0, 1];
+        a.extend_from_slice(&my);
+        a.extend_from_slice(&from);
+        a.extend_from_slice(&[0; 6]);
+        a.extend_from_slice(&hop);
+        raw_send(nic, &eth([0xff; 6], my, 0x0806, &a));
+    }
+    match look {
+        Look::Send { mac, .. } => Some(mac),
+        Look::Wait { .. } | Look::Gone => None,
+    }
+}
+
+/// Interface `n` may be in another network now (cable back in, a new address): who was there is asked for again.
+pub fn moved(n: usize) {
+    NEIGHBOURS.lock().retain(|a| a.0 != n);
+}
 
 /// What the ARP of one interface saw and did.
 #[derive(Clone, Copy, Default)]
@@ -56,16 +84,16 @@ pub(super) fn input(nic: Option<usize>, f: &[u8]) {
         }
         return;
     };
-    // nur lernen, was uns betrifft: Antwort auf eigene Frage oder Anfrage an uns (gegen ARP-Fälschung/-Flut), und nur
-    // von einem Gerät am Netz dieser Karte
-    let gefragt = ARP_ASKED.lock().iter().any(|a| a.0 == ip);
-    if ((op == 2 && gefragt) || (op == 1 && target == mine)) && crate::route::neighbour(n, ip) {
-        let mut a = ARP.lock();
-        a.retain(|e| e.0 != ip);
-        if a.len() >= MAX_ARP {
-            a.remove(0);
+    // nur lernen, was uns betrifft: Antwort auf eine offene eigene Frage oder Anfrage an uns (gegen ARP-Fälschung/-Flut), und
+    // nur von einem Gerät am Netz dieser Karte; wer sich ungefragt meldet, wird beim nächsten Paket gefragt
+    let mut answered = false;
+    if crate::route::neighbour(n, ip) {
+        let mut t = NEIGHBOURS.lock();
+        if op == 1 && target == mine {
+            t.asked_us((n, ip), m);
+        } else if op == 2 || target == ip {
+            answered = t.answer((n, ip), Some(m), op == 2, true, crate::arch::uptime_ms());
         }
-        a.push((ip, m));
     }
     match op {
         1 if target == mine => {
@@ -91,13 +119,14 @@ pub(super) fn input(nic: Option<usize>, f: &[u8]) {
             s.other += 1;
             s.last = Some((target, ip, m));
         }),
-        2 if gefragt => count(n, |s| s.answers_in += 1),
+        2 if answered => count(n, |s| s.answers_in += 1),
         _ => {}
     }
 }
 
-/// Another card has place `n` from now on: it is counted from zero.
+/// Another card has place `n` from now on: it knows nobody yet, and is counted from zero.
 pub fn forget(n: usize) {
+    moved(n);
     if let Some(s) = STATS.lock().get_mut(n) {
         *s = Stats::default();
     }

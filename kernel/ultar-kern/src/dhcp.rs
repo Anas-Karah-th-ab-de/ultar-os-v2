@@ -459,6 +459,7 @@ pub fn tick() {
                     s.link_changes += 1;
                 }
             });
+            crate::socket::arp_moved(n); // (the cable may go into another network now)
             NET_GEN.fetch_add(1, Ordering::Relaxed);
             if !link {
                 with_if(n, |s| s.phase = Phase::NoLink);

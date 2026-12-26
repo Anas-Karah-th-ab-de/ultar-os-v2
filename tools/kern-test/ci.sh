@@ -292,8 +292,8 @@ tor DEVD-QEMU 12 braucht=kern,programme -- bash tools/kern-test/devd-qemu.sh
 # host, renew, static address, cable out and in; two cards in two networks: the metric and a pulled cable move the default route
 tor NETZ 49 aus=NETZ braucht=kern -- bash tools/kern-test/netz-e2e.sh
 tor NETZ-ZWEI 6 aus=NETZ braucht=kern -- bash tools/kern-test/netz-zwei.sh
-# DHCP: an address another device has is declined, the next one taken (8.5); two machines: found, paired, files, one loses its power (6.2)
-tor DHCP-KONFLIKT 15 braucht=kern -- bash tools/kern-test/dhcp-konflikt.sh
+# DHCP: an address another device has is declined, the next one taken (8.5), and a router that was replaced is noticed; two machines: found, paired, files, one loses its power (6.2)
+tor DHCP-KONFLIKT 60 braucht=kern -- bash tools/kern-test/dhcp-konflikt.sh
 tor VERBUND-ZWEI 130 'urteil=^ok +VERBUND-ZWEI' braucht=kern,programme -- bash tools/kern-test/verbund-zwei.sh
 # IPv6: autoconfiguration, sockets, namespaces, barrier, firewall against a played network (3.18); the VPN and its lock (8.5)
 tor IPV6-E2E 39 braucht=kern -- bash tools/kern-test/ipv6-e2e.sh

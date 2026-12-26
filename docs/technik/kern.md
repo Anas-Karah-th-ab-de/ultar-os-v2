@@ -174,6 +174,10 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   Adressen vergeben sind (bei IPv6 der Normalfall). Hinter dem Router beginnt das Internet (`isolation/net.rs`, `zell-netz-e2e.sh`).
 - **Internet teilen:** Der Kern gibt Geräten hinter einer zweiten Karte seinen Weg ins Internet (NAT, `weiter.rs`), ins eigene Netz nur
   mit Erlaubnis. Sperren und VPN gelten mit. Ab Werk aus.
+- **Netzwechsel:** Welches Gerät im eigenen Netz eine IPv4-Adresse hat (ARP), merkt sich der Kern je Karte und fragt nach 30 s neben dem
+  nächsten Paket nach; nach einem Wechsel von Kabel, WLAN oder Adresse fragt er gleich (`socket/arp.rs`, `ip6/src/neigh.rs`). Bis zum
+  26.12.2026 galt die erste Antwort bis zum Neustart: In einem anderen Netz, dessen Router dieselbe Adresse hat (etwa zwei FRITZ!Boxen ab
+  Werk), oder nach dem Tausch des Routers kam über IPv4 nichts mehr zurück. Prüfung: Tor DHCP-KONFLIKT.
 - **Verlust:** TCP schickt verlorene Segmente einzeln nach (SACK, Zeitstempel).
 - **Fälschung:** Wer nur Adressen und Ports einer Verbindung kennt, bringt nichts hinein: Ein Segment gilt nur mit passender Bestätigung (RFC 5961)
   und ohne Zeitangabe weit in der Zukunft (seit 25.12.2026). Prüfung: Tor TCP-VERLUST.

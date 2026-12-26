@@ -735,6 +735,22 @@ neu = 'if f[22..28] == mac || !taken || ip[0] != 0 {'
 rot = 'FAIL  DHCP-KONFLIKT'
 
 [[probe]]
+tor = ["DHCP-KONFLIKT"]
+fehler = "the hardware address of a router is learned once and counts until the next start"
+datei = "drivers/kernel/ip6/src/neigh.rs"
+alt = 'Some(mac) if now < e.seen.saturating_add(FRESH) ||'
+neu = 'Some(mac) if now < e.seen.saturating_add(FRESH) || e.seen > 0 ||'
+rot = 'DHCP-KONFLIKT: FEHLER a new router with the address of the old one gets nothing'
+
+[[probe]]
+tor = ["DHCP-KONFLIKT"]
+fehler = "with the cable in another network the router of the one before is still written to"
+datei = "kernel/ultar-kern/src/socket/arp.rs"
+alt = 'NEIGHBOURS.lock().retain(|a| a.0 != n);'
+neu = 'NEIGHBOURS.lock().retain(|a| a.0 != n || n < 64);'
+rot = 'DHCP-KONFLIKT: FEHLER in another network the machine writes to the router of the one before'
+
+[[probe]]
 tor = ["VERBUND-ZWEI"]
 fehler = "the right pairing code is refused"
 datei = "system/services/ultar-mesh/src/trust.rs"
