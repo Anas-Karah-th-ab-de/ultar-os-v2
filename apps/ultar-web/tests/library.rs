@@ -262,6 +262,11 @@ fn a_bookmark_is_renamed_removed_and_brought_back() {
 fn a_part_of_the_history_is_forgotten_and_one_page_alone() {
     let (mut b, paths) = library("forget", Lang::En);
     b.open_library(Shelf::History).unwrap();
+    // "Close" ends the row of "Forget" where the sheet has room for both (board BrowserLibrary)
+    b.ui_mut().layout();
+    let rect = |id: NodeId| b.ui().rect(id).expect("shown");
+    let (first, last) = (rect(sheet(&b).forget.unwrap().1), rect(sheet(&b).close));
+    assert!((first.y - last.y).abs() < 1.0 && last.x > first.right() + 8.0);
     row_menu(&mut b, "https://month.example/");
     choose(&mut b, "web.library.forget_page");
     assert_eq!(b.state().history.len(), 4);
