@@ -228,6 +228,8 @@ beide Apps liegen nebeneinander. Der Helfer hört denselben Grund und schlägt e
 `apps/ultar-backup` sichert die Bereiche der Person (Dokumente, Bilder, Videos, Musik, Schreibtisch, Downloads, persönlicher Ordner)
 auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen. Netzfreigabe und Ultar-Konto als Ziel fehlen.
 
+- **Fenster:** Ohne Sicherung steht das in seiner Mitte, die zwei Wege zu einer gleich darunter. Beim Zurückholen werden Fassung und Ordner als
+  Karten gewählt.
 - **Format:** `Ultar-Backup/<Zufallsname>/` im offenen Format von restic, geschrieben mit `rustic_core`. Jedes Stück liegt einmal da,
   gepackt und verschlüsselt; Namen und Inhalte sind auf dem Laufwerk nicht zu lesen.
 - **Schlüssel:** Die Passphrase (mindestens 10 Zeichen) öffnet die Sicherung überall. Das Gerät behält den Schlüssel, nicht die

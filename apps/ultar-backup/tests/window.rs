@@ -310,6 +310,55 @@ fn every_text_is_there_in_every_language() {
     }
 }
 
+/// Where the words of `key` are drawn.
+fn drawn(app: &mut BackupApp, key: &str) -> ultar_ui::Rect {
+    let words = app.ui.translator().t(key).into_owned();
+    let draw = || ultar_ui::snapshot::render(&mut app.ui).unwrap();
+    let (_, seen) = ultar_ui::audit::record(draw);
+    let text = seen.texts.iter().find(|t| t.text == words);
+    text.unwrap_or_else(|| panic!("{words}")).area
+}
+
+/// Board *BackupStart*: without a backup the window says so in its middle, with the two ways to one
+/// right below the words – not at the top of it, with the buttons far away.
+#[test]
+fn without_a_backup_the_window_says_so_in_its_middle() {
+    let low = Size::new(760.0, 520.0);
+    for (lang, size, name) in [
+        (Lang::De, WIDE, "de"),
+        (Lang::Ar, WIDE, "ar"),
+        (Lang::En, low, "low"),
+        (Lang::De, PHONE, "phone"),
+    ] {
+        let w = World::new(&format!("middle-{name}"));
+        let mut app = w.open("data", lang, size);
+        app.ui.layout();
+        let title = drawn(&mut app, "backup.empty.title");
+        let words = drawn(&mut app, "backup.empty.message");
+        let ways = [Target::Other, Target::SetUp];
+        let ways = ways.map(|t| app.ui.rect(app.node(t).unwrap()).unwrap());
+        let last = ways.iter().map(|r| r.y + r.h).fold(0.0, f32::max);
+        // (the sign, 24 high, stands 12 above the title)
+        let middle = (title.y - 36.0 + last) / 2.0;
+        assert!((middle - size.h / 2.0).abs() < 12.0, "{name}: {middle}");
+        let below = ways[0].y - (words.y + words.h);
+        assert!((0.0..=16.0).contains(&below), "{name}: {below}");
+    }
+}
+
+/// Board *BackupVersions*: what comes back is chosen like the version, each in a card of its own.
+#[test]
+fn the_folders_of_a_version_are_cards_like_the_versions() {
+    let w = World::new("cards");
+    let mut app = w.open("data", Lang::De, WIDE);
+    set_up(&mut app);
+    click(&mut app, Target::Versions);
+    assert!(wait(&mut app));
+    let first = drawn(&mut app, "backup.area.documents");
+    let second = drawn(&mut app, "backup.area.media-pictures");
+    assert!(second.y - first.y >= 44.0, "{first:?} {second:?}");
+}
+
 #[test]
 fn every_page_builds_in_every_language_wide_and_on_a_phone() {
     for (lang, size, name) in [

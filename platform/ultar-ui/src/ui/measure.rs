@@ -285,7 +285,11 @@ fn arrange(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, frame: Logica
     } else if let Some(child) = nodes[id.index()].children.first().copied() {
         let control = measure(nodes, cx, child, frame.width);
         let size = Size::new(frame.width, frame.height);
-        let natural = measure(nodes, cx, id, frame.width).h;
+        // (a height of its own is what the widget was given, not what it needs)
+        let natural = match nodes[id.index()].sizing.height {
+            Length::Points(_) => measure_leaf(nodes, cx, id, frame.width).h,
+            _ => measure(nodes, cx, id, frame.width).h,
+        };
         let widget = &nodes[id.index()].widget;
         if let Some((start, top)) = hosted_offset(widget, size, natural, control) {
             let child_frame =
