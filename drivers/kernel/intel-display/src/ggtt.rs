@@ -45,9 +45,9 @@ pub fn pte_page(pte: u64) -> Option<u64> {
     (pte & PTE_PRESENT != 0).then_some(pte & PTE_ADDR_MASK)
 }
 
-/// The memory behind byte `off` of the picture a plane shows from GGTT address `surf`: its page, and
-/// whether that is an offset into the chip's own memory. This is how the display engine finds it; the
-/// address the CPU draws at says it only where BAR2 is a window onto the GGTT.
+/// The memory behind byte `off` of the picture a plane shows from GGTT address `surf`: its page,
+/// and whether that is an offset into the chip's own memory. This is how the display engine finds
+/// it; the address the CPU draws at says it only where BAR2 is a window onto the GGTT.
 pub fn behind<H: Hw>(hw: &mut H, surf: u32, off: u64) -> Option<(u64, bool)> {
     let pte = read_pte(hw, u32::try_from(u64::from(surf) + off).ok()?);
     pte_page(pte).map(|p| (p, pte & PTE_DEVICE_MEMORY != 0))
@@ -284,8 +284,8 @@ mod tests {
         assert_eq!(entry_reg(0x0175_b000), 0x80_0000 + 0x175b * 8);
     }
 
-    /// The G1 on 11.12.2026: the firmware shows its picture from 0xff80_0000, and the entry there holds
-    /// 0x80_0003 (8 MiB into the chip's memory). What the GGTT has at 8 MiB is not it.
+    /// The G1 on 11.12.2026: the firmware shows its picture from 0xff80_0000, and the entry there
+    /// holds 0x80_0003 (8 MiB into the chip's memory). What the GGTT has at 8 MiB is not it.
     #[test]
     fn a_picture_is_found_where_the_plane_reads_it() {
         const SURF: u32 = 0xff80_0000;
