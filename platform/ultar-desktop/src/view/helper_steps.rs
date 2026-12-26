@@ -7,7 +7,7 @@ use super::helper::area_icon;
 use super::{Target, View};
 use crate::dialog::view::asker_name;
 use crate::model::helper::{verdict, Helper, Live, Turn};
-use ultar_bus::messages::agent::{Area, Step, StepOutcome};
+use ultar_bus::messages::agent::{Area, Step, StepOutcome, Why};
 use ultar_bus::messages::agent_words::{parts, words_of};
 use ultar_bus::{Text as BusText, TextArg};
 use ultar_dialog_core::named::told;
@@ -36,12 +36,13 @@ pub fn outcome(outcome: StepOutcome) -> (&'static str, Tone) {
 }
 
 /// Why a step did not happen (`None`: it was done).
-pub fn reason(outcome: StepOutcome) -> Option<&'static str> {
-    match outcome {
-        StepOutcome::Done => None,
-        StepOutcome::Failed => Some("desk.helper.why.failed"),
-        StepOutcome::NotConfirmed => Some("desk.helper.why.unconfirmed"),
-        StepOutcome::NotAllowed => Some("desk.helper.why.refused"),
+pub fn reason(step: &Step) -> Option<&'static str> {
+    match (step.outcome, step.why) {
+        (StepOutcome::Done, _) => None,
+        (StepOutcome::Failed, Why::NoFile) => Some("desk.helper.why.no_file"),
+        (StepOutcome::Failed, Why::Unsaid) => Some("desk.helper.why.failed"),
+        (StepOutcome::NotConfirmed, _) => Some("desk.helper.why.unconfirmed"),
+        (StepOutcome::NotAllowed, _) => Some("desk.helper.why.refused"),
     }
 }
 
@@ -97,7 +98,7 @@ fn step(view: &mut View, list: NodeId, step: &Step, tr: &Translator) -> Result<(
         .add_sized(row, muted(Label::data(&detail)), Sizing::grow(1))?;
     let (key, tone) = outcome(step.outcome);
     view.ui.add(row, Badge::new(Label::key(key)).tone(tone))?;
-    if let Some(why) = reason(step.outcome) {
+    if let Some(why) = reason(step) {
         view.ui.add(list, muted(Label::key(why)))?;
     }
     Ok(())

@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::agent::{Area, AskMode, Brain, Progress, Step, StepOutcome};
+use ultar_bus::messages::agent::{Area, AskMode, Brain, Progress, Step, StepOutcome, Why};
 use ultar_desktop::model::services::Call;
 use ultar_desktop::model::Open;
 use ultar_desktop::shell::{Effect, Outcome};
@@ -101,6 +101,26 @@ fn five_steps_and_a_wait(h: &mut Harness) {
         !live.contains("desk.helper.step.running"),
         "it waits, it does not run"
     );
+}
+
+/// G1, 26.12.2026: a letter that was not there, and the sheet said that the system had refused the
+/// step or it went wrong.
+#[test]
+fn a_file_that_is_not_there_is_said_to_be_missing() {
+    let mut h = open(Lang::Ar, Brain::Local);
+    h.type_popup("read letter.docx");
+    h.key_popup(Key::Enter);
+    let look = Step::new("find_files", StepOutcome::Failed, Area::Documents);
+    let gone = Step {
+        why: Why::NoFile,
+        ..look.clone()
+    };
+    for (step, says) in [(gone, "no_file"), (look, "failed")] {
+        let helper = &mut h.shell.d.overview.helper;
+        assert!(helper.progress(Progress::Step(step)));
+        h.apply(Outcome::surfaces());
+        assert!(shown(&h).contains(&format!("desk.helper.why.{says}")));
+    }
 }
 
 #[test]

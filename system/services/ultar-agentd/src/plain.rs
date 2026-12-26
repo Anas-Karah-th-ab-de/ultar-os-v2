@@ -8,7 +8,8 @@ use crate::sources::file_name;
 use crate::toolbox_apptest::ASKED;
 use crate::tools::{self, Call};
 use serde_json::Value;
-use ultar_bus::messages::doc_actions;
+use ultar_bus::messages::agent::{StepOutcome, Why};
+use ultar_bus::messages::doc_actions::{self, NO_FILE};
 use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::{Text, TextArg};
 use ultar_i18n::plain_name;
@@ -75,6 +76,15 @@ pub fn used_on(call: &Call) -> String {
         text.truncate(cut.unwrap_or(0));
     }
     text
+}
+
+/// Why a step that went like this failed, where a tool `told` more than that it did: none of the
+/// files has the name (said beside a wrong address too, `BusTools::elsewhere`).
+pub fn why(outcome: StepOutcome, told: &str) -> Why {
+    match outcome {
+        StepOutcome::Failed if told.contains(NO_FILE) => Why::NoFile,
+        _ => Why::Unsaid,
+    }
 }
 
 /// Places in a letter as the office program counts them; the system dialog says "paragraph 3".

@@ -35,6 +35,15 @@ const NO_PLACE: &str =
 const NO_KIND: &str = "no app here works with this kind of file: .pdf, .xlsx, .csv, .docx and .txt";
 const NO_SEARCH: &str = "only a PDF is searched; read other documents with file_read";
 
+/// What a tool tells that would replace every blank of a document.
+const NO_WORDS: &str = "find must be the words to replace; a single blank would change the whole document, nothing was changed; to add a sentence use doc_insert (or insert a paragraph with office_change)";
+
+/// Why a replacement of `find` cannot be meant: asked to add a sentence at the end of a letter, a
+/// small model replaced every blank by it (Qwen3 1.7B, 26.12.2026). Two blanks may be meant.
+pub(crate) fn no_words(find: &str) -> Option<&'static str> {
+    (find.trim().is_empty() && find.chars().count() < 2).then_some(NO_WORDS)
+}
+
 /// What a failed call tells the model.
 fn failure(error: &BusError) -> &'static str {
     match error {
@@ -242,6 +251,9 @@ impl BusTools<'_> {
     /// where it is to be changed.
     pub(crate) fn docs_before_dialog(&self, tool: &str, call: &ToolCall) -> Option<Outcome> {
         let (app, request) = change_of(tool, call)?;
+        if let Some(why) = no_words(call.arg("find")).filter(|_| tool == "doc_replace") {
+            return Some(done(false, why));
+        }
         if let Some(code) = request.refused(app, docs::Way::Change) {
             let error = BusError::Remote(ErrorCode::Service(code));
             return Some(done(false, failure(&error)));

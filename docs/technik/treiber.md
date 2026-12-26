@@ -74,7 +74,7 @@ Umgezogen wird je Klasse: `netz wlan ton usb usb4 npu anzeige zufall`.
 | Tut ein Prozess 30 s nichts, obwohl etwas wartet, wird er beendet und neu gestartet. | `svcdev/pci/haenger.rs` |
 | Antwortet der Treiber einer Platte nicht, kostet das die Frist von 10 s einmal, nicht je Auftrag. Den der Startplatte beendet der Kern, der bereitstehende Ersatz übernimmt den Auftrag. | `svcdev/pci/block.rs`, `proc/carried.rs` |
 
-In `AB_WERK` kommt eine Klasse erst nach dem Lauf am Gerät: `geraet-treiberprozess.sh an "<klasse>"`, Neustart, `pruefen`, 24 Stunden Gebrauch.
+In `AB_WERK` kommt eine Klasse erst nach dem Lauf am Gerät: von Ubuntu aus `vorbereiten.py sitzung … --schalter treiberprozess="<klasse>"`, dann `geraet-treiberprozess.sh pruefen`, 24 Stunden Gebrauch.
 Zuerst `wlan`, dann `ton` (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar). Die Intel-Grafik bleibt im Kern: Ein Prozess
 hielte die Seitentabellen der Grafikeinheit und damit jedes Bild, und ohne Bild gibt es keinen sicheren Rückfall.
 [Ausführlich](../archiv/integration/treiber-sicherheit.md)
