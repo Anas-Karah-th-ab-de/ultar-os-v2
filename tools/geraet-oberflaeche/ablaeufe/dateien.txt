@@ -321,7 +321,7 @@ klick =Kopplung aufheben #1
 warte Noch kein Gerät gekoppelt
 root? ^leer$ :: f=$(find /data/ultar -name shares -type f | head -n 1); for i in $(seq 20); do grep -q Dateiprobe "$f" || break; sleep 1; done; grep Dateiprobe "$f" || echo leer
 app settings settings://mesh
-warte Dieses Gerät :: 20
+warte Gerätekennung :: 20
 klick =Gerät koppeln
 warte Zahl eintippen
 merke code (\d{3} \d{3})
