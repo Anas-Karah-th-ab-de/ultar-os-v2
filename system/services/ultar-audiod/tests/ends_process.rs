@@ -179,9 +179,9 @@ impl Driver {
     /// Headphones and a microphone are in their sockets or not; a choice is over where that changes.
     fn plug(&self, plugged: [bool; 2]) {
         let mut card = self.card.lock().unwrap();
-        for side in 0..2 {
-            if card.plugged[side] != plugged[side] {
-                (card.plugged[side], card.wish[side]) = (plugged[side], b'0');
+        for (side, now) in plugged.into_iter().enumerate() {
+            if card.plugged[side] != now {
+                (card.plugged[side], card.wish[side]) = (now, b'0');
             }
         }
         write_report(&self.dir, *card);

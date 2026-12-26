@@ -388,7 +388,7 @@ fn peer_drags(l: &mut Lab, peer: &mut Peer, there: (f64, f64)) -> (u32, u32) {
 fn text_of_another_app_is_dropped_on_the_app() {
     let (mut l, mut peer, there) = with_peer("dragin");
     let (enter, offer) = peer_drags(&mut l, &mut peer, there);
-    let first = |d: &Vec<DragEvent>| d.iter().any(|d| *d == DragEvent::Taken { taken: true });
+    let first = |d: &Vec<DragEvent>| d.contains(&DragEvent::Taken { taken: true });
     assert!(
         !first(&drags(&mut peer, &mut l)),
         "the app said nothing yet"
