@@ -6,7 +6,7 @@
 use crate::place::uri_of_entry;
 use std::path::Path;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::doc_actions::{Told, ERROR_ARGS};
+use ultar_bus::messages::doc_actions::{Told, ERROR_ARGS, NO_FILE};
 use ultar_i18n::arabic::normalize_for_search;
 
 /// The person's places on this device.
@@ -130,7 +130,7 @@ pub fn find(asked: &str, areas: &Path, look_for: Duration) -> Result<Told, u32> 
         };
         let places = AREAS.join(", ");
         return Ok(Told::no(&format!(
-            "no file is called like this; looked in {places}; {drives}{rest}"
+            "{NO_FILE}; looked in {places}; {drives}{rest}"
         )));
     }
     // a file with exactly this name: the ones that only contain it are left out

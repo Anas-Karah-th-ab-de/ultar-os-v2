@@ -558,6 +558,7 @@ desk.helper.step.refused = غير مسموح
 desk.helper.step.running = يعمل الآن
 desk.helper.step.waiting = ينتظرك
 desk.helper.why.failed = رفض النظام هذه الخطوة أو تعذّر تنفيذها.
+desk.helper.why.no_file = لا يوجد ملف بهذا الاسم.
 desk.helper.why.unconfirmed = لم تؤكّدها، فلم يحدث شيء.
 desk.helper.why.refused = مُطفأة في «ما يُسمح للمساعد به».
 desk.helper.earlier = سابقًا

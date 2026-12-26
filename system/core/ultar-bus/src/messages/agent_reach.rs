@@ -196,18 +196,18 @@ macro_rules! version_one {
 }
 version_one!(Reach, ClearActivity, Cleared);
 
-// Version 2: the words of an answer being written.
+// Version 2: the words of an answer being written; version 3: a step says why it failed.
 impl Message for Progress {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 }
 
-// Version 2: an entry says whether its request came in by voice.
+// Version 2: an entry says whether its request came in by voice; version 3: a step why it failed.
 impl Message for Activity {
-    const VERSION: u16 = 2;
-}
-// Version 3: an entry carries the by-voice flag.
-impl Message for Entry {
     const VERSION: u16 = 3;
+}
+// Version 3: an entry carries the by-voice flag; version 4: a step says why it failed.
+impl Message for Entry {
+    const VERSION: u16 = 4;
 }
 
 impl Topic for Progress {
