@@ -10,6 +10,7 @@ use ultar_bus::messages::llm_cloud::{CloudState, Limits, ProviderInfo, Usage};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::service::fake::Shared;
+use ultar_settings::App;
 
 fn cloud(configured: bool) -> CloudState {
     CloudState {
@@ -64,18 +65,22 @@ fn the_use_is_shown_with_its_limit_in_every_language() {
 fn the_limits_have_a_card_of_their_own() {
     let mut full = cloud(true);
     full.usage.day_requests = 5_000;
+    // the card around the row of a control
+    let card = |app: &mut App, act: Act| {
+        let row = app.ui.parent(node(app, act)).expect("its row");
+        let card = app.ui.parent(row).expect("its card");
+        app.ui.layout();
+        app.ui.rect(card).expect("on the page")
+    };
     for lang in LANGS {
         let mut app = tall(&world(full.clone()), lang, "assistant", 2200.0);
-        let [title, reached] = ["title", "reached"].map(|k| {
-            let words = word(&app, &format!("app.settings.cloud.limit.{k}"));
-            places(&mut app, &words)[0]
-        });
-        let key = place_of(&mut app, Act::CloudKey);
-        let forget = place_of(&mut app, Act::CloudClear);
-        let requests = place_of(&mut app, Act::CloudRequests);
-        let order = [key, forget, reached, title, requests];
+        let words = word(&app, "app.settings.cloud.limit.reached");
+        let reached = places(&mut app, &words)[0];
+        let key = card(&mut app, Act::CloudKey);
+        let limits = card(&mut app, Act::CloudRequests);
+        let order = [key, reached, limits];
         assert!(
-            order.windows(2).all(|w| w[0].y < w[1].y),
+            order.windows(2).all(|w| w[0].bottom() < w[1].y),
             "{lang:?}: {order:?}"
         );
     }
