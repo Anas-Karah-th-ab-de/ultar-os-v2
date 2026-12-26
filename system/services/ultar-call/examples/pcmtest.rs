@@ -99,7 +99,7 @@ fn first_node() -> String {
     node.to_string_lossy().into_owned()
 }
 
-fn stop(what: &str) {
+fn stop(what: &str) -> ! {
     println!("PCM: FEHLER {what}");
     std::process::exit(1);
 }
