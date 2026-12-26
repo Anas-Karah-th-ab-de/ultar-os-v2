@@ -1,6 +1,6 @@
 # Programme aus anderen Systemen: 2.21a, 3.1, 2.19, 2.20, 2.22, 2.23, 3.21, 9.6d (Kapitel docs/technik/apps.md, Skripte tools/foreign/geraet-*.sh).
 # (Ein Befehl darf 600 s dauern: lange Einbauten warten in Stücken von 400 s, jede weitere Zeile endet sofort, wenn der Einbau fertig ist.)
-# Vorher das Bündel (linux.tar, android.tar, *.deb, *.msi, *.exe, asktest.apk, sprachprobe.apk, foreigninstall, geraet-*.sh) nach /data/ultar/entwickler-heim/geraet-fremd legen
+# Vorher das Bündel (linux.tar, android.tar, *.deb, *.msi, *.exe, *.apk, foreigninstall, geraet-*.sh) nach /data/ultar/entwickler-heim/geraet-fremd legen
 # (vmlege.ps1 <ziel> <ordner> geraet-fremd; 3,8 GB). Reihenfolge einhalten: Ein Bereich lässt sich nur tauschen, solange kein Programm darin steckt.
 == vor Anmelden, Bündel an seinen Platz, Skripte dieses Zweigs
 anmelden
@@ -31,24 +31,27 @@ root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log &&
 root? GERAET-BAUSTEINE: ALLES OK :: cat /data/geraet-fremd/bau.log # .sh
 root echo "ausgepackt in $(($(cat /tmp/bau-bis) - $(cat /tmp/bau-ab))) s"
 foto danach
-== 3.1 Android-App mit Fenster: Baustein „Android-Apps“ (887 MiB aus dem Netz)
-# Direkt nach 2.21a, bevor ein Programm eingebaut ist. Das Archiv darf wie dort vorher in entwickler-heim/baustein liegen.
-root cd /data/ultar/entwickler-heim/baustein 2>/dev/null && for f in foreign.*; do [ -f "$f" ] && mv $f /data/ultar/areas/downloads/ && chown $(stat -c %u:%g /data/ultar/areas/downloads) /data/ultar/areas/downloads/$f && chmod 644 /data/ultar/areas/downloads/$f; done; true
-root rm -f /data/geraet-fremd/bau.log; setsid sh /data/geraet-fremd/geraet-bausteine.sh foreign.android-apps > /data/geraet-fremd/bau.log 2>&1 < /dev/null &
-root for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root? wartet auf das Kennwort :: for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
+== 2.23 Android mit fertigem Startabbild: Bereich mit der neuen Laufzeit aus dem Bündel, Name der App in der Sprache des Geräts
+# Der Baustein im Store trägt noch die Laufzeit vom Dezember davor: Sie übersetzt bei jedem Start (24 bis 27 s) und nennt im Rahmen das Paket.
+root rm -f /data/geraet-fremd/bereich.log; setsid sh /data/geraet-fremd/geraet-einbau.sh bereich /data/geraet-fremd/android.tar > /data/geraet-fremd/bereich.log 2>&1 < /dev/null &
+root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
+root? GERAET-EINBAU: ALLES OK .Bereich. :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done; cat /data/geraet-fremd/bereich.log
+root rm -f /data/geraet-fremd/ein.log; setsid sh /data/geraet-fremd/geraet-einbau.sh /data/geraet-fremd/sprachprobe.apk > /data/geraet-fremd/ein.log 2>&1 < /dev/null &
+root? wartet auf das Kennwort :: for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 warte Kennwort von
-foto baustein
 kennwort
-root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root? GERAET-BAUSTEINE: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
-foto danach
+root? GERAET-EINBAU: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
+merke app (foreign\.apk-\S+) :: ulaunch list
+app {app}
+warte Sprachprobe :: 60
+warte Diese App spricht Deutsch
+foto name
+# (die Zeile „PROGRAMM …“ nennt die Sekunden bis zum Fenster)
+root? GERAET-FREMD: ALLES OK :: ulaunch stop {app}; sleep 3; sh /data/geraet-fremd/geraet-fremd.sh {app}
+root? ^nichts übersetzt$ :: ulog query --service app-$(echo {app} | tr . _) --limit 2000 | grep -E 'dex2oat took|GenerateImage' || echo nichts übersetzt
+root ulaunch stop {app}; ulaunch uninstall {app}; rm -f /data/ultar/areas/downloads/sprachprobe.apk
 == 3.1a Eigene Prüfapp einbauen und starten, vier Fragen am Bildschirm, ihr Fenster, ihre Mitteilung
-# Der erste Start übersetzt das Startabbild der Laufzeit: in der Probe-VM eine gute halbe Minute bis zum Fenster.
 root rm -f /data/geraet-fremd/ein.log; setsid sh /data/geraet-fremd/geraet-einbau.sh /data/geraet-fremd/asktest.apk > /data/geraet-fremd/ein.log 2>&1 < /dev/null &
 root? wartet auf das Kennwort :: for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 warte Kennwort von
@@ -95,25 +98,23 @@ weg App entfernen?
 root? ^weg$ :: for i in $(seq 60); do ulaunch list | grep -q foreign.apk || break; sleep 2; done; ulaunch list | grep -q foreign.apk || echo weg
 warte Installierte Apps
 foto danach
-== 2.23 Android mit fertigem Startabbild: Bereich mit der neuen Laufzeit aus dem Bündel, Name der App in der Sprache des Geräts
-# Der Baustein im Store trägt noch die Laufzeit vom Dezember davor: Sie übersetzt bei jedem Start (24 bis 27 s) und nennt im Rahmen das Paket.
-root rm -f /data/geraet-fremd/bereich.log; setsid sh /data/geraet-fremd/geraet-einbau.sh bereich /data/geraet-fremd/android.tar > /data/geraet-fremd/bereich.log 2>&1 < /dev/null &
-root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
-root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
-root? GERAET-EINBAU: ALLES OK .Bereich. :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done; cat /data/geraet-fremd/bereich.log
-root rm -f /data/geraet-fremd/ein.log; setsid sh /data/geraet-fremd/geraet-einbau.sh /data/geraet-fremd/sprachprobe.apk > /data/geraet-fremd/ein.log 2>&1 < /dev/null &
+== 3.1c Eine fremde Android-App mit Bildern: Gravity Defied (ihr Rahmen trägt ihren Namen; ab Paket mit c7ae065c4)
+root rm -f /data/geraet-fremd/ein.log; setsid sh /data/geraet-fremd/geraet-einbau.sh /data/geraet-fremd/org.happysanta.gd_29.apk > /data/geraet-fremd/ein.log 2>&1 < /dev/null &
+root for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done
 root? wartet auf das Kennwort :: for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 warte Kennwort von
 kennwort
 root? GERAET-EINBAU: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 merke app (foreign\.apk-\S+) :: ulaunch list
 app {app}
-warte Sprachprobe :: 60
-foto name
-# (die Zeile „PROGRAMM …“ nennt die Sekunden bis zum Fenster)
+warte Play Menu :: 90
+warte Gravity Defied
+foto spiel
+klick Play Menu
+pause 2
+foto spielmenue
 root? GERAET-FREMD: ALLES OK :: ulaunch stop {app}; sleep 3; sh /data/geraet-fremd/geraet-fremd.sh {app}
-root? ^nichts übersetzt$ :: ulog query --service app-$(echo {app} | tr . _) --limit 2000 | grep -E 'dex2oat took|GenerateImage' || echo nichts übersetzt
-root ulaunch stop {app}; ulaunch uninstall {app}; rm -f /data/ultar/areas/downloads/sprachprobe.apk
+root ulaunch stop {app}; ulaunch uninstall {app}; rm -f /data/ultar/areas/downloads/org.happysanta.gd_29.apk
 == bereich Linux-Bereich dieses Stands statt des eingebauten (2.19)
 root rm -f /data/geraet-fremd/bereich.log; setsid sh /data/geraet-fremd/geraet-einbau.sh bereich /data/geraet-fremd/linux.tar > /data/geraet-fremd/bereich.log 2>&1 < /dev/null &
 root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
@@ -216,3 +217,23 @@ root for a in $(ulaunch list | sed -n 's/^\(foreign\.[^[:space:]]*\).*/\1/p' | s
 root cd /data/ultar/foreign && mkdir -p /data/ultar/foreign.weg && mv linux linux.old linux.neu state.toml /data/ultar/foreign.weg/ 2>/dev/null; killall ultar-foreign; rm -f /data/ultar/areas/documents/auswahl.txt; cd /data/ultar/areas/downloads && rm -f mousepad.deb x11editor.deb gtk4editor.deb qteditor.deb 7z2409-x64.msi npp.8.7.1.Installer.x64.exe asktest.apk; true
 root rm -rf /data/ultar/foreign.weg; true # sleep
 root? ^weg$ :: sleep 2; ulaunch list | grep -q '^foreign\.' || [ -d /data/ultar/foreign/linux ] || echo weg
+== 3.1 Baustein „Android-Apps“ aus dem Store (887 MiB aus dem Netz), nach „weg“, denn im Bereich darf kein Programm stecken
+# Nur der Einbau: Der Baustein im Store trägt noch die Laufzeit vom Dezember davor (übersetzt bei jedem Start, spricht Englisch).
+# Das Archiv darf wie bei 2.21a vorher in entwickler-heim/baustein liegen.
+root cd /data/ultar/entwickler-heim/baustein 2>/dev/null && for f in foreign.*; do [ -f "$f" ] && mv $f /data/ultar/areas/downloads/ && chown $(stat -c %u:%g /data/ultar/areas/downloads) /data/ultar/areas/downloads/$f && chmod 644 /data/ultar/areas/downloads/$f; done; true
+root rm -f /data/geraet-fremd/bau.log; setsid sh /data/geraet-fremd/geraet-bausteine.sh foreign.android-apps > /data/geraet-fremd/bau.log 2>&1 < /dev/null &
+root for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root? wartet auf das Kennwort :: for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
+warte Kennwort von
+foto baustein
+kennwort
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root? GERAET-BAUSTEINE: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
+foto danach
+== ende Den Bereich aus dem Store wieder entfernen
+root cd /data/ultar/foreign && mkdir -p /data/ultar/foreign.weg && mv linux linux.old linux.neu state.toml /data/ultar/foreign.weg/ 2>/dev/null; killall ultar-foreign; true
+root rm -rf /data/ultar/foreign.weg; true # sleep
