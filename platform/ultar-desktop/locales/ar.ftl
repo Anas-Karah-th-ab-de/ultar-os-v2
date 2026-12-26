@@ -844,6 +844,7 @@ dialog.drive.repeat = تكرار كلمة المرور
 dialog.drive.encrypt = تشفير
 dialog.drive.short = {count} أحرف على الأقل
 dialog.drive.different = كلمتا المرور مختلفتان
+dialog.drive.wrong = كلمة المرور غير صحيحة. تحقق من لغة لوحة المفاتيح ومن Caps Lock.
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»

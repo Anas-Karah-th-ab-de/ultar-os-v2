@@ -824,6 +824,7 @@ dialog.drive.repeat = Kennwort wiederholen
 dialog.drive.encrypt = Verschlüsseln
 dialog.drive.short = Mindestens {count} Zeichen
 dialog.drive.different = Die beiden Kennwörter sind verschieden
+dialog.drive.wrong = Falsches Kennwort. Prüfe die Tastatursprache und die Feststelltaste.
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“

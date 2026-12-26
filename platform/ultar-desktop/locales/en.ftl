@@ -824,6 +824,7 @@ dialog.drive.repeat = Repeat the password
 dialog.drive.encrypt = Encrypt
 dialog.drive.short = At least {count} characters
 dialog.drive.different = The two passwords are different
+dialog.drive.wrong = Wrong password. Check the keyboard language and Caps Lock.
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Explain the handbook section "{ $section }" to me
