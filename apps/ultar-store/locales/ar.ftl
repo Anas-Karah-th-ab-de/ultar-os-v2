@@ -48,6 +48,9 @@ store.size.unknown = —
 # صفحة التطبيق
 store.app.install = تثبيت
 store.app.unavailable = غير متوفّر بعد في هذا المصدر.
+store.unknown.title = لم يُعثر على «{name}»
+store.unknown.not-listed = هذا التطبيق ({app}) ليس في كتالوج هذا المصدر، وليس مثبَّتًا على هذا الجهاز. ربما تغيّر اسمه أو سُحب من المتجر. ابحث في «استكشاف»، أو استخدم مصدرًا بلا إنترنت.
+store.unknown.unreached = لا يستجيب خادم المتجر الآن، وهذا التطبيق ({app}) ليس في آخر نسخة من الكتالوج. تحقّق من الاتصال وأعد المحاولة، أو استخدم مصدرًا بلا إنترنت.
 store.app.update = تحديث
 store.app.remove = إزالة
 store.app.cancel = إلغاء

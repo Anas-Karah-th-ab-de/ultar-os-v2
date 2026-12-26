@@ -10,7 +10,7 @@ use super::{
 };
 use crate::action::StoreAction;
 use crate::catalog::CatalogApp;
-use crate::state::{InstalledSize, Store};
+use crate::state::{Area, InstalledSize, Store};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -18,7 +18,7 @@ use ultar_ui::text::TextAlign;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, Card, Icon, IconButton, Label, List, ListItem, Text,
+    Button, ButtonVariant, Card, EmptyState, Icon, IconButton, Label, List, ListItem, Text,
 };
 
 pub(crate) fn build(
@@ -408,15 +408,10 @@ fn installed_only_page(
     id: &str,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
-    let name = resolved_name(store, id, ui);
     let Some(entry) = store.installed_app(id) else {
-        back_button(ui, parent, hits)?;
-        ui.add(
-            parent,
-            one_line(Label::data(&name), TextSpec::title(TypeSize::S20)),
-        )?;
-        return Ok(());
+        return unknown_page(ui, parent, store, id, hits);
     };
+    let name = resolved_name(store, id, ui);
     let version = [("version", entry.version.as_str())];
     let version = Label::key_with("store.app.installed-version", &version);
     let sign = super::rows::catalog_icon(store, id);
@@ -431,4 +426,34 @@ fn installed_only_page(
     let size = super::lists::installed_size_label(store, id, ui);
     muted(ui, parent, size, TypeSize::S15)?;
     super::versions::card(ui, parent, store, id, hits)
+}
+
+/// The page of an app that is neither installed nor in this catalogue (a link leads here, or an app
+/// that was withdrawn): why there is nothing to see, and what the person can do about it.
+fn unknown_page(
+    ui: &mut Ui,
+    parent: NodeId,
+    store: &Store,
+    id: &str,
+    hits: &mut HitMap,
+) -> Result<(), UiError> {
+    back_button(ui, parent, hits)?;
+    let discover = ("store.area.discover", StoreAction::Area(Area::Discover));
+    let (why, first) = if store.catalog.unreached {
+        ("store.unknown.unreached", ("store.retry", StoreAction::Retry))
+    } else {
+        ("store.unknown.not-listed", discover)
+    };
+    let name = resolved_name(store, id, ui);
+    let title = Label::key_with("store.unknown.title", &[("name", &name)]);
+    let empty = EmptyState::new(IconId::Search, title);
+    let empty = empty.message(Label::key_with(why, &[("app", id)]));
+    let empty = ui.add(parent, empty)?;
+    let line = ui.add(empty, Flex::row().gap(Space::S8).wrap())?;
+    let offline = ("store.offline.sources", StoreAction::Offline);
+    for (key, action) in [first, offline] {
+        let button = ui.add(line, Button::new(Label::key(key)))?;
+        hits.bind(button, action);
+    }
+    Ok(())
 }

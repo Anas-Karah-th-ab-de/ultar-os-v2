@@ -231,16 +231,24 @@ impl SystemBackend {
 impl SystemBackend {
     fn run_catalog(&self, cmd: Command, send: &mut dyn FnMut(StoreEvent)) {
         match cmd {
-            Command::ReloadCatalog => send(event_catalog(self.source_now().load())),
+            Command::ReloadCatalog => self.load_catalog(send),
             Command::UseSource(dir) => {
                 if let Ok(mut loc) = self.location.lock() {
                     *loc = CatalogLocation::Dir(PathBuf::from(&dir));
                 }
-                send(event_catalog(self.source_now().load()));
+                self.load_catalog(send);
             }
             Command::ReloadInstalled => self.reload_installed(send),
             _ => {}
         }
+    }
+
+    /// The catalogue of the source in use, and before it whether that source answered itself.
+    fn load_catalog(&self, send: &mut dyn FnMut(StoreEvent)) {
+        let source = self.source_now();
+        let loaded = source.load();
+        send(StoreEvent::Reached(source.reached()));
+        send(event_catalog(loaded));
     }
 
     /// The Linux area from the service `foreign` (which runtime components are installed)

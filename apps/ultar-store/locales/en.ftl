@@ -42,6 +42,9 @@ store.size.unknown = —
 
 store.app.install = Install
 store.app.unavailable = Not available from this source yet.
+store.unknown.title = “{name}” was not found
+store.unknown.not-listed = This app ({app}) is not in the catalogue of this source and is not installed on this device. It may have a new name or have been taken out of the Store. Look under “Discover” or use an offline source.
+store.unknown.unreached = The store server does not answer right now, and this app ({app}) is not in the last copy of the catalogue. Check the connection and try again, or use an offline source.
 store.app.update = Update
 store.app.remove = Remove
 store.app.cancel = Cancel

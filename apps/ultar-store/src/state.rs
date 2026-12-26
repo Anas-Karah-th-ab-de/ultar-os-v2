@@ -201,6 +201,8 @@ pub struct CatalogState {
     pub data: Option<Catalog>,
     /// True when the catalogue signature was verified.
     pub verified: bool,
+    /// The store server did not answer: the data is an earlier copy or the image's own.
+    pub unreached: bool,
     /// Directory the catalogue was read from (packages sit next to it).
     pub dir: Option<String>,
     /// Drives and folders found as offline sources.

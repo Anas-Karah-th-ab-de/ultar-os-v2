@@ -183,7 +183,13 @@ impl Store {
     /// The surface actions: retry, log, offline sources and freeing space.
     fn act_surfaces(&mut self, action: StoreAction) -> Vec<Command> {
         match action {
-            StoreAction::Retry => vec![Command::ReloadCatalog],
+            StoreAction::Retry => {
+                // the server may take its time to answer, or not to: the press is seen at once
+                if !self.busy() {
+                    self.surface = Surface::Loading;
+                }
+                vec![Command::ReloadCatalog]
+            }
             StoreAction::Log => match &self.last_error {
                 Some(e) => vec![Command::SaveLog {
                     report: self.report_text(e),
@@ -311,6 +317,10 @@ impl Store {
     pub fn event(&mut self, ev: StoreEvent) -> Vec<Command> {
         match ev {
             StoreEvent::CatalogLoaded(loaded) => self.catalog_loaded(loaded),
+            StoreEvent::Reached(reached) => {
+                self.catalog.unreached = !reached;
+                Vec::new()
+            }
             StoreEvent::Held(held) => {
                 self.page.held = held;
                 Vec::new()
