@@ -131,8 +131,19 @@ pub struct InstalledApp {
     pub version: String,
     /// Installed size in bytes, when known.
     pub size: Option<u64>,
-    /// Last start in ms, when known.
-    pub last_used_ms: Option<u64>,
+    /// How a person knows it; `None`: the launcher is of an earlier version and does not say.
+    pub about: Option<About>,
+}
+
+/// What the launcher tells of an installed app for a person (`launcher.about`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct About {
+    /// Its name in the Store's language, from its signed manifest.
+    pub name: String,
+    /// Its program is part of the system: [`InstalledApp::size`] is not what it takes.
+    pub in_system: bool,
+    /// Bytes of the person's data in it alone, when measured.
+    pub data: Option<u64>,
 }
 
 /// The size of an installed app with its origin ([`Store::installed_size`]).
@@ -143,6 +154,9 @@ pub enum InstalledSize {
     /// The installed size the signed catalogue names for this version (without the
     /// person's data).
     Catalogue(u64),
+    /// The program is part of the system: only the person's data in it is its own, as far as
+    /// the launcher measured it.
+    InSystem(Option<u64>),
 }
 
 /// One selectable entry of the "what can be freed" list.
@@ -165,6 +179,8 @@ pub struct FreeSpace {
     pub required: Option<u64>,
     /// Bytes free (None = `—`).
     pub available: Option<u64>,
+    /// The launcher was asked what can be freed and has not answered yet ([`crate::patience`]).
+    pub awaited: bool,
 }
 
 impl FreeSpace {
@@ -185,6 +201,8 @@ pub struct CatalogState {
     pub data: Option<Catalog>,
     /// True when the catalogue signature was verified.
     pub verified: bool,
+    /// The store server did not answer: the data is an earlier copy or the image's own.
+    pub unreached: bool,
     /// Directory the catalogue was read from (packages sit next to it).
     pub dir: Option<String>,
     /// Drives and folders found as offline sources.
@@ -252,21 +270,30 @@ impl Store {
         }
     }
 
-    /// The catalogue entries chosen at the installation that are not installed yet, in
-    /// catalogue order (an id the catalogue does not know is not shown).
+    /// The catalogue entries chosen at the installation that are not installed yet and that this
+    /// source can deliver, in catalogue order (an id the catalogue does not know is not shown).
     pub fn chosen_missing(&self) -> Vec<&crate::catalog::CatalogApp> {
-        self.apps()
-            .iter()
-            .filter(|a| {
-                self.chosen.contains(&a.id)
-                    && !self.is_installed(&a.id)
-                    && self.package_path(&a.id).is_some()
-            })
-            .collect()
+        let missing = |a: &&crate::catalog::CatalogApp| self.is_chosen_missing(&a.id);
+        self.apps().iter().filter(missing).collect()
     }
 
-    /// Was this app chosen at the installation and is it still missing?
+    /// Those of them this source has no package of: nobody can install them from here.
+    pub fn chosen_absent(&self) -> Vec<&crate::catalog::CatalogApp> {
+        let absent = |a: &&crate::catalog::CatalogApp| self.is_chosen_absent(&a.id);
+        self.apps().iter().filter(absent).collect()
+    }
+
+    /// Was this app chosen at the installation, is it still missing, and can it be installed?
     pub fn is_chosen_missing(&self, id: &str) -> bool {
+        self.is_chosen_open(id) && self.package_path(id).is_some()
+    }
+
+    /// Was this app chosen at the installation, and this source has no package of it?
+    pub fn is_chosen_absent(&self, id: &str) -> bool {
+        self.is_chosen_open(id) && self.package_path(id).is_none()
+    }
+
+    fn is_chosen_open(&self, id: &str) -> bool {
         self.chosen.iter().any(|c| c == id) && !self.is_installed(id)
     }
 
@@ -294,9 +321,13 @@ impl Store {
 
     /// The size of an installed app and where the number comes from: measured by the
     /// launcher when it reports one, else the signed catalogue's figure – only for exactly
-    /// the installed version (another version's size would be a guess).
+    /// the installed version (another version's size would be a guess). A program that is part
+    /// of the system has none, only the person's data in it.
     pub fn installed_size(&self, id: &str) -> Option<InstalledSize> {
         let installed = self.installed_app(id)?;
+        if let Some(about) = installed.about.as_ref().filter(|a| a.in_system) {
+            return Some(InstalledSize::InSystem(about.data));
+        }
         if let Some(bytes) = installed.size {
             return Some(InstalledSize::Measured(bytes));
         }
@@ -369,18 +400,21 @@ impl Default for Store {
     }
 }
 
-/// The board's default list when the launcher has no numbers yet:
-/// trash and temp files selected, old updates not (as drawn), all sizes `—`.
+/// Whether a line of what can be freed starts selected: every one but the versions kept to go back
+/// to (as the board draws them).
+pub(crate) fn starts_selected(id: &str) -> bool {
+    id != "old-updates"
+}
+
+/// The board's list, all sizes `—`: it stands in for an answer of the launcher that takes long
+/// ([`Store::free_items_late`]).
 pub(crate) fn default_free_entries() -> Vec<FreeEntry> {
-    let mut out = Vec::new();
-    for (i, id) in ["trash", "temp", "old-updates"].iter().enumerate() {
-        out.push(FreeEntry {
-            id: (*id).to_string(),
-            size: None,
-            selected: i < 2,
-        });
-    }
-    out
+    let line = |id: &str| FreeEntry {
+        id: id.to_string(),
+        size: None,
+        selected: starts_selected(id),
+    };
+    ["trash", "temp", "old-updates"].map(line).into()
 }
 
 #[cfg(test)]
@@ -431,7 +465,7 @@ mod tests {
             id: "media".into(),
             version: "1.0.0".into(),
             size: None,
-            last_used_ms: None,
+            about: None,
         });
         assert!(s.update_available("media"));
         s.installed[0].version = "2.0.0".into();

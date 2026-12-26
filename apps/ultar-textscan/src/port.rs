@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::ocr::{Read, ReadOutcome, TextLine};
-use ultar_bus::{BusError, Client, ClientOptions};
+use ultar_bus::{BusError, Client, ClientOptions, ErrorCode};
 
 /// How long one reading may take (the models are loaded at the first request).
 const WAIT: Duration = Duration::from_secs(55);
@@ -18,11 +18,13 @@ const PATIENCE: Duration = Duration::from_secs(20);
 pub enum TextError {
     /// The service is not there (or the app may not call it).
     NoService,
+    /// It crashed again and again (pictures its reader dies of) and rests for some minutes.
+    Resting,
     /// The device has no recognition models.
     NoModels,
     /// Other pictures are being read.
     Busy,
-    /// The picture could not be sent or read.
+    /// The picture could not be sent or read, or the service ended over it.
     Failed,
 }
 
@@ -31,6 +33,7 @@ impl TextError {
     pub fn key(self) -> &'static str {
         match self {
             TextError::NoService => "textscan.error.service",
+            TextError::Resting => "textscan.error.resting",
             TextError::NoModels => "textscan.error.models",
             TextError::Busy => "textscan.error.busy",
             TextError::Failed => "textscan.error.failed",
@@ -49,13 +52,21 @@ pub fn bus_reader(bus: PathBuf, app: &'static str) -> Arc<Reader> {
 
 type Answer = Result<Vec<TextLine>, TextError>;
 
+/// What a failed call says about the text.
+fn reason(error: &BusError) -> TextError {
+    match error {
+        BusError::Remote(ErrorCode::ServiceDown) => TextError::Resting,
+        // it was there and crashed over this picture
+        BusError::Remote(ErrorCode::ServiceGone | ErrorCode::NoReply) => TextError::Failed,
+        BusError::Remote(_) => TextError::NoService,
+        _ => TextError::Failed,
+    }
+}
+
 fn read(bus: &Path, app: &'static str, ask: &Read) -> Answer {
     let options = ClientOptions::named(app);
     let client = Client::connect(bus, options).map_err(|_| TextError::NoService)?;
-    let reply = client.call(ask, WAIT).map_err(|e| match e {
-        BusError::Remote(_) => TextError::NoService,
-        _ => TextError::Failed,
-    })?;
+    let reply = client.call(ask, WAIT).map_err(|e| reason(&e))?;
     match reply.outcome {
         ReadOutcome::Lines(lines) => Ok(lines),
         ReadOutcome::NoModels => Err(TextError::NoModels),
@@ -78,6 +89,20 @@ fn in_turn(patience: Duration, mut ask: impl FnMut() -> Answer) -> Answer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_service_that_rests_or_died_of_the_picture_is_not_called_absent() {
+        for (code, said) in [
+            (ErrorCode::UnknownService, TextError::NoService),
+            (ErrorCode::PermissionDenied, TextError::NoService),
+            (ErrorCode::ServiceDown, TextError::Resting),
+            (ErrorCode::ServiceGone, TextError::Failed),
+            (ErrorCode::NoReply, TextError::Failed),
+        ] {
+            assert_eq!(reason(&BusError::Remote(code)), said, "{code}");
+        }
+        assert_eq!(reason(&BusError::Timeout), TextError::Failed);
+    }
 
     #[test]
     fn a_picture_waits_for_its_turn() {

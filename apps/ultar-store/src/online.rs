@@ -27,6 +27,7 @@ use crate::source::{
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// The store server of KM Code Craft.
@@ -91,6 +92,8 @@ pub struct OnlineCatalogSource {
     fetch: Box<dyn Fetch>,
     fallback: Arc<dyn CatalogSource>,
     last: Mutex<Option<Catalog>>,
+    /// The server answered the last time the catalogue was loaded.
+    reached: AtomicBool,
     /// The shared, world-readable cache the shell's overview search reads
     /// (`search.source.store`); the verified bytes are published here too.
     shared: PathBuf,
@@ -117,6 +120,7 @@ impl OnlineCatalogSource {
             fetch,
             fallback,
             last: Mutex::new(None),
+            reached: AtomicBool::new(true),
             shared: ultar_catalog::source::store_publish_dir_from_env(),
         })
     }
@@ -209,7 +213,11 @@ impl CatalogSource for OnlineCatalogSource {
     }
 
     fn load(&self) -> Result<LoadedCatalog, SourceError> {
-        if let Some(loaded) = self.load_remote()? {
+        let remote = self.load_remote();
+        // a catalogue that was refused did come from the server
+        let reached = !matches!(remote, Ok(None));
+        self.reached.store(reached, Ordering::Relaxed);
+        if let Some(loaded) = remote? {
             return Ok(loaded);
         }
         match FileCatalogSource::new(&self.cache, &self.trusted).load() {
@@ -219,6 +227,10 @@ impl CatalogSource for OnlineCatalogSource {
             }
             Err(_) => self.fallback.load(),
         }
+    }
+
+    fn reached(&self) -> bool {
+        self.reached.load(Ordering::Relaxed)
     }
 
     fn ensure_package(&self, path: &Path, watch: &mut PackageWatch<'_>) -> Result<(), SourceError> {

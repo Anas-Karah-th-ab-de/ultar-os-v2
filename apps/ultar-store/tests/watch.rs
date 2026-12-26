@@ -33,7 +33,7 @@ fn app(id: &str, version: &str) -> InstalledApp {
         id: id.into(),
         version: version.into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     }
 }
 

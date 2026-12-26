@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{is_root, journal, stop, World};
+use common::{exists, is_root, journal, open_to_all, stop, World};
 use std::time::Duration;
 
 /// (`dash` redirects only to descriptors 0–9; the pipe has a higher number.)
@@ -119,6 +119,33 @@ fn as_root_a_service_runs_as_its_user_with_its_groups_and_without_new_privileges
     assert_eq!((meta.uid(), meta.mode() & 0o777), (65534, 0o700));
     let (code, _) = stop(child);
     assert_eq!(code, Some(0));
+}
+
+/// A test that fails between start and stop leaves no init and none of its services running.
+#[test]
+fn an_init_whose_test_ends_early_is_gone_with_its_services() {
+    let world = World::new("early");
+    world.service("calm", "exec = \"/bin/sleep\"\nargs = [\"60\"]");
+    let init = world.start("");
+    let status = world.wait_status("calm", |c| c[1] == "running");
+    let both = [init.pid().to_string(), status[2].clone()];
+    let runs = |pid: &String| exists(&std::path::Path::new("/proc").join(pid));
+    assert!(both.iter().all(runs), "{both:?}");
+    drop(init);
+    assert!(!both.iter().any(runs), "{both:?}");
+}
+
+#[test]
+fn a_folder_is_open_to_all_only_when_every_folder_above_it_is() {
+    use std::os::unix::fs::PermissionsExt;
+    let world = World::new("open");
+    let (above, below) = (world.path("above"), world.path("above/below"));
+    std::fs::create_dir_all(&below).unwrap();
+    let mode = |mode| std::fs::set_permissions(&above, PermissionsExt::from_mode(mode)).unwrap();
+    mode(0o755);
+    assert_eq!(open_to_all(&below), open_to_all(&world.dir));
+    mode(0o700);
+    assert!(!open_to_all(&below) && !open_to_all(&world.path("nowhere")));
 }
 
 #[test]

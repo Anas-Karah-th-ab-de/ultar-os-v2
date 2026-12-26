@@ -254,6 +254,8 @@ dialog.auth.text = “{app}” wants to: {action}
 dialog.auth.title = Administrator permission needed
 dialog.cancel = Cancel
 dialog.consent.title = Do you allow this?
+dialog.consent.once = This applies to this step only, and only once.
+dialog.consent.allow = Allow
 dialog.owner.title = Was that you?
 dialog.owner.voice = Voice control heard a request in another voice and did nothing with it. If it was you, confirm it here. Your next request then counts.
 dialog.owner.pin = PIN of {user}
@@ -824,6 +826,7 @@ dialog.drive.repeat = Repeat the password
 dialog.drive.encrypt = Encrypt
 dialog.drive.short = At least {count} characters
 dialog.drive.different = The two passwords are different
+dialog.drive.wrong = Wrong password. Check the keyboard language and Caps Lock.
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Explain the handbook section "{ $section }" to me

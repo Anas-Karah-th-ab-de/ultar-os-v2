@@ -1388,6 +1388,7 @@ app.settings.developer.error.known = This key is allowed already.
 app.settings.developer.error.full = The list is full (64 keys at most).
 app.settings.developer.error.not_confirmed = Nobody confirmed the change. Everything stays as it was.
 app.settings.developer.error.storage = The list could not be written.
+app.settings.cloud.limit.title = Cloud model: use and limits
 app.settings.cloud.limit.requests = Requests today
 app.settings.cloud.limit.tokens = Tokens this month
 app.settings.cloud.limit.of = { $used } of at most { $most }
@@ -1436,6 +1437,7 @@ app.settings.net.ipv6.error.router = The router's address is not valid.
 app.settings.net.ipv6.error.dns = Name servers: at most four IPv6 addresses.
 
 # Bildschirmleser auf der Seite Bedienhilfen
+app.settings.reader.title = Screen reader
 app.settings.reader.no_voice = The screen reader has no voice on this device
 app.settings.reader.no_voice.sub = The speech output (package espeak-ng) is not installed. Without it nothing is heard, even with the screen reader on.
 app.settings.reader.keys = Keys of the screen reader
@@ -1505,7 +1507,10 @@ app.settings.apptest.never = No test yet
 app.settings.apptest.asking = Waiting for the confirmation in the system dialog
 app.settings.apptest.asking.sub = No request goes out before that.
 app.settings.apptest.running = The test is running
-app.settings.apptest.count = {sent} of at most {most} requests · {found} findings
+app.settings.apptest.count = { $found ->
+    [one] { $sent } of at most { $most } requests · one finding
+   *[other] { $sent } of at most { $most } requests · { $found } findings
+}
 app.settings.apptest.stop = Stop
 app.settings.apptest.own = Only for applications that are yours
 app.settings.apptest.own.sub = Or when the owner asked you to. Testing other people’s computers is a crime in many countries. An application on the internet has to show your code first.
@@ -1517,10 +1522,14 @@ app.settings.apptest.start = Test
 app.settings.apptest.last = Last test
 app.settings.apptest.nothing = Nothing found
 app.settings.apptest.nothing.sub = That does not mean it is safe: open ports and what the pages give away were looked at.
-app.settings.apptest.sent = {sent} requests, every decision written down
+app.settings.apptest.sent = { $sent ->
+    [one] One request, every decision written down
+   *[other] { $sent } requests, every decision written down
+}
+app.settings.apptest.ended = { $end } · { $sent }
+app.settings.apptest.finding = { $place } · { $advice }
 app.settings.apptest.journal = Journal
-app.settings.apptest.journal.show = Show
-app.settings.apptest.journal.hide = Hide
+app.settings.apptest.journal.hide = Hide the journal
 app.settings.apptest.weight.high = Urgent
 app.settings.apptest.weight.medium = Important
 app.settings.apptest.weight.low = Advisable
@@ -1622,6 +1631,8 @@ app.settings.net.vpn.off = Off
 app.settings.net.vpn.connecting = “{name}” is connecting
 app.settings.net.vpn.up = Connected through “{name}”
 app.settings.net.vpn.failed = “{name}” could not start
+app.settings.net.vpn.shut = This device is cut off from the internet
+app.settings.net.vpn.shut.text = While this tunnel is switched on and not up, nothing goes around it. Switch it off to use the internet without it.
 app.settings.net.vpn.all = Everything goes through the tunnel · {server}
 app.settings.net.vpn.some = Only the other network goes through the tunnel · {server}
 app.settings.net.vpn.switch = Switch the tunnel “{name}” on

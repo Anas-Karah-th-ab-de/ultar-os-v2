@@ -90,13 +90,15 @@ impl<E: WebEngine> Browser<E> {
         let plain = !tls && self.at_home(tab).is_some();
         let rights = PermissionKind::ALL.map(|k| (k, store.get(&host, k)));
         let listed = |(_, d): &(PermissionKind, Decision)| !plain || *d != Decision::Ask;
+        let home = self.home_kept(tab);
         Some(ShieldView {
             rights: rights.into_iter().filter(listed).collect(),
             filter: self.engine.filter(),
-            home: self.home_kept(tab),
             site_on: self.state.settings.protects(&host),
-            blocked: tab.blocked,
+            // (the gate of the home network lets nothing of such a page out: there is no count)
+            blocked: tab.blocked.filter(|_| home.is_none()),
             secure: tab.secure,
+            home,
             tls,
             host,
         })

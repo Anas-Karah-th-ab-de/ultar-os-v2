@@ -144,6 +144,18 @@ fn the_history_opens_from_its_menu_and_stands_under_its_days() {
         // a page without a title stands there by its address
         assert!(shown.iter().any(|t| t.contains("now.example")));
         whole(&mut b, &format!("ober-browser-verlauf-{}", lang.code()));
+        // "Close" stands at the end also where the words need a second line
+        let inset = b.ui_mut().dialog_inset().unwrap();
+        let rect = |id: NodeId| b.ui().rect(id).expect("shown");
+        let (all, close) = (rect(sheet(&b).dialog), rect(sheet(&b).close));
+        let from_end = match lang {
+            Lang::Ar => close.x - all.x,
+            _ => all.right() - close.right(),
+        };
+        assert!(
+            (from_end - inset).abs() < 1.5,
+            "{lang:?}: {from_end}, {inset}"
+        );
     }
 }
 
@@ -262,6 +274,11 @@ fn a_bookmark_is_renamed_removed_and_brought_back() {
 fn a_part_of_the_history_is_forgotten_and_one_page_alone() {
     let (mut b, paths) = library("forget", Lang::En);
     b.open_library(Shelf::History).unwrap();
+    // "Close" ends the row of "Forget" where the sheet has room for both (board BrowserLibrary)
+    b.ui_mut().layout();
+    let rect = |id: NodeId| b.ui().rect(id).expect("shown");
+    let (first, last) = (rect(sheet(&b).forget.unwrap().1), rect(sheet(&b).close));
+    assert!((first.y - last.y).abs() < 1.0 && last.x > first.right() + 8.0);
     row_menu(&mut b, "https://month.example/");
     choose(&mut b, "web.library.forget_page");
     assert_eq!(b.state().history.len(), 4);

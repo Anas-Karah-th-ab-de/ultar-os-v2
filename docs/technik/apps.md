@@ -14,7 +14,9 @@ Jede App läuft in einer eigenen Zelle. Sie sieht nur ihre Dateien, bekommt nur 
 | Eigener Dateibaum | System nur lesend, eigene Daten unter `/data`, nichts Ausführbares dort |
 | Rechte | aus dem signierten Manifest; Kamera, Mikrofon und Ähnliches fragt das System nach |
 | Zwischenspeicher | eigener Cache-Ordner je App, im Store freigebbar |
-| Platz auf der Platte | gefragt wird, bevor der Store etwas lädt und bevor der Starter nach dem Kennwort fragt: installierte Größe und 64 MiB Rücklage müssen frei sein. Nennt der Katalog nur die Größe des Pakets, gilt sie als Mindestbedarf, und der Store sagt „mindestens“ (`Store::needs`). Reicht es nicht, bietet er an, Zwischenspeicher und Reste freizugeben (QEMU/KVM, 26.12.2026, Tor APPS-FUNKTION, Teil `laden`; am Gerät offen, OFFEN-PLAN 2.6a) |
+| Platz auf der Platte | gefragt wird, bevor der Store etwas lädt und bevor der Starter nach dem Kennwort fragt: installierte Größe und 64 MiB Rücklage müssen frei sein. Die Größe steht seit dem 26.12.2026 in jedem Katalogeintrag, gemessen am fertigen Paket in Blöcken zu 4 KiB (`tools/release/ausgepackt.py`, auch für die Bereiche fremder Programme). Nennt ein älterer Eintrag nur die Größe des Pakets, gilt sie als Mindestbedarf, und der Store sagt „mindestens“ (`Store::needs`). Reicht es nicht, bietet er an, Zwischenspeicher und Reste freizugeben (QEMU/KVM, 26.12.2026, Tor APPS-FUNKTION, Teil `laden`; am Gerät offen, OFFEN-PLAN 2.6a) |
+| Name und Größe im Store | aus dem signierten Manifest, auch wenn kein Katalog die App führt. Bei einer App des Abbilds steht „Teil des Systems“ und dahinter, was die eigenen Daten belegen (`launcher.about`, seit dem 26.12.2026). Vorher standen dort die 42 Bytes der Notiz im Programmordner und statt des Namens die Kennung (gesehen am G1). Ein älterer Starter kennt den Ruf nicht: Dann zeigt der Store die gemessene Größe und einen Namen aus der Kennung (Linux, 26.12.2026) |
+| Was der Store nicht anbieten kann | sagt er: Die Seite einer App, die weder im Katalog steht noch installiert ist (etwa hinter `store://app/<id>`), nennt den Grund, „nicht im Katalog“ oder „Server antwortet nicht“, und bietet „Erneut versuchen“, „Entdecken“ und die Offline-Quellen an. Bei der Installation Gewähltes trägt „Gewählt“ und den Knopf zu seiner Seite; hat die Quelle kein Paket dafür, steht das auf der Karte und im Hinweis (`Store::chosen_absent`; Linux, 26.12.2026) |
 | Grenzen | Speicher und Prozesszahl aus `[limits]` |
 | Netz | nur mit dem Recht `network` |
 | Dateien der Person | nur, was sie im Auswahlfenster „Dateien“ wählt; der Rahmen nennt die App, die fragt |
@@ -70,6 +72,11 @@ höchstens 4096 Einträgen. Er kennt Serien, ganze Tage, Zeitzonen und Erinnerun
 bevorsteht. Eine `.ics`-Datei liest die App in ihrer Zelle (`ultar-ical`): Der Dienst sieht die fremde Datei nie, und nichts kommt in den
 Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht. Was eine Datei an Serien verlangt, hat Grenzen für
 Zeit und Speicher (N-85, N-104, N-105).
+
+Das Fenster folgt den Tafeln `Calendar`, `CalendarEvent` und `CalendarForm`: jeder Tag eine Karte mit der Uhrzeit vorn, das Terminblatt mit
+„Schließen“ als Hauptknopf. Einen Tag tippt man (`typed.rs`: `26.11.2026` in der Reihenfolge der Person, `26.11.` ist der nächste, auch mit
+arabischen Ziffern) oder wählt ihn über das Zeichen im Feld im Monat; das Zeichen steht nicht auf der Tafel, aber nur der Monat zeigt den
+Wochentag. Was nicht stimmt, steht an seinem Feld. „Abbrechen“ und Escape fragen, wenn etwas getippt ist (`app/leave.rs`).
 Beleg: Gerät, 25.12.2026 (Termin anlegen, die Erinnerung kommt zur Minute; `ablaeufe/ober.txt`); Serien und fremde `.ics`-Dateien: Linux und
 QEMU/KVM mit dem Gerätepaket, 25.12.2026.
 
@@ -267,7 +274,8 @@ wartet kurz oder nimmt „Ohne Text speichern“ (`app_text.rs`; Linux, 25.12.20
 
 ## Schwärzen
 
-Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wörter an oder zieht Bereiche auf.
+Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wörter an oder zieht Bereiche auf. Der PDF-Leser fragt vorher;
+„Abbrechen“ hat dabei die Tastatur, die Eingabetaste allein schwärzt nichts.
 
 | App | Was geschieht | Code |
 |---|---|---|

@@ -97,7 +97,7 @@ impl Ui {
             Widget::RadioGroup(w) => w.paint(p, cx, rect, &v, parts),
             Widget::Tabs(w) => w.paint(p, cx, rect, &v, parts),
             Widget::InfoBar(w) => w.paint(p, cx, rect, self.hosted(id).w),
-            Widget::EmptyState(w) => w.paint(p, cx, rect, self.hosted(id)),
+            Widget::EmptyState(w) => w.paint(p, cx, rect, self.hosted(id), v.loading),
             Widget::ListItem(w) => {
                 let nav = self.in_navigation(id);
                 w.paint(p, cx, rect, &v, (self.hosted(id).w, nav, error));
@@ -107,7 +107,7 @@ impl Ui {
             Widget::HeaderBar(w) => w.paint(p, cx, rect),
             Widget::QrCode(w) => w.paint(p, rect),
             Widget::Arrangement(w) => w.paint(p, cx, rect, &v),
-            Widget::Dialog(w) => w.paint(p, rect),
+            Widget::Dialog(w) => w.paint(p, rect, self.size),
             Widget::PixelArea(w) => w.paint(p, rect),
         }
     }

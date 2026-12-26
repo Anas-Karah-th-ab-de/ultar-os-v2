@@ -8,6 +8,7 @@
 use super::home::{small, small_wrap};
 use super::Builder;
 use crate::click::Click;
+use crate::dialog::sheet::grip;
 use crate::model::assistant::{ModelCard, Question};
 use crate::model::{Mobile, Screen};
 use ultar_bus::messages::agent_words::{blocks, Block};
@@ -175,6 +176,7 @@ fn sheet(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     };
     let column = Flex::column().padding(padding).gap(Space::S12);
     let sheet = b.add(root, Card::new().raised().flex(column), Sizing::AUTO)?;
+    grip(b.ui, sheet)?;
     let heading = TextSpec::title(TypeSize::S20)
         .weight(Weight::Semibold)
         .overflow(Overflow::Wrap);

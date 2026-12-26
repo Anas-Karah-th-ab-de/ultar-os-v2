@@ -110,6 +110,13 @@ fn nothing_found_and_failures_are_said() {
             "Die Erkennungsmodelle sind nicht installiert.",
             false,
         ),
+        // after a crash loop: what is going on and when it goes on (never "not available")
+        (
+            Err(TextError::Resting),
+            "Die Texterkennung ist mehrmals abgestürzt und macht eine Pause. Versuche es in fünf \
+             Minuten noch einmal.",
+            true,
+        ),
     ] {
         let mut card = card(answer);
         let mut ui = ui(Lang::De);

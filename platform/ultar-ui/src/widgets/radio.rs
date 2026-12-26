@@ -54,6 +54,8 @@ pub struct RadioGroup {
     pub splits: Vec<Option<Vec<(Label, u32)>>>,
     /// A two-screen pictogram above the title of a tile, by index.
     pub pictograms: Vec<Option<Pictogram>>,
+    /// A badge below the second line of a card, by index (see [`RadioGroup::badge`]).
+    pub badges: Vec<Option<super::Badge>>,
 }
 
 /// The two-screen pictogram of the display-mode tiles (boards: `data-illus`, 48 × 24, a
@@ -90,7 +92,25 @@ impl RadioGroup {
             heights: Vec::new(),
             splits: Vec::new(),
             pictograms: Vec::new(),
+            badges: Vec::new(),
         }
+    }
+
+    /// The same group with `badge` below the second line of card `index` (board InstallerRepair:
+    /// what was found on the disk). Cards only; it is announced with the option.
+    pub fn badge(mut self, index: usize, badge: super::Badge) -> RadioGroup {
+        if index < self.options.len() {
+            if self.badges.len() <= index {
+                self.badges.resize(index + 1, None);
+            }
+            self.badges[index] = Some(badge);
+        }
+        self
+    }
+
+    /// The badge of option `index`.
+    pub(crate) fn badge_of(&self, index: usize) -> Option<&super::Badge> {
+        self.badges.get(index).and_then(Option::as_ref)
     }
 
     /// The same group with a two-screen pictogram above the title of tile `index`

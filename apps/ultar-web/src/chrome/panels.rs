@@ -11,14 +11,14 @@ use crate::model::settings::Settings;
 use crate::url::SearchEngine;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, Dialog, EmptyState, Label, Menu, MenuItem, Row, Scroll, Select, Switch,
-    Text,
+    Button, ButtonVariant, Card, Dialog, EmptyState, Label, Menu, MenuItem, Row, Scroll, Select,
+    Switch, Text,
 };
 
 /// Menu item: new tab.
@@ -171,7 +171,8 @@ fn zoom_row(on_page: bool, zoom: u16) -> MenuItem {
 pub struct ShieldView {
     /// Host of the page.
     pub host: String,
-    /// Blocked on this page (`None`: the engine does not count).
+    /// Blocked on this page (`None`: the engine does not count, or nothing of it could reach the
+    /// internet anyway: a page of the home network).
     pub blocked: Option<u32>,
     /// Whether the engine blocks ads and trackers at all.
     pub filter: Filter,
@@ -425,19 +426,22 @@ pub fn open_settings(
         .iter()
         .position(|e| *e == settings.search)
         .unwrap_or(0);
-    let row = ui.add(dialog, Row::new(Label::key("web.settings.search")))?;
+    let card = ui.add(dialog, Card::new().flex(Flex::column()))?;
+    let row = ui.add(card, Row::new(Label::key("web.settings.search")))?;
     let search = ui.add(
         row,
         Select::new(Label::key("web.settings.search"), names).selected(index),
     )?;
     let key = "web.settings.protection";
-    let protection = add_switch(ui, dialog, key, settings.protection, filter)?;
-    let row = ui.add(dialog, Row::new(Label::key("web.settings.tor")))?;
+    let protection = add_switch(ui, card, key, settings.protection, filter)?;
+    let tor = Row::new(Label::key("web.settings.tor")).last();
+    let row = ui.add(card, tor)?;
     let tor = ui.add(
         row,
         Switch::new(Label::key("web.settings.tor"), settings.tor),
     )?;
-    let buttons = ui.add(dialog, Flex::row().gap(Space::S8).wrap())?;
+    let end = Flex::row().gap(Space::S8).main(MainAlign::End).wrap();
+    let buttons = ui.add(dialog, end)?;
     let clear = ui.add(buttons, Button::new(Label::key("web.settings.clear")))?;
     let mut close = Button::new(Label::key("web.settings.close"));
     close.variant = ButtonVariant::Primary;

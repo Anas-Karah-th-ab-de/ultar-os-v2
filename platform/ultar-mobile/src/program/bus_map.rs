@@ -8,7 +8,7 @@ use crate::model::{Mobile, Note};
 use ultar_bus::messages::call::Cellular;
 use ultar_bus::messages::modem::ModemSummary;
 use ultar_bus::messages::shell::{ShellWindows, WindowOf};
-use ultar_bus::messages::vpn::VpnState;
+use ultar_bus::messages::vpn::{VpnState, VpnStatus};
 use ultar_bus::messages::{calendar, net, notify};
 use ultar_bus::{Text, TextArg};
 use ultar_i18n::{session, Translator};
@@ -156,11 +156,9 @@ pub fn apply_modem(m: &mut Mobile, s: &ModemSummary) {
 /// What the VPN service reports: the tile exists only when a VPN can be used.
 pub fn apply_vpn(m: &mut Mobile, v: &VpnState) {
     m.hardware.vpn = v.available && !v.profiles.is_empty();
-    let on = matches!(
-        v.status,
-        ultar_bus::messages::vpn::VpnStatus::Up | ultar_bus::messages::vpn::VpnStatus::Connecting
-    );
-    m.quick.set(Toggle::Vpn, on);
+    // (also one that could not start: the switch is what opens its lock again)
+    let running = matches!(v.status, VpnStatus::Up | VpnStatus::Connecting);
+    m.quick.set(Toggle::Vpn, running || v.active.is_some());
 }
 
 /// The next appointment of the day after `minute` (`14:00 · Dentist`).

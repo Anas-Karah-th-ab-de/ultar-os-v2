@@ -61,8 +61,8 @@ pub(super) fn ask(
             None => {}
         }
     } else if a.purpose == DriveSecret::Again {
-        view.ui
-            .set_error(first, Some(Label::key("lock.error.wrong")))?;
+        let wrong = Label::key("dialog.drive.wrong");
+        view.ui.set_error(first, Some(wrong))?;
     }
     let row = Flex::row().gap(Space::S8).main(MainAlign::End);
     let row = view.ui.add(root, row)?;

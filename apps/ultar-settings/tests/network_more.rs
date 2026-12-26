@@ -207,6 +207,84 @@ fn without_rules_in_the_service_the_page_offers_none() {
     assert!(app.view.node(net(NetAct::AppNetworks(0))).is_none());
 }
 
+/// Draft board *SettingsNetworkMore*: the line says how things stand, and all of it on a phone too;
+/// what the arrow opens is the arrow's name.
+#[test]
+fn the_way_to_a_page_says_how_things_stand() {
+    for lang in LANGS {
+        let world = world();
+        world.borrow_mut().system.connect.rules.net.vpn = Some(vpn(&[]));
+        let ways = [
+            (SubPage::NetRules, "app.settings.net.rules.none"),
+            (SubPage::NetVpn, "app.settings.net.vpn.none"),
+        ];
+        for mut app in [
+            tall(&world, lang, "network", 1500.0),
+            phone(&world, lang, "network", 2600.0),
+        ] {
+            for (page, state) in ways {
+                let state = word(&app, state);
+                let said = places(&mut app, &state);
+                let arrow = place_of(&mut app, Act::OpenPage(page));
+                let line = said.iter().find(|at| in_line(**at, arrow));
+                assert!(line.is_some(), "{lang:?}: {state} {said:?}, {arrow:?}");
+            }
+        }
+    }
+    // too long for a phone in one line: it goes on in a second one
+    let mut app = phone(&world(), Lang::De, "network", 2600.0);
+    let none = word(&app, "app.settings.net.rules.none");
+    assert!(places(&mut app, &none)[0].h > 30.0);
+}
+
+/// Draft board *SettingsAppNetworks*: a card for each app, in it a line for each permission; the line
+/// of the network has the choice and the switch.
+#[test]
+fn every_app_has_a_card_with_a_line_for_each_permission() {
+    let world = world();
+    let entry = |id: &str, permissions: &[(&str, bool)]| AppEntry {
+        id: id.into(),
+        version: "0.9.10".into(),
+        permissions: permissions.iter().map(|p| (p.0.into(), p.1)).collect(),
+        rest: None,
+    };
+    world.borrow_mut().system.apps = Some(vec![
+        entry("browser", &[("network", true), ("background", false)]),
+        entry("pdf", &[]),
+        entry("media", &[("network", true)]),
+    ]);
+    for lang in LANGS {
+        let mut app = tall(&world, lang, "apps", 1300.0);
+        let named = |app: &mut App, key: &str| {
+            let words = word(app, key);
+            places(app, &words)
+        };
+        let [browser, pdf, media] = ["browser", "pdf", "media"].map(|id| {
+            let at = named(&mut app, &format!("app.settings.app.{id}"));
+            assert_eq!(at.len(), 1, "{lang:?}: {id} is named once");
+            at[0]
+        });
+        let lines = named(&mut app, "app.settings.permission.network");
+        assert_eq!(
+            lines.len(),
+            2,
+            "{lang:?}: the line is named after what it is about"
+        );
+        let nothing = named(&mut app, "app.settings.apps.no_permissions")[0];
+        let order = [browser, lines[0], pdf, nothing, media, lines[1]];
+        assert!(
+            order.windows(2).all(|w| w[0].y < w[1].y),
+            "{lang:?}: {order:?}"
+        );
+        for (n, line) in [(0, lines[0]), (2, lines[1])] {
+            for act in [net(NetAct::AppNetworks(n)), Act::AppRevoke(n, 0)] {
+                assert!(in_line(place_of(&mut app, act), line), "{lang:?}: {act:?}");
+            }
+        }
+        shot(&mut app, &format!("ober-apps-karten-{}", lang.code()));
+    }
+}
+
 fn app_rule(world: &Shared) -> Option<AppNetworks> {
     let rules = &world.borrow().system.connect.rules.net;
     let own = rules.apps.as_ref().expect("rules").rules.first().cloned();
@@ -368,6 +446,16 @@ fn a_tunnel_comes_from_its_file_and_goes_after_a_question() {
     connected(&mut world.borrow_mut().system.connect.rules.net.vpn);
     app.poll().unwrap();
     assert!(said(&mut app).contains("Connected through"));
+    assert!(!said(&mut app).contains("cut off"));
+    // it could not start: nothing goes around it, so the page says why there is no internet and how to go on
+    let failed = |v: &mut Option<VpnState>| v.as_mut().unwrap().status = VpnStatus::Failed;
+    failed(&mut world.borrow_mut().system.connect.rules.net.vpn);
+    app.poll().unwrap();
+    let page = said(&mut app);
+    assert!(page.contains("could not start") && page.contains("cut off from the internet"));
+    toggle(&mut app, net(NetAct::VpnSwitch(1)), false);
+    assert_eq!(last(&world), "vpn.set office-2 false");
+    assert!(!said(&mut app).contains("cut off"));
 
     press(&mut app, net(NetAct::VpnRemove(1)));
     press(&mut app, Act::DialogCancel);

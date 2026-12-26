@@ -3,7 +3,7 @@
 use ultar_bus::messages::calendar::{Date, Occurrence};
 use ultar_i18n::calendar::{Date as Day, WeekStart};
 use ultar_i18n::datefmt::{
-    format_date_with_weekday, hijri_month_name, month_name, weekday_short_name, MonthNames,
+    format_date_with_weekday, hijri_month_name, month_name, weekday_name, MonthNames,
 };
 use ultar_i18n::{Arg, Translator};
 use ultar_ical::{day_of, DAY};
@@ -12,7 +12,7 @@ use ultar_ical::{day_of, DAY};
 pub const GRID: usize = 42;
 
 /// `date` as a day of the catalog's kind.
-fn day(date: Date) -> Option<Day> {
+pub(crate) fn day(date: Date) -> Option<Day> {
     Day::new(date.year.into(), date.month, date.day).ok()
 }
 
@@ -106,31 +106,31 @@ pub fn long(date: Date, tr: &Translator) -> String {
     })
 }
 
-/// `Di, 5. Januar 2027`, where there is little room.
-pub fn medium(date: Date, tr: &Translator) -> String {
-    let Some(d) = day(date) else {
-        return String::new();
+/// `Dienstag, 5. Januar`: with the year only where it is not the one of `today` (board
+/// *Calendar*).
+pub fn near(date: Date, today: Date, tr: &Translator) -> String {
+    let Some(d) = day(date).filter(|_| date.year == today.year) else {
+        return long(date, tr);
     };
-    let weekday = weekday_short_name(d.weekday(), tr);
+    let weekday = weekday_name(d.weekday(), tr);
     let month = month_name(d.month(), MonthNames::default(), tr);
     let args = [
         ("weekday", Arg::Str(&weekday)),
         ("day", Arg::Int(d.day().into())),
         ("month", Arg::Str(&month)),
-        ("year", Arg::Int(d.year().into())),
     ];
-    tr.t_args("cal.format.long_weekday", &args)
+    tr.t_args("calendar.near", &args)
 }
 
 /// The heading above the events of `date`: today and tomorrow by name.
 pub fn heading(date: Date, today: Date, tr: &Translator) -> String {
-    let long = long(date, tr);
+    let near = near(date, today, tr);
     let key = match date {
         d if d == today => "calendar.today_is",
         d if Some(d) == shift(today, 1) => "calendar.tomorrow_is",
-        _ => return long,
+        _ => return near,
     };
-    tr.t_args(key, &[("date", Arg::Str(&long))])
+    tr.t_args(key, &[("date", Arg::Str(&near))])
 }
 
 /// `10:30`.

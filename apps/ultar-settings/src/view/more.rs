@@ -1,8 +1,9 @@
 //! What the Users, Apps, Storage and Updates pages show above their settingsd rows: the
-//! local users of the account service ([`super::users`]), the installed apps with their permissions, the
-//! storage and the mounted drives with how full they are, and the updater's state with "Check now" and "Update from a drive".
+//! local users of the account service ([`super::users`]), a card for each installed app with its
+//! permissions, the storage and the mounted drives with how full they are, and the updater's state
+//! with "Check now" and "Update from a drive".
 
-use super::{k, names, section, Cx};
+use super::{k, muted, names, section, spec, Cx};
 use crate::action::{Act, NetAct};
 use crate::i18n::label;
 use crate::service::system::AppEntry;
@@ -96,7 +97,7 @@ fn background(cx: &mut Cx<'_>, content: NodeId, apps: &[AppEntry]) -> Result<(),
         let row = cx.ui.add(card, row)?;
         if matches!(app.rest, Some((Rest::Throttled, _))) {
             let badge = Badge::new(k("app.settings.apps.rest.badge")).tone(Tone::Warning);
-            cx.ui.add(row, badge)?;
+            cx.ui.add(row, badge.with_icon())?;
         }
     }
     Ok(())
@@ -108,52 +109,60 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         return unread(cx, content, error);
     }
     background(cx, content, &more.apps)?;
-    let (card, _) = list_card(
-        cx,
+    let (title, sub) = ("app.settings.apps.title", "app.settings.apps.sub");
+    if more.apps.is_empty() {
+        let none = (0, "app.settings.apps.none");
+        return list_card(cx, content, title, sub, none).map(|_| ());
+    }
+    // what the switches below do, said once and not in every card
+    let head = cx.ui.add(content, Flex::column())?;
+    cx.ui
+        .add(head, Text::new(k(title)).spec(spec::card_title()))?;
+    muted(cx.ui, head, k(sub))?;
+    for (n, app) in more.apps.iter().enumerate() {
+        app_card(cx, content, n, app)?;
+    }
+    Ok(())
+}
+
+/// One app (draft board *SettingsAppNetworks*): its name, below it a line for each permission it
+/// asks for.
+fn app_card(cx: &mut Cx<'_>, content: NodeId, n: usize, app: &AppEntry) -> Result<(), UiError> {
+    let (card, _) = section(
+        cx.ui,
         content,
-        "app.settings.apps.title",
-        "app.settings.apps.sub",
-        (more.apps.len(), "app.settings.apps.none"),
+        Sizing::AUTO,
+        names::app(cx.tr, &app.id),
+        None,
     )?;
-    let rows: usize = more.apps.iter().map(|a| a.permissions.len().max(1)).sum();
-    let mut shown = 0;
-    for (a, app) in more.apps.iter().enumerate() {
-        if app.permissions.is_empty() {
-            shown += 1;
-            let mut row = Row::new(names::app(cx.tr, &app.id)).sublabel(Label::data(&app.version));
-            if shown == rows {
-                row = row.last();
-            }
-            let row = cx.ui.add(card, row)?;
-            cx.ui
-                .add(row, Text::new(k("app.settings.apps.no_permissions")))?;
+    if app.permissions.is_empty() {
+        let row = Row::new(k("app.settings.apps.no_permissions")).last();
+        return cx.ui.add(card, row).map(|_| ());
+    }
+    let app_name = names::app_text(cx.tr, &app.id);
+    let waits = cx.state.more.apps_view.asking.is_some();
+    for (p, (permission, granted)) in app.permissions.iter().enumerate() {
+        let networks = super::net_apps::offered(cx.state, app, &app.permissions[p]);
+        let mut row = Row::new(names::permission(cx.tr, permission));
+        let only = networks.as_ref();
+        if let Some(only) = only.and_then(|n| super::net_apps::line(n, cx.tr)) {
+            row = row.sublabel(only);
         }
-        for (p, (permission, granted)) in app.permissions.iter().enumerate() {
-            shown += 1;
-            let networks = super::net_apps::offered(cx.state, app, &app.permissions[p]);
-            let only = networks
-                .as_ref()
-                .and_then(|n| super::net_apps::line(n, cx.tr));
-            let what = only.unwrap_or_else(|| names::permission(cx.tr, permission));
-            let mut row = Row::new(names::app(cx.tr, &app.id)).sublabel(what);
-            if shown == rows {
-                row = row.last();
-            }
-            let row = cx.ui.add(card, row)?;
-            let row = super::controls(cx, row)?;
-            let app_name = names::app_text(cx.tr, &app.id);
-            if let Some(networks) = &networks {
-                let select = super::net_apps::select(networks, &app_name);
-                cx.act(row, select, Act::Net(NetAct::AppNetworks(a)))?;
-            }
-            let what = names::permission_text(cx.tr, permission);
-            let args = [("app", app_name.as_str()), ("permission", what.as_str())];
-            let name = Label::key_with("app.settings.apps.permission.name", &args);
-            let switch = cx.act(row, Switch::new(name, *granted), Act::AppRevoke(a, p))?;
-            // switched on, the launcher asks in the system dialog; meanwhile the switch waits
-            cx.ui
-                .set_disabled(switch, more.apps_view.asking.is_some())?;
+        if p + 1 == app.permissions.len() {
+            row = row.last();
         }
+        let row = cx.ui.add(card, row)?;
+        let row = super::controls(cx, row)?;
+        if let Some(networks) = &networks {
+            let select = super::net_apps::select(networks, &app_name);
+            cx.act(row, select, Act::Net(NetAct::AppNetworks(n)))?;
+        }
+        let what = names::permission_text(cx.tr, permission);
+        let args = [("app", app_name.as_str()), ("permission", what.as_str())];
+        let name = Label::key_with("app.settings.apps.permission.name", &args);
+        let switch = cx.act(row, Switch::new(name, *granted), Act::AppRevoke(n, p))?;
+        // switched on, the launcher asks in the system dialog; meanwhile the switch waits
+        cx.ui.set_disabled(switch, waits)?;
     }
     Ok(())
 }

@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -56,10 +57,25 @@ fn collect(listener: UnixListener, lines: Lines) {
     }
 }
 
+/// Whether every user may pass through `dir` and all folders above it.
+pub fn open_to_all(dir: &Path) -> bool {
+    let mode = |d: &Path| d.metadata().map(|m| m.permissions().mode());
+    (dir.ancestors()).all(|d| mode(d).is_ok_and(|mode| mode & 0o001 != 0))
+}
+
+/// Where the worlds lie: the folder for temporary files, unless only its owner gets through to it
+/// (`TMPDIR` below `/root`, as on a build machine): a service that runs as another user has its
+/// folder here, too.
+fn base() -> PathBuf {
+    let usual = std::env::temp_dir();
+    let mut open = [usual.clone(), "/var/tmp".into(), "/tmp".into()].into_iter();
+    open.find(|dir| open_to_all(dir)).unwrap_or(usual)
+}
+
 impl World {
     pub fn new(tag: &str) -> Self {
         let number = NEXT.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("uinit-{}-{number}-{tag}", std::process::id()));
+        let dir = base().join(format!("uinit-{}-{number}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("services")).unwrap();
         let lines: Lines = Arc::default();
@@ -93,17 +109,17 @@ impl World {
         path
     }
 
-    pub fn start(&self, extra: &str) -> Child {
+    pub fn start(&self, extra: &str) -> Init {
         let config = self.config(extra);
-        Command::new(INIT)
+        let started = Command::new(INIT)
             .arg("--config")
             .arg(config)
             .env("ULTAR_EDITION", "server")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
-            .spawn()
-            .unwrap()
+            .spawn();
+        Init(Some(started.unwrap()))
     }
 
     /// Sends one line to the control socket, returns the answer.
@@ -166,8 +182,37 @@ impl World {
     }
 }
 
+/// A running init. A test that fails on the way leaves none behind: it ends its services, or is
+/// ended itself.
+pub struct Init(Option<Child>);
+
+impl Init {
+    pub fn pid(&self) -> u32 {
+        self.0.as_ref().map_or(0, Child::id)
+    }
+}
+
+impl Drop for Init {
+    fn drop(&mut self) {
+        let Some(mut child) = self.0.take() else {
+            return;
+        };
+        let asked = Command::new("kill").arg(child.id().to_string()).status();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while asked.is_ok() && Instant::now() < deadline {
+            if !matches!(child.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
 /// Ends init with SIGTERM; returns exit code and journal.
-pub fn stop(child: Child) -> (Option<i32>, String) {
+pub fn stop(mut init: Init) -> (Option<i32>, String) {
+    let child = init.0.take().unwrap();
     send_signal(child.id(), "TERM");
     let output = child.wait_with_output().unwrap();
     (

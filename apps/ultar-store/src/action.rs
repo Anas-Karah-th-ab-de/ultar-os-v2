@@ -227,6 +227,9 @@ pub enum Command {
 pub enum StoreEvent {
     /// The catalogue load finished.
     CatalogLoaded(Result<LoadedCatalog, StoreError>),
+    /// Whether the store server answered (before `CatalogLoaded`; `false`: the catalogue that
+    /// follows is an earlier copy or the image's own).
+    Reached(bool),
     /// The apps the person took back, with the version they left (before `Installed`).
     Held(std::collections::BTreeMap<String, String>),
     /// The installed apps, fresh from the launcher.

@@ -325,7 +325,7 @@ fn wifi_line(mut tile: Tile, svc: &Services) -> Tile {
     tile
 }
 
-/// The VPN from `vpn.state`: on while up or connecting; disabled without the right; not
+/// The VPN from `vpn.state`: on while it is switched on, also one that could not start; disabled without the right; not
 /// shown without TUN in the kernel (no capability).
 fn vpn_tile(vpn: &ultar_bus::messages::vpn::VpnState) -> Option<Tile> {
     use ultar_bus::messages::vpn::VpnUnavailable;
@@ -362,7 +362,10 @@ pub fn tile_data(tile: &Tile, svc: &Services) -> Option<String> {
     }
     match tile.id {
         TileId::Wifi => super::wifi::connected_ssid(svc.wifi.link.as_ref()),
-        TileId::Vpn => svc.vpn.as_ref().and_then(|v| v.active.clone()),
+        // (one that could not start says that, not its name)
+        TileId::Vpn => (svc.vpn.as_ref())
+            .filter(|v| v.status != ultar_bus::messages::vpn::VpnStatus::Failed)
+            .and_then(|v| v.active.clone()),
         _ => None,
     }
 }

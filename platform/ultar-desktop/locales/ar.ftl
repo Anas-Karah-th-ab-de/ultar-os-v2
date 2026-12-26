@@ -262,6 +262,8 @@ dialog.auth.text = «{app}» يريد: {action}
 dialog.auth.title = مطلوب إذن المسؤول
 dialog.cancel = إلغاء
 dialog.consent.title = هل تسمح بذلك؟
+dialog.consent.once = يسري الإذن على هذه الخطوة وحدها، ومرة واحدة.
+dialog.consent.allow = سماح
 dialog.owner.title = هل كنت أنت؟
 dialog.owner.voice = سمع التحكم الصوتي طلبًا بصوت آخر ولم ينفّذ منه شيئًا. إن كنت أنت المتحدث، فأكّد ذلك هنا، وبعدها يُقبل طلبك التالي.
 dialog.owner.pin = الرمز PIN لـ {user}
@@ -844,6 +846,7 @@ dialog.drive.repeat = تكرار كلمة المرور
 dialog.drive.encrypt = تشفير
 dialog.drive.short = {count} أحرف على الأقل
 dialog.drive.different = كلمتا المرور مختلفتان
+dialog.drive.wrong = كلمة المرور غير صحيحة. تحقق من لغة لوحة المفاتيح ومن Caps Lock.
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»

@@ -12,10 +12,12 @@ use ultar_ical::read::Found;
 use ultar_ical::{own_zone, DAY};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
-use ultar_ui::tokens::Space;
+use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, Dialog, Icon, InfoBar, Label, List, ListItem, Scroll, Text, Tone,
+    Button, ButtonVariant, Dialog, InfoBar, Label, List, ListItem, Scroll, Text, Tone,
 };
 
 /// Height of the list of a file's events, and how many it names.
@@ -57,13 +59,14 @@ impl CalendarApp {
             Sheet::Which(edit, one, _) => self.which_view(*edit, one)?,
             Sheet::File(file) => self.file_view(file)?,
             Sheet::Form(editing) => self.form_view(editing)?,
-            Sheet::Leave(editing) => self.leave_view(editing)?,
+            Sheet::Leave(editing, _) => self.leave_view(editing)?,
         };
         self.nodes.dialog = Some(dialog);
         self.ui.open_dialog(dialog)
     }
 
-    /// The buttons at the end of a dialog; the first leaves it, the last is the main one.
+    /// The buttons at the end of a dialog: the last is the main one, "Cancel", "Back" or "Close"
+    /// leaves it.
     pub(super) fn ends(
         &mut self,
         dialog: NodeId,
@@ -71,26 +74,35 @@ impl CalendarApp {
     ) -> Result<(), UiError> {
         let row = Flex::row().gap(Space::S8).main(MainAlign::End).wrap();
         let row = self.ui.add(dialog, row)?;
-        let mut nodes = Vec::new();
+        let (mut leaves, mut main) = (None, None);
         for (button, target) in buttons {
-            nodes.push(self.button(row, button, target)?);
+            let node = self.button(row, button, target)?;
+            if matches!(target, Target::Cancel | Target::Back) {
+                leaves = Some(node);
+            }
+            main = Some(node);
         }
-        self.ui.set_cancel_action(dialog, nodes.first().copied())?;
-        self.ui.set_default_action(dialog, nodes.last().copied())
+        self.ui.set_cancel_action(dialog, leaves)?;
+        self.ui.set_default_action(dialog, main)
     }
 
-    fn fact(&mut self, parent: NodeId, icon: IconId, words: Label) -> Result<(), UiError> {
-        let row = Flex::row().gap(Space::S12).cross(CrossAlign::Start);
-        let row = self.ui.add(parent, row)?;
-        self.ui.add(row, Icon::new(icon).small())?;
-        self.ui.add_sized(row, Text::new(words), Sizing::grow(1))?;
+    /// One line about an event; what only places it (when, how often) stands back.
+    fn fact(&mut self, parent: NodeId, words: Label, back: bool) -> Result<(), UiError> {
+        let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+        let color = if back {
+            ColorRole::TextMuted
+        } else {
+            ColorRole::Text
+        };
+        self.ui
+            .add(parent, Text::new(words).spec(spec).color(color))?;
         Ok(())
     }
 
-    /// `Dienstag, 5. Januar 2026, 10:00–11:30`.
+    /// `Dienstag, 5. Januar, 10:00–11:30`.
     fn span(&self, one: &Occurrence) -> String {
         let tr = self.ui.translator();
-        let first = days::long(one.date, tr);
+        let first = days::near(one.date, self.now.today, tr);
         let minutes = u32::from(one.start_minute) + one.duration_minutes;
         let later = if one.all_day {
             minutes.saturating_sub(1) / DAY
@@ -109,7 +121,7 @@ impl CalendarApp {
         };
         let from = days::time(one.start_minute, tr);
         let to = days::time((minutes % DAY) as u16, tr);
-        let end = days::long(last, tr);
+        let end = days::near(last, self.now.today, tr);
         match (one.all_day, last == one.date) {
             (true, true) => words("calendar.span.whole", &[&first]),
             (true, false) => words("calendar.span.days", &[&first, "", "", &end]),
@@ -135,7 +147,7 @@ impl CalendarApp {
             words = format!("{words} ({})", on.join(", "));
         }
         if let Some(until) = event.until {
-            let day = days::long(until, tr);
+            let day = days::near(until, self.now.today, tr);
             words = tr.t_args(
                 "calendar.repeats_until",
                 &[("how", Arg::Str(&words)), ("day", Arg::Str(&day))],
@@ -144,60 +156,78 @@ impl CalendarApp {
         words
     }
 
+    /// One event (board *CalendarEvent*): when, how often, reminder, place and note as lines, and
+    /// what can be done with it in one row.
     fn event_view(&mut self, one: &Occurrence, event: Option<&Entry>) -> Result<NodeId, UiError> {
         let root = self.ui.root();
-        let dialog = self.ui.add(root, Dialog::new(Label::data(&one.title)))?;
-        let facts = Flex::column().gap(Space::S8).cross(CrossAlign::Stretch);
-        let facts = self.ui.add(dialog, facts)?;
+        let dialog = Dialog::new(Label::data(&one.title)).wide();
+        let dialog = self.ui.add(root, dialog)?;
         let span = Label::data(&self.span(one));
-        self.fact(facts, IconId::Clock, span)?;
+        self.fact(dialog, span, true)?;
         if let Some(event) = event {
-            if one.series {
-                let repeats = Label::data(&self.repeats(event));
-                self.fact(facts, IconId::Reload, repeats)?;
-            }
-            let own = own_zone(event, self.here);
-            if one.series && own != self.here {
-                let zone = Label::key_with("calendar.zone", &[("zone", own.name())]);
-                self.fact(facts, IconId::Language, zone)?;
-            }
-            if !event.place.is_empty() {
-                self.fact(facts, IconId::Home, Label::data(&event.place))?;
-            }
-            if event.reminder.is_some() {
-                let words = reminder(event.reminder, event.all_day, self.ui.translator());
-                self.fact(facts, IconId::Bell, Label::data(&words))?;
-            }
-            if !event.note.is_empty() {
-                self.fact(facts, IconId::Message, Label::data(&event.note))?;
-            }
+            self.facts(dialog, one, event)?;
         }
-        let plain = |key: &str| Button::new(Label::key(key));
-        let file = plain("calendar.export")
-            .variant(ButtonVariant::Quiet)
-            .icon(IconId::Download);
-        let file = self.button(dialog, file, Target::Export)?;
+        let button = |key: &str, look| Button::new(Label::key(key)).variant(look);
+        let plain = ButtonVariant::Plain;
         self.ends(
             dialog,
             vec![
-                (plain("calendar.close"), Target::Cancel),
                 (
-                    plain("calendar.remove").variant(ButtonVariant::Danger),
-                    Target::Remove,
+                    button("calendar.export", ButtonVariant::Quiet),
+                    Target::Export,
                 ),
                 (
-                    plain("calendar.edit").variant(ButtonVariant::Primary),
-                    Target::Edit,
+                    button("calendar.remove", ButtonVariant::Danger),
+                    Target::Remove,
+                ),
+                (button("calendar.edit", plain), Target::Edit),
+                (
+                    button("calendar.close", ButtonVariant::Primary),
+                    Target::Cancel,
                 ),
             ],
         )?;
-        for target in [Target::Remove, Target::Edit] {
+        for target in [Target::Export, Target::Remove, Target::Edit] {
             if let Some(node) = self.nodes.node(&target) {
                 self.ui.set_disabled(node, event.is_none())?;
             }
         }
-        self.ui.set_disabled(file, event.is_none())?;
         Ok(dialog)
+    }
+
+    /// The lines below the time, as far as the event has them.
+    fn facts(&mut self, dialog: NodeId, one: &Occurrence, event: &Entry) -> Result<(), UiError> {
+        let mut lines = Vec::new();
+        if one.series {
+            lines.push((Label::data(&self.repeats(event)), true));
+        }
+        let own = own_zone(event, self.here);
+        if one.series && own != self.here {
+            let zone = Label::key_with("calendar.zone", &[("zone", own.name())]);
+            lines.push((zone, true));
+        }
+        if event.reminder.is_some() {
+            let when = reminder(event.reminder, event.all_day, self.ui.translator());
+            let words = Label::key_with("calendar.event.reminder", &[("when", &when)]);
+            lines.push((words, false));
+        }
+        for (key, value) in [
+            ("calendar.event.place", &event.place),
+            ("calendar.event.note", &event.note),
+        ] {
+            if !value.is_empty() {
+                lines.push((Label::key_with(key, &[("text", value)]), false));
+            }
+        }
+        if lines.is_empty() {
+            return Ok(());
+        }
+        let column = Flex::column().gap(Space::S8).cross(CrossAlign::Stretch);
+        let column = self.ui.add(dialog, column)?;
+        for (words, back) in lines {
+            self.fact(column, words, back)?;
+        }
+        Ok(())
     }
 
     fn which_view(&mut self, edit: bool, one: &Occurrence) -> Result<NodeId, UiError> {
@@ -208,7 +238,7 @@ impl CalendarApp {
             "calendar.which.remove"
         };
         let dialog = self.ui.add(root, Dialog::new(Label::key(title)))?;
-        let day = days::long(one.date, self.ui.translator());
+        let day = days::near(one.date, self.now.today, self.ui.translator());
         let words = [("name", one.title.as_str()), ("day", day.as_str())];
         self.ui.add(
             dialog,
@@ -264,7 +294,7 @@ impl CalendarApp {
     fn file_view(&mut self, file: &File) -> Result<NodeId, UiError> {
         let root = self.ui.root();
         let title = Label::key_with("calendar.file.title", &[("name", &file.name)]);
-        let dialog = self.ui.add(root, Dialog::new(title))?;
+        let dialog = self.ui.add(root, Dialog::new(title).wide())?;
         let cancel = Button::new(Label::key("calendar.cancel"));
         let found = file.found.as_ref();
         let Some(found) = found.filter(|f| f.events.len() + f.cancelled.len() > 0) else {

@@ -38,7 +38,7 @@ flowchart LR
 7. Der Dienst selbst hat keine Kernrechte und kein Netz.
 8. Ein Fenster, in dem gerade ein Kennwort- oder PIN-Feld bedient wird, ist in der Aufnahme schwarz (Linux, 24.12.2026).
 9. Im Systemdialog gibt es genau zwei Fragen: „Erlauben“ ohne Kennwort für einen gewöhnlichen Schritt, das Kennwort für alles, was
-   löscht, sendet, einrichtet oder Rechte betrifft. Beide sind an genau diesen Schritt gebunden und gelten einmal.
+   löscht, sendet, einrichtet oder Rechte betrifft. Beide sind an genau diesen Schritt gebunden und gelten einmal; „Erlauben“ sagt es dazu.
 10. Passt eine Stimme nicht zum Stimmprofil, geschieht nichts. Bei offenem Bildschirm fragt der Systemdialog die Person vorn nach
     ihrer PIN; danach gilt genau eine neue Anfrage, höchstens zwei Minuten lang.
 11. Was ein Modell in der Code-Werkstatt programmiert, prüft zuerst der Richter an seinen Worten (`rules.rs`). Seine Tests laufen
@@ -77,7 +77,8 @@ Gezählt an je 300 gezeichneten Zeilen mit einer Zahl darin, hell und dunkel, je
 25.12.2026): 298 ohne Fehler, 288, wenn alle Ziffern arabisch-indisch sind. Eine ٠ allein zwischen zwei Wörtern ist nur ein Punkt und
 geht verloren.
 
-Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz.
+Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz. Stürzt er an Bildern
+mehrmals hintereinander ab, macht er fünf Minuten Pause, und die Apps sagen das ([Dienste](dienste-und-bus.md#schlafen-und-wecken)).
 
 Die Apps teilen sich `apps/ultar-textscan`: die Frage an den Dienst, die Karte mit den Zeilen, die Worte mit ihrem Platz und die
 Auswahl auf dem Bild selbst (`pick.rs`, `mark.rs`):

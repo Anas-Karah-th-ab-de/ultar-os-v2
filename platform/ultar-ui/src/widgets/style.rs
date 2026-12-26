@@ -167,22 +167,11 @@ pub(crate) fn draw_label(
     layout.width / p.env().scale
 }
 
-/// Height of the error line under a field of `width`, including its gap; 0 without error.
-pub(crate) fn error_height(
-    cx: &mut super::MeasureCx<'_>,
-    error: Option<&Label>,
-    width: f32,
-) -> f32 {
-    match error {
-        Some(label) => {
-            let text = (width - size::ICON_SMALL - Space::S4.points()).max(0.0);
-            Space::S4.points()
-                + cx.text_size(label, SMALL_TEXT, Some(text))
-                    .h
-                    .max(size::ICON_SMALL)
-        }
-        None => 0.0,
-    }
+/// Height of the line of an error under a field of `width`, including its gap.
+pub(crate) fn error_height(cx: &mut super::MeasureCx<'_>, error: &Label, width: f32) -> f32 {
+    let text = (width - size::ICON_SMALL - Space::S4.points()).max(0.0);
+    let text = cx.text_size(error, SMALL_TEXT, Some(text)).h;
+    Space::S4.points() + text.max(size::ICON_SMALL)
 }
 
 /// Draws the error line into the part of `rect` below the field of height `field_height`:
@@ -204,7 +193,11 @@ pub(crate) fn paint_error(
         slot.h = edge.min(slot.h);
         let color = p.color(ColorRole::Danger);
         p.icon(IconId::Error, slot, edge, QuarterTurns::None, color);
-        draw_label(p, cx, label, SMALL_TEXT, area, TextAlign::Start, color);
+        // right below the field, beside its sign, also when the field was given more room
+        let text = label.resolve(cx.tr);
+        let layout = p.layout(&text, SMALL_TEXT, Some(area.w.max(0.0)));
+        area.h = area.h.min(layout.height / p.env().scale);
+        p.text(&layout, area, TextAlign::Start, color);
     }
 }
 

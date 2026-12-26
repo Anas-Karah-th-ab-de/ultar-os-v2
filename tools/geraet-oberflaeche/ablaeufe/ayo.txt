@@ -393,6 +393,14 @@ root? running :: ulaunch list | grep '^{eigen}'
 root! ulaunch stop {eigen}; ulaunch uninstall {eigen}; rm -rf "/data/ultar/areas/documents/Apps/$(echo {eigen} | cut -c7-)"
 root? ^weg$ :: ulaunch list | grep -q '^{eigen}' || echo weg
 gilt {ab} = fehlt :: root ulaunch uninstall km-code-craft.appbuilder
+== 4.5b Eine Frage im Helfer rechnet auf der Grafikeinheit (nur am Gerät, in der VM gibt es keine)
+merke vorher (\d+) :: cat /proc/ultar/gpu_busy_ns
+frage Erkläre in fünf Sätzen, wie ein Regenbogen entsteht.
+merke nachher (\d+) :: cat /proc/ultar/gpu_busy_ns
+root? ^ja :: d=$((({nachher} - {vorher}) / 1000000)); [ $d -gt 1500 ] && echo "ja, $d ms" || echo "nein, nur $d ms"
+taste esc
+# zum Vergleich zehn Sekunden ohne Frage
+root? ^ja :: a=$(cat /proc/ultar/gpu_busy_ns); sleep 10; b=$(cat /proc/ultar/gpu_busy_ns); d=$(((b - a) / 1000000)); [ $d -lt 500 ] && echo "ja, in Ruhe $d ms" || echo "nein, auch ohne Frage $d ms"
 == 5.1g Womit und wie schnell er rechnet (am G1 über 120 Token/s, in der VM ohne Grafikeinheit „UNGEPRUEFT“)
 root? GERAET-MODELL: 0 Fehler :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modell.sh
 root? Empfohlen: :: ultar-llm recommend </dev/null
