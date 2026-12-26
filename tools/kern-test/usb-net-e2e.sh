@@ -79,7 +79,9 @@ for i in $($b seq 20); do
   echo "static 10.9.9.9/24" > $S/$k/ultar_ipv4; echo "internet aus" > $S/$k/ultar_ipv4
   echo "DA-$i"
 done
-echo dhcp > $S/$k/ultar_ipv4; echo "internet an" > $S/$k/ultar_ipv4; echo OFT-ENDE
+echo dhcp > $S/$k/ultar_ipv4; echo "internet an" > $S/$k/ultar_ipv4
+# (the fixed address stays until the router gives one)
+for i in $($b seq 100); do $b grep -q state=bound $S/$k/ultar_ipv4 && break; $b sleep 0.2; done; echo OFT-ENDE
 EOS
 
 # --- RNDIS: Bind, MAC, DHCP, ping, TCP, unplug, replug
