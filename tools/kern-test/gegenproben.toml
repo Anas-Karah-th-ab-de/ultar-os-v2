@@ -1014,6 +1014,14 @@ rot = 'FAIL  RNDIS'
 
 [[probe]]
 tor = ["USBNET"]
+fehler = "a network card that was pulled out stays in /proc/net/dev"
+datei = "kernel/ultar-kern/src/net.rs"
+alt = '.filter(|(_, d)| !d.detached()).map(|(n, d)| (n, d.name()))'
+neu = '.map(|(n, d)| (n, d.name()))'
+rot = 'FAIL  RNDIS: unplugged and replugged under load'
+
+[[probe]]
+tor = ["USBNET"]
 fehler = "a USB network adapter waits for the controllers with the list of the cards in its hands; who sets one up has those and wants the list"
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/net_common.rs"
 alt = '    (0..LOOKS).find_map(|_| {'
