@@ -94,7 +94,8 @@ fn who_asked_for_something_is_not_asked_in_words_whether_it_should_be_done() {
     let asks = r#"{"say":"Soll ich den Satz am Ende von brief.docx einfügen?"}"#;
     let writes = r#"{"tool":"doc_insert","args":{"place":"files://documents/brief.docx","text":"Grüße aus Ultar."}}"#;
     let device = Device::default();
-    let model = script(&[found, asks, writes, r#"{"say":"Der Satz steht jetzt im Brief."}"#]);
+    let told = r#"{"say":"Der Satz steht jetzt im Brief."}"#;
+    let model = script(&[found, asks, writes, told]);
     let a = ask_for(request, &model, &device, &Limits::default());
     assert_eq!(*device.used.borrow(), ["find_files", "doc_insert"]);
     assert!(words(&a).contains("steht jetzt"));

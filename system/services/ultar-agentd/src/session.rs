@@ -69,10 +69,11 @@ pub(crate) fn run(
     };
     // the audit log gets every step, however it went (P6.8)
     toolbox.audit(&Entry::step(call, outcome, &told));
+    let area = tool.map(|t| t.area).unwrap_or_default();
     let step = Step {
         detail: crate::plain::used_on(call),
         why: crate::plain::why(outcome, &told),
-        ..Step::new(&call.tool, outcome, tool.map(|t| t.area).unwrap_or_default())
+        ..Step::new(&call.tool, outcome, area)
     };
     toolbox.note(&Progress::Step(step.clone()));
     steps.push(step);
