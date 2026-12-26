@@ -257,6 +257,7 @@ fehler = "the other processors leave the keyboard and the network to a first one
 datei = "kernel/ultar-kern/src/proc/between.rs"
 alt = 'if me != 0 && !runs() || now'
 neu = 'if me != 0 || now'
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow disk: (READ|POLL|NETZ|keys and the network)'
 
 [[probe]]
@@ -297,6 +298,7 @@ fehler = "whoever only looks after the disks now and then waits behind the piece
 datei = "kernel/ultar-kern/src/fs_turns.rs"
 alt = 'self.pausing.load(Ordering::Relaxed) == 0 && self.try_lock().is_some()'
 neu = 'true'
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow stick: keys and the network'
 
 [[probe]]
@@ -306,6 +308,7 @@ datei = "kernel/ultar-kern/src/drivers/gen_xhci/disk.rs"
 alt = 'let mut way = Way::Listed(self.hc, self.left.clone());'
 neu = """let mut all = super::HC.lock();
         let mut way = Way::Held(all.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?);"""
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow stick: (READ|POLL|NETZ|keys and the network)'
 
 [[probe]]
