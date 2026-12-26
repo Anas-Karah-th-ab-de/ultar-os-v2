@@ -157,8 +157,10 @@ void timers(void (*check)(const char *, int), const char *self) {
     check("ein Kind erbt keinen Zeitgeber", made && st == 0);
     syscall(SYS_timer_delete, id);
     if ((c = fork()) == 0) {
-        if (syscall(SYS_timer_create, CLOCK_MONOTONIC, NULL, &id) != 0 || syscall(SYS_timer_settime, id, 0, &t, NULL) != 0) _exit(2);
-        execl(self, "weckertest", "--sleep", "1", (char *)NULL), _exit(3);
+        /* (the timer must still run when the new program begins: over a slow disk that took more than 300 ms, 26.12.2026) */
+        struct itimerspec late = {{0, 0}, {5, 0}};
+        if (syscall(SYS_timer_create, CLOCK_MONOTONIC, NULL, &id) != 0 || syscall(SYS_timer_settime, id, 0, &late, NULL) != 0) _exit(2);
+        execl(self, "weckertest", "--sleep", "6", (char *)NULL), _exit(3);
     }
     waitpid(c, &st, 0);
     check("execve: ein neues Programm hat keinen Zeitgeber des alten", st == 0);
