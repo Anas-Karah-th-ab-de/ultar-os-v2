@@ -91,19 +91,20 @@ fn job(cx: &mut Cx<'_>, card: NodeId, state: &ModelState) -> Result<(), UiError>
     Ok(())
 }
 
-/// Size, size class and licence of a pack, as far as they are known.
-fn about(p: &Pack, tr: &Translator) -> String {
+/// Size, size class and licence of a pack, as far as they are known, one after the other in the
+/// direction of the interface.
+fn about(p: &Pack, tr: &Translator) -> Label {
     let tier = format!("app.settings.models.tier.{}", p.tier);
     let tier = Some(tr.t(&tier)).filter(|said| *said != tier);
     let size = Some(gigabytes(p.size)).filter(|_| p.size > 0);
     let licence = Some(p.licence.clone()).filter(|l| !l.is_empty());
     let known = [size, tier.map(|t| t.into_owned()), licence];
-    known.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    Label::line(&known.into_iter().flatten().collect::<Vec<_>>())
 }
 
 fn pack(cx: &mut Cx<'_>, card: NodeId, i: usize, p: &Pack, idle: bool) -> Result<(), UiError> {
     let name = Label::name(p.name_in(cx.tr.lang().code()));
-    let row = Row::new(name).sublabel(Label::data(&about(p, cx.tr)));
+    let row = Row::new(name).sublabel(about(p, cx.tr));
     let row = cx.ui.add(card, row)?;
     if p.installed {
         // a row holds one control: the mark and "Remove" sit in one line
@@ -199,15 +200,23 @@ mod tests {
     #[test]
     fn a_pack_is_described_by_what_is_known_of_it() {
         let tr = crate::i18n::translator(ultar_i18n::Lang::De, None);
+        let line = |parts: &[&str]| {
+            let parts: Vec<String> = parts.iter().map(|p| (*p).to_owned()).collect();
+            Label::line(&parts)
+        };
         let mut p = Pack {
             size: 1_300_000_000,
             tier: "klein".into(),
             licence: "Apache-2.0".into(),
             ..Pack::default()
         };
-        assert_eq!(about(&p, &tr), "1.3 GB · Klein · Apache-2.0");
+        assert_eq!(about(&p, &tr), line(&["1.3 GB", "Klein", "Apache-2.0"]));
+        // (as one value the Latin letters at the front turned the Arabic line around)
+        let arabic = crate::i18n::translator(ultar_i18n::Lang::Ar, None);
+        let small = arabic.t("app.settings.models.tier.klein").into_owned();
+        assert_eq!(about(&p, &arabic), line(&["1.3 GB", &small, "Apache-2.0"]));
         // installed by a version that kept no more than its files
         (p.tier, p.licence) = (String::new(), String::new());
-        assert_eq!(about(&p, &tr), "1.3 GB");
+        assert_eq!(about(&p, &tr), line(&["1.3 GB"]));
     }
 }
