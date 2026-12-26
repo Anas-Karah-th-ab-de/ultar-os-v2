@@ -14,6 +14,7 @@ Jede App läuft in einer eigenen Zelle. Sie sieht nur ihre Dateien, bekommt nur 
 | Eigener Dateibaum | System nur lesend, eigene Daten unter `/data`, nichts Ausführbares dort |
 | Rechte | aus dem signierten Manifest; Kamera, Mikrofon und Ähnliches fragt das System nach |
 | Zwischenspeicher | eigener Cache-Ordner je App, im Store freigebbar |
+| Platz auf der Platte | gefragt wird, bevor der Store etwas lädt und bevor der Starter nach dem Kennwort fragt: installierte Größe und 64 MiB Rücklage müssen frei sein. Nennt der Katalog nur die Größe des Pakets, gilt sie als Mindestbedarf, und der Store sagt „mindestens“ (`Store::needs`). Reicht es nicht, bietet er an, Zwischenspeicher und Reste freizugeben (QEMU/KVM, 26.12.2026, Tor APPS-FUNKTION, Teil `laden`; am Gerät offen, OFFEN-PLAN 2.6a) |
 | Grenzen | Speicher und Prozesszahl aus `[limits]` |
 | Netz | nur mit dem Recht `network` |
 | Dateien der Person | nur, was sie im Auswahlfenster „Dateien“ wählt; der Rahmen nennt die App, die fragt |
@@ -242,7 +243,7 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen. Netzfrei
   der neuesten. „Entfernen“ fragt nach, löscht genau diese Fassungen (nie eine des eigenen Geräts) und gibt den Platz sofort frei.
   Solange ein anderer Lauf an derselben Sicherung ist, geht es nicht; bricht es ab, räumt der nächste Lauf den Rest weg
   (`Kept::uncleared`). Fassungen von vor dem 25.12.2026 haben keinen Namen und heißen „Gerät ohne Namen“; ein neu eingerichtetes
-  Gerät findet dort auch seine eigenen früheren. Tafeln: Entwurf, Freigabe des Inhabers steht aus.
+  Gerät findet dort auch seine eigenen früheren. Die Tafeln sind freigegeben (25.12.2026), außer `BackupSetup`, das sich danach geändert hat.
 
 ## Kamera
 
@@ -271,7 +272,7 @@ Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wör
 
 Bevor der PDF-Leser die neue Datei nimmt, öffnet er sie wieder: Ist eine Fläche nicht schwarz oder ein Wort darin noch lesbar, gibt es
 keine Datei. Bis zum Speichern bringt „Rückgängig“ alles zurück. Beleg: Linux, 25.12.2026, auch an Dateien aus Chrome und LibreOffice.
-Die Tafeln sind Entwürfe (`design/entwuerfe/texterkennung.py`); die Freigabe des Inhabers steht aus.
+Die Tafeln sind freigegeben (25.12.2026), außer `CompactCameraText`: Dort wünscht der Inhaber eine Änderung.
 
 ## Programme anderer Systeme
 

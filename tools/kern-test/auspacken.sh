@@ -10,7 +10,8 @@
 #     `--do rest`: what an aborted unpacking left goes from a disk that is full to the last block, at the next start and
 #     before the next installation; `--do refused`: a disk that became read-only is no damaged component. The last two and
 #     a replacement as the service's own user (`--as-service`), which on a device is not root
-# FILES=1200: files of an area. ZUSTAENDE=60: number of states. KERN_ESP=<image>: another kernel.
+# FILES=1200: files of an area. ZUSTAENDE=60: number of states. KERN_ESP=<image>: another kernel. BLOCK=4096: bytes of a
+# block, as on a device (left to mke2fs, a small disk got 1024 on one computer of the CI and 4096 on the others).
 # Needs: mke2fs, e2fsck, debugfs, python3, QEMU with blklogwrites, the image from `IMG=1 scripts/build-kern.sh`.
 # Verdict: AUSPACKEN: ALLES OK.
 set -euo pipefail
@@ -26,7 +27,7 @@ for b in ultar-foreign examples/componenttest; do
   mcopy -o -i "$W/esp.img" "$W/programm" "::/bin/$(basename "$b")"
 done
 disk() { # <image> <MiB>: a disk with an empty /data
-  rm -f "$W/daten.img"; mke2fs -q -t ext4 -m 0 "$W/daten.img" "$2M"
+  rm -f "$W/daten.img"; mke2fs -q -t ext4 -b "${BLOCK:-4096}" -m 0 "$W/daten.img" "$2M"
   python3 tools/kern-test/gptimg.py "$1" "ultar-data:linux:$W/daten.img"
 }
 clean() { # <image>: its file system, the journal replayed, is without a finding

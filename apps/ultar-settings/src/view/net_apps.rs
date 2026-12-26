@@ -1,4 +1,4 @@
-//! The networks an app may use (draft board *SettingsAppNetworks*, OFFEN-PLAN 8.2b, 3.18 "only the home
+//! The networks an app may use (board *SettingsAppNetworks*, OFFEN-PLAN 8.2b, 3.18 "only the home
 //! network"), beside its network permission on the Apps page: every one, only those without a data
 //! limit, only chosen ones, none. Offered where the kernel holds apps to it.
 

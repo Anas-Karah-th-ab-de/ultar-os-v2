@@ -28,6 +28,7 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 | Wechsel der Beglaubigung | vorgezeigt wird, was jetzt in ihrer Datei steht: beim Koppeln und bei jedem neuen Kanal, sonst alle 2 s nachgesehen; wechselt sie, enden die übrigen Kanäle |
 | Rechenaufgaben | nur Programme aus einem festen Ordner, in einer Zelle; ab Werk aus |
 | Kopplung aufheben | jedes Gerät sagt bei der Begrüßung, ob es mit dem anderen gekoppelt ist (`paired`). Hebt die Person sie auf, zeigt das andere Gerät „Abgewiesen“ mit dem Grund und „Erneut koppeln“, auch wenn es erst später wieder da ist; bis dahin geht nichts mehr hin und her |
+| Freigaben an ein Gerät | enden mit der Kopplung, gleich auf welcher Seite sie aufgehoben oder ob neu gekoppelt wurde, und für jede Person dieses Rechners. Der Verbund sagt es dem Starter, der die Freigaben führt (`launcher.peer_gone`, Bus-Regel nur für den Verbund). Bis der sie ausgetragen hat, bleibt das Gerät in `peers.ended` stehen, auch über einen Neustart. Neu gekoppelt zeigt es sich erst danach als gekoppelt und beginnt ohne Freigaben |
 
 ## Fremde und verschwundene Geräte
 
@@ -62,12 +63,13 @@ Beleg: Linux, 25.12.2026 (`ultar-mesh/tests/strangers.rs`, `process.rs`).
 | Zwei gekoppelte Maschinen: Dateien, Neustart | QEMU, 24.12.2026 |
 | Eine der beiden verliert den Strom: Die andere meldet sie nach 84 s als weg | QEMU/KVM, 25.12.2026 (Tor VERBUND-ZWEI), gemessen, bevor der Kern die Frist von 30 s selbst beachtete (N-92) |
 | Übergabe, Fernansicht, Anrufe, Zwischenablage | Linux mit echten Prozessen, 24. und 25.12.2026 |
+| Freigaben enden mit der Kopplung: hier entkoppelt, dort entkoppelt, wieder gekoppelt, Starter aus und Verbund neu gestartet | Linux mit echten Prozessen (`ultar-mesh/tests/real_launcher/parting.rs`) und QEMU/KVM mit der Oberfläche (`ablaeufe/dateien.txt`, 9.21), 26.12.2026; am Gerät offen |
 | Fernansicht zwischen zwei Maschinen auf dem Ultar-Kern: koppeln, ablehnen, sehen, bedienen, beenden | QEMU/KVM, 25.12.2026 (Tor APPS-FUNKTION, Teil „fern“) |
 | Fünf Geräte mit Abstürzen, gezogenen Kabeln, gestörten Leitungen, einem Netzwechsel und zwei Minuten Stille | Linux, 25.12.2026 (20 von 20 Schritten, `tools/verbund-chaos/ERGEBNIS.md`) |
 | Dateien, Rechenaufgaben, Zwischenablage, Kopplung und Abweisung auf dem Ultar-Kern | QEMU/KVM, 25.12.2026 (Tor GERAET-VERBUND) |
 | Abbild ohne Verbund (`OHNE_VERBUND=1`) | QEMU, 25.12.2026; Teil der nächtlichen CI |
 | Zwei Installationen mit dem Gerätepaket, jede mit eigenem Schreibtisch: finden, über die Zahl koppeln, Dateien hin und zurück (byte-gleich) und ablehnen, Ordner des anderen, Zwischenablage, Dort weitermachen mit Ungespeichertem, Fernansicht mit Tippen und mit nur einem Fenster, Anruf und Videoanruf mit Ton in beide Richtungen (das Telefonnetz ist nachgestellt), Neustart eines Geräts (danach von selbst wieder verbunden), Kopplung aufheben und neu koppeln | QEMU/KVM, 25.12.2026, Pakete 9018 aus f4ae4f40f und 0515f0fa4 (Ablauf `tools/geraet-oberflaeche/ablaeufe/zweigeraete.txt`) |
-| Am Gerät mit einem Programm als Gegenstelle: koppeln, auch über den Code vor der Kamera, Grund einer Abweisung, Zwischenablage, Datei annehmen, Rechenaufgabe in einer Zelle, einen Ordner freigeben und beenden. Eine Freigabe überlebt dort noch „Kopplung aufheben“ (Plan 9.21) | Gerät, 25. und 26.12.2026 (`ablaeufe/verbund.txt`, `kamera.txt`, `dateien.txt`, Phase `geraet`) |
+| Am Gerät mit einem Programm als Gegenstelle: koppeln, auch über den Code vor der Kamera, Grund einer Abweisung, Zwischenablage, Datei annehmen, Rechenaufgabe in einer Zelle, einen Ordner freigeben und beenden. Die Freigabe überlebte dort noch „Kopplung aufheben“; seitdem behoben, am Gerät nicht nachgeprüft (Plan 9.21) | Gerät, 25. und 26.12.2026 (`ablaeufe/verbund.txt`, `kamera.txt`, `dateien.txt`, Phase `geraet`) |
 | Zwei echte Geräte | **nie gelaufen** (OFFEN-PLAN 6.2). Offen ist, was QEMU nicht zeigt: WLAN, ein Anruf im echten Raum (Echo, Verzögerung) |
 | Beglaubigung durch den Konto-Server | gebaut und unter Linux geprüft; wirkt erst, wenn der Server ausgerollt ist (OFFEN-PLAN 6.3a) |
 

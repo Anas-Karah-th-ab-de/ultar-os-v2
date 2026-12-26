@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stock</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@400;500;600;700&family=Noto+Sans+Mono:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+input{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;outline:0;min-width:0}
+h1,h2,h3,p,ul,li{margin:0;padding:0;font-size:inherit;font-weight:inherit;list-style:none}
+a{color:#7A5B00}a:hover{color:#14171D}
+</style>
+</helmet>
+<div dir="ltr" style="width: 960px; height: 640px; box-sizing: border-box; position: relative; overflow: hidden; background: #F5F6F8; color: #14171D; font-family: 'Noto Sans', 'Noto Naskh Arabic', sans-serif; font-size: 15px; line-height: 1.5">
+<section aria-label="Stock" style="position: absolute; inset: 0; display: flex; flex-direction: column; background: #F5F6F8"><header style="height: 40px; flex: none; display: flex; align-items: center; padding: 0 4px; border-bottom: 1px solid #E3E6EB; background: #FFFFFF; box-sizing: border-box"><div style="flex: 1; display: flex; align-items: center; gap: 4px"></div><h1 style="font-family: 'Noto Sans', 'Noto Kufi Arabic', sans-serif; font-weight: 600">Stock</h1><div style="flex: 1; display: flex; justify-content: flex-end; gap: 4px"><button data-act="win.min" aria-label="Minimize" tabindex="-1" style="width: 32px; height: 32px; flex: none; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: #14171D; border: 1px solid transparent; box-sizing: border-box"><svg aria-hidden="true" data-icon="min" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h12"></path></svg></button><button data-act="win.max" aria-label="Maximize" tabindex="-1" style="width: 32px; height: 32px; flex: none; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: #14171D; border: 1px solid transparent; box-sizing: border-box"><svg aria-hidden="true" data-icon="max" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h12v12H6z"></path></svg></button><button data-act="win.close" aria-label="Close" tabindex="-1" style="width: 32px; height: 32px; flex: none; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: #14171D; border: 1px solid transparent; box-sizing: border-box"><svg aria-hidden="true" data-icon="close" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div></header><div style="flex: 1; display: flex; min-height: 0; position: relative"><main style="flex: 1; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">Hold the code still in front of the camera.<div role="img" aria-label="Camera picture" style="flex: 1; border-radius: 14px; background: #FFFFFF; border: 1px solid #E3E6EB; display: flex; align-items: center; justify-content: center; color: #5B6270"><svg aria-hidden="true" data-icon="video" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h12v12H3zM15 10l6-3v10l-6-3z"></path></svg></div><div style="display: flex; justify-content: flex-end; gap: 8px"><button data-act="kit.scan.stop" style="height: 32px; padding: 0 16px; border-radius: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; background: #8A6700; color: #FFFFFF; border: 2px solid #7A5B00; box-sizing: border-box"><span>Cancel</span></button></div></main></div></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

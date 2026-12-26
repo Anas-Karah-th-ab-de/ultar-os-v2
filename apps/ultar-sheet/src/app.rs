@@ -477,6 +477,11 @@ impl SheetApp {
         }
     }
 
+    /// How many texts the grid set so far ([`crate::draw::Drawer::texts_set`]).
+    pub fn texts_set(&self) -> u64 {
+        self.drawer.texts_set()
+    }
+
     /// Whether that copy is being written now (on a thread of its own).
     pub fn copying(&mut self) -> bool {
         self.upkeep.recovery.writing()

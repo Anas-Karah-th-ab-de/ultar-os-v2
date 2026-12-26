@@ -538,3 +538,38 @@ fn a_lower_surface_keeps_the_field_typed_into_in_view() {
         assert!(seen(&ui, low));
     }
 }
+
+/// A page of `rows` buttons in a scroll container, with a second one below it when `two`.
+fn page(rows: usize, two: bool) -> (Ui, NodeId) {
+    let mut ui = common::ui(Lang::En, ThemeKind::Dark, SURFACE);
+    let root = ui.root();
+    let scroll = ui.add_sized(root, Scroll::new(), Sizing::grow(1)).unwrap();
+    for _ in 0..rows {
+        let button = Button::new(Label::key("demo.save"));
+        ui.add(scroll, button).unwrap();
+    }
+    if two {
+        ui.add(root, Scroll::new()).unwrap();
+    }
+    ui.layout();
+    (ui, scroll)
+}
+
+/// A sheet of the desktop is built again when something in it changes: the list a person had
+/// scrolled jumped back to its top.
+#[test]
+fn a_page_built_again_stays_where_it_was_scrolled() {
+    let (mut old, was) = page(60, false);
+    old.set_scroll_offset(was, 300.0).unwrap();
+    let (mut same, now) = page(59, false);
+    same.carry_scroll(&old);
+    assert_eq!(offset(&same, now), 300.0);
+    // less in it: as far as it goes
+    let (mut few, now) = page(1, false);
+    few.carry_scroll(&old);
+    assert_eq!(offset(&few, now), 0.0);
+    // another page
+    let (mut other, now) = page(60, true);
+    other.carry_scroll(&old);
+    assert_eq!(offset(&other, now), 0.0);
+}

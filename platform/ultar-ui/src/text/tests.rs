@@ -536,3 +536,33 @@ fn lines_break_where_uax_14_allows_it() {
     // a line separator ends the line, the rest is wrapped as before
     assert_eq!(wrapped("a\u{2028}b c", "b c"), ["a", "b c"]);
 }
+
+/// A word of a text stands out in semibold: its letters come from the heavier face, all others
+/// from the plain one, in Latin and in Arabic; the same text without it stays plain.
+#[test]
+fn a_word_in_a_text_stands_out() {
+    let mut e = engine();
+    for (style, text, word) in [
+        (en(), "hello the wrold sits", "wrold"),
+        (ar(), "ونؤكد لكم المواعد التالي", "المواعد"),
+        (ar(), "افتح ملف report.pdf الآن", "report.pdf"),
+    ] {
+        let from = text.find(word).unwrap();
+        let strong = Some((from as u32, (from + word.len()) as u32));
+        let marked = e.layout(text, &TextStyle { strong, ..style }, None);
+        let plain = e.layout(text, &style, None);
+        let heavy = e.layout(text, &style.with_weight(Weight::Semibold), None);
+        assert!(marked.width > plain.width && marked.width < heavy.width);
+        for g in &marked.glyphs {
+            let at = g.cluster as usize;
+            // (a space is drawn with the face of the word before it)
+            if text[at..].starts_with(' ') {
+                continue;
+            }
+            let inside = (from..from + word.len()).contains(&at);
+            let like = if inside { &heavy } else { &plain };
+            let same = like.glyphs.iter().find(|h| h.cluster == g.cluster);
+            assert_eq!(same.map(|h| h.font), Some(g.font), "{text}: {at}");
+        }
+    }
+}

@@ -46,6 +46,8 @@ Der Kern benennt den Ordner eines Laufwerks und die Platten selbst (`usb0-2048`,
 - **Öffnen:** Beim Einstecken fragt der Systemdialog einmal nach dem Kennwort, später geht es über „Entsperren“. Das Kennwort geht vom Dialog
   zum Laufwerksdienst und sonst nirgendwohin. Der Kern bekommt nur den Schlüssel. Wird der Stick während einer Kennwortfrage gegen einen
   anderen getauscht, bleibt der andere unberührt (N-83).
+- **Name:** Er steht im Dateisystem und ist damit selbst verschlüsselt. Der Dienst liest ihn mit dem Schlüssel, bevor der Kern diesen bekommt
+  (`crypt.rs`), behält ihn, solange das Laufwerk da ist, und vergisst ihn beim Schließen. Ein geschlossenes Laufwerk heißt nach Art und Größe.
 - **Schließen:** Meldet sich die Person ab oder wechselt sie, wird das Laufwerk geschlossen und der Schlüssel im Kern überschrieben.
 - **Vernichten:** Jedes Formatieren überschreibt zuerst die alten Schlüsselplätze. Den früheren Inhalt liest danach niemand mehr.
 - **Partitionen anderer Systeme** auf eingebauten Platten (LUKS1, LUKS2) öffnen sich nur auf Wunsch und nur lesend. BitLocker wird erkannt,
@@ -88,10 +90,12 @@ Beleg: Tests der Kisten und die Fuzz-Ziele der Dateisysteme (`tools/fuzz`), Linu
 |---|---|
 | Stick auswerfen | Gerät, 24.12.2026 |
 | Name statt Kernel-Name in Dialog, Store, Dateien, Einstellungen, Aufgaben, Einrichtung | Tests der Kisten, Linux, 25.12.2026; Gerät offen |
-| Formatieren mit FAT32, exFAT und ext4; Stick im Betrieb wechseln | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 9.9d, 9.10d) |
-| Verschlüsselter Stick, gegengelesen mit `cryptsetup` | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 9.9b) |
-| Verschlüsselte Partition eines anderen Systems, nur lesend | QEMU/KVM, 24.12.2026; Gerät offen (OFFEN-PLAN 9.6a) |
+| Formatieren mit FAT32, exFAT und ext4; Stick im Betrieb wechseln | QEMU/KVM, 25.12.2026, Formatieren mit der Oberfläche 26.12.2026; Gerät offen (OFFEN-PLAN 9.9d, 9.10d) |
+| Verschlüsselter Stick, gegengelesen mit `cryptsetup` | QEMU/KVM, 25.12.2026, mit der Oberfläche 26.12.2026; Gerät offen (OFFEN-PLAN 9.9b) |
+| Ein verschlüsseltes Laufwerk heißt offen so, wie es formatiert wurde, auch eines von `cryptsetup` | Linux und QEMU/KVM mit der Oberfläche, 26.12.2026 |
+| Verschlüsselte Partition eines anderen Systems, nur lesend | QEMU/KVM, 24.12.2026, mit der Oberfläche 26.12.2026; Gerät offen (OFFEN-PLAN 9.6a) |
 | Partitionen ändern, geprüft mit `sgdisk`, `e2fsck`, `fsck.exfat` | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 9.13) |
+| Eine Partition anlegen (auch verschlüsselt), mit ihren Dateien vergrößern, umbenennen und löschen, alle anderen unverändert | QEMU/KVM mit der Oberfläche, 26.12.2026; Gerät offen (OFFEN-PLAN 9.13) |
 | Löschen durch die Platte (NVMe Format) und Überschreiben | QEMU/KVM, 25.12.2026; NVMe Sanitize und ATA Secure Erase brauchen eine echte Platte, die dabei leer wird (OFFEN-PLAN 9.9a) |
 | Eingebaute Platten mit Zustand und Partitionen ansehen, ohne etwas zu ändern | Gerät, 26.12.2026 (vier Platten, vorher und nachher gleich) |
 

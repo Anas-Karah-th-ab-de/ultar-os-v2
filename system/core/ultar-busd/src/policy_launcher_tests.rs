@@ -466,7 +466,7 @@ fn only_files_reaches_the_areas_and_only_the_mesh_asks_for_a_device() {
     }
     // Files speaks for the person's choice (share_add needs it besides `places`)
     assert!(policy.may_call(&files, "launcher", "choice"));
-    for call in ["peer_list", "peer_ticket"] {
+    for call in ["peer_list", "peer_ticket", "peer_gone"] {
         assert!(
             policy.may_call(&id("system.mesh"), "launcher", call),
             "{call}"

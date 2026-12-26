@@ -44,6 +44,13 @@ pub struct Placement {
     pub top: Space,
 }
 
+impl Placement {
+    /// How high the card is, in a sheet of the bar (its shadow has all its room below it).
+    pub fn sheet_height(&self) -> f32 {
+        self.surface.h - self.top.points() - SHADOW_BELOW.points()
+    }
+}
+
 /// The largest space value not above `points`.
 fn space_at_most(points: f32) -> Option<Space> {
     Space::ALL.into_iter().rev().find(|s| s.points() <= points)

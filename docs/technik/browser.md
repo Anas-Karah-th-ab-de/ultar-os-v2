@@ -38,6 +38,17 @@ Beleg: gefunden am Referenzgerät mit einem kleinen Server im Heimnetz, 25.12.20
 Anfragen nacheinander, auch `POST` und ein anderer Port; mit dem echten WebKit `web-check.sh`: Der Router der Prüfung behält jede Verbindung, und
 alle Anfragen kamen in der Form für Server an; beides rot gegen den Stand davor); am Gerät offen.
 
+## Über das Tor-Netz
+
+Schaltet die Person es in den Einstellungen des Browsers ein, geht ab dem nächsten Start jede Seite über das Tor-Netz (`platform/ultar-tor`, Arti).
+Startet es nicht, geht nichts hinaus.
+
+Arti legt seinen Zustand in einen Ordner im Profil. Könnte jemand anderes den Ordner oder einen darüber ändern, schöbe er dem Browser eigene
+Knoten unter; dort startet Arti nicht. Der Ordner gehört deshalb der App allein (0700). Was darüber liegt, legt der Browser für seine Gruppe
+offen an (umask 007, wegen der Dateibereiche der Person). In dieser Gruppe ist nur er: Sie gilt als vertraut, jede andere nicht (`folder.rs`).
+Beleg: gefunden am Referenzgerät, 26.12.2026 (Tor startete nie); behoben unter Linux, 26.12.2026, mit Kennung, Gruppe und umask wie am Gerät
+(`folder.rs`: eine fremde Gruppe und ein Ordner, den jeder ändern kann, werden abgewiesen); am Gerät offen.
+
 ## Zertifikate
 
 Nimmt die Engine das Zertifikat einer Seite nicht an, lädt sie die Seite nicht und schickt ihr auch keine Anfrage. Sie meldet
@@ -133,7 +144,8 @@ jedes 44 Punkte hoch. Vorwärts, Neu laden, Downloads und der Schutz der Seite s
 Beleg: Linux, 25. und 26.12.2026 (`apps/ultar-web/tests/`: `compact.rs` und `narrow_sheets.rs` bei 320, 360, 480 und 720 Punkten, auch von rechts
 nach links; `page_ui.rs`, `many_tabs.rs`, `remote_engine.rs`; `anything.rs` mischt Tasten, Zeiger, Fenstergrößen und Ereignisse der Engine in
 zufälliger Folge); am Gerät offen.
-Die Tafeln sind Entwürfe (`design/entwuerfe/ober_schmal.py`); die Freigabe des Inhabers steht aus.
+Die Tafeln des schmalen Fensters und der Zertifikate sind Entwürfe (`design/entwuerfe/browser.py`); die Freigabe des Inhabers steht aus.
+Alle anderen des Browsers sind freigegeben (25.12.2026).
 
 ## Bekannte Lücken
 

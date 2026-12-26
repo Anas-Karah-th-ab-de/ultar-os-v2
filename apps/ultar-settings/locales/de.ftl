@@ -541,7 +541,7 @@ app.settings.mesh.grant.call = Anrufe und Ton
 app.settings.mesh.grant.call.sub = Anrufe und Benachrichtigungen erscheinen hier, Ton kann hier laufen
 app.settings.mesh.unpair = Kopplung aufheben
 app.settings.mesh.unpair.title = Kopplung mit diesem Gerät aufheben?
-app.settings.mesh.unpair.text = { $name } wird vergessen. Offene Angebote schlagen fehl, und es braucht einen neuen Code.
+app.settings.mesh.unpair.text = { $name } wird vergessen. Offene Angebote und Freigaben enden, und es braucht einen neuen Code.
 app.settings.mesh.pair.show = Gerät koppeln
 app.settings.mesh.pair.show.text = Scanne den Code mit der Kamera des anderen Geräts. Oder wähle dort unter Einstellungen › Verbund › Geräte in der Nähe „{ $name }“ und tippe die Zahl ein. Fünf Minuten gültig, fünf Versuche; gekoppelt wird erst nach deiner Bestätigung am anderen Gerät.
 app.settings.mesh.pair.qr = QR-Code zum Koppeln
@@ -1331,7 +1331,7 @@ app.settings.memory.error.gone = Diesen Eintrag gibt es nicht mehr.
 app.settings.memory.asking = Eine andere Frage wartet im Systemdialog auf deine Antwort.
 app.settings.memory.error.text = Der Text ist leer oder zu lang (eine Zeile, höchstens 400 Byte).
 
-# Entwicklerzugang (Entwurf Welle 4), Seiten unter einem Bereich, Grenzen des Cloud-Modells
+# Entwicklerzugang, Seiten unter einem Bereich, Grenzen des Cloud-Modells
 app.settings.page.back = Zurück
 app.settings.developer.title = Entwicklerzugang
 app.settings.developer.sub = Eine Kommandozeile über das Netz (SSH) – nur für erlaubte Schlüssel.
@@ -1381,7 +1381,7 @@ app.settings.cloud.limit.reached.month = Der Helfer fragt das Cloud-Modell erst 
 app.settings.cloud.limit.helper = Anfragen mit dem gekauften Helfer-Schlüssel in diesem Monat
 app.settings.cloud.limit.saved = Die Grenze ist gespeichert.
 
-# Ton: Geräte für Gespräche, Ausgabe je App (Entwurf Welle 4)
+# Ton: Geräte für Gespräche, Ausgabe je App
 app.settings.sound.calls = Gespräche
 app.settings.sound.calls.sub = Zum Beispiel ein Kopfhörer für Gespräche, während die Musik in den Lautsprechern bleibt.
 app.settings.sound.calls.output = Ausgabe für Gespräche
@@ -1391,7 +1391,7 @@ app.settings.sound.as_output = Wie die Ausgabe in Gebrauch
 app.settings.sound.unplugged = { $device } (nicht angeschlossen)
 app.settings.sound.apps.output = Ausgabe von { $app }
 
-# IPv6 auf der Netzseite (Entwurf Welle 4)
+# IPv6 auf der Netzseite
 app.settings.net.ipv6 = IPv6
 app.settings.net.ipv6.sub = Die neueren Adressen des Internets, zusätzlich zu IPv4.
 app.settings.net.ipv6.waiting = Noch keine Adresse
@@ -1416,7 +1416,7 @@ app.settings.net.ipv6.error.address = Das ist keine gültige Adresse mit Präfix
 app.settings.net.ipv6.error.router = Die Adresse des Routers ist nicht gültig.
 app.settings.net.ipv6.error.dns = Namensserver: höchstens vier IPv6-Adressen.
 
-# Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+# Bildschirmleser auf der Seite Bedienhilfen
 app.settings.reader.no_voice = Der Bildschirmleser hat auf diesem Gerät keine Stimme
 app.settings.reader.no_voice.sub = Die Sprachausgabe (Paket espeak-ng) ist nicht installiert. Ohne sie ist nichts zu hören, auch wenn der Bildschirmleser an ist.
 app.settings.reader.keys = Tasten des Bildschirmlesers
@@ -1465,7 +1465,7 @@ app.settings.permission.ui_overlay = Über anderen Fenstern erscheinen
 app.settings.permission.ui_system-dialog = Fragen des Systems stellen
 app.settings.permission.ui_client-header = Eigene Kopfzeile des Fensters zeichnen
 
-# Benachrichtigungen je App (Entwurf Welle 4)
+# Benachrichtigungen je App
 app.settings.notify.apps = Apps
 app.settings.notify.apps.sub = Lege für jede App fest, wie dich ihre Benachrichtigungen erreichen.
 app.settings.notify.open = Benachrichtigungen von { $app }
@@ -1478,7 +1478,7 @@ app.settings.notify.state.silent = Ohne Ton
 app.settings.notify.state.no_banner = Mit Ton, erscheint nicht auf dem Bildschirm
 app.settings.notify.state.list = Nur in der Liste
 app.settings.notify.state.important = Wichtig: erscheint auch bei „Nicht stören“
-# Freigaben › Eigene Anwendung prüfen (Entwurf Welle 4, OFFEN-PLAN 5.16)
+# Freigaben › Eigene Anwendung prüfen (OFFEN-PLAN 5.16)
 app.settings.apptest.title = Eigene Anwendung prüfen
 app.settings.apptest.sub = Sieht nach, welche Anschlüsse einer Anwendung offen sind und was ihre Seiten verraten.
 app.settings.apptest.open = Prüfmodus öffnen

@@ -174,6 +174,20 @@ impl People {
         }
     }
 
+    /// The tables of the shares of everybody else who has one.
+    pub(crate) fn others_shares(&self) -> Vec<PathBuf> {
+        let entries = self.root.as_ref().and_then(|r| std::fs::read_dir(r).ok());
+        let front = self.front.as_ref().map(|p| p.uid);
+        (entries.into_iter().flatten().flatten())
+            .filter(|e| {
+                let uid = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok());
+                uid.is_some() && uid != front
+            })
+            .map(|e| e.path().join(SHARES_FILE))
+            .filter(|file| file.is_file())
+            .collect()
+    }
+
     /// The first part of an exchange is taken back, the second is finished; what stopped it, when
     /// neither works ([`Gate::Broken`]).
     fn recover(&mut self, store: &mut Store, step: Step<'_>) -> Result<(), Trouble> {

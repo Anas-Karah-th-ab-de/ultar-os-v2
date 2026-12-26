@@ -1,4 +1,4 @@
-//! Network › Rules per network (draft board *SettingsNetworkRules*, OFFEN-PLAN 8.2b): one network at
+//! Network › Rules per network (board *SettingsNetworkRules*, OFFEN-PLAN 8.2b): one network at
 //! a time – what it is for, whom it belongs to, whether it is metered, its rank and the names it
 //! answers – and at a cable the sign-in (802.1X, 8.5). A network nobody made a rule for is
 //! automatic in everything; for the VPN only the names count.

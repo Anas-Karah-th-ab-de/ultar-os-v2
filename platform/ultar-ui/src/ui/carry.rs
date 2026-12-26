@@ -8,6 +8,7 @@
 //! [`Ui::is_busy`], [`Rebuild`].
 
 use super::{NodeId, Press, Ui};
+use crate::widgets::Widget;
 
 /// How long a hand that does nothing more keeps a page as it is (ms). A click is long over by then;
 /// a release that never came must not hold the page for good.
@@ -115,6 +116,26 @@ impl Ui {
             .flatten()
         {
             self.touch(id);
+        }
+    }
+
+    /// Takes over how far `old`, the tree this one replaces, was scrolled, for the same page with
+    /// news in it: both trees have as many scroll containers, in the same order. Otherwise each
+    /// starts at its top.
+    pub fn carry_scroll(&mut self, old: &Ui) {
+        self.layout();
+        let scrollers = |ui: &Ui| -> Vec<NodeId> {
+            let nodes = ui.order.iter().copied();
+            let scrolls = |id: &NodeId| matches!(ui.nodes[id.index()].widget, Widget::Scroll(_));
+            nodes.filter(scrolls).collect()
+        };
+        let (before, now) = (scrollers(old), scrollers(self));
+        if before.len() != now.len() {
+            return;
+        }
+        for (from, to) in before.into_iter().zip(now) {
+            let offset = old.scroll_offset(from).unwrap_or_default();
+            let _ = self.set_scroll_offset(to, offset);
         }
     }
 }

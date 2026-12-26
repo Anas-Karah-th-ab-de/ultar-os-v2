@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::app::{op, App};
+use common::app::{op, App, Win};
 use common::wl::{Arg, Args, Wl};
 use common::{mapped, Harness};
 use std::io::Read;
@@ -164,17 +164,13 @@ fn a_window_pulled_at_its_corner_is_told_so_and_when_it_rests() {
     assert!(app.wl.error().is_none());
 }
 
-#[test]
-fn popup_shows_and_closes_on_outside_click() {
-    let mut h = Harness::start("popup", &["sleep", "30"]);
-    let mut app = App::connect(&mut h);
-    app.input();
-    let win = app.window(&mut h, "Menu", (300, 220), BLUE);
-    let (x0, y0, _, _) = mapped(&mut h, &mut app, BLUE, 300 * 220 * 9 / 10);
+/// A popup 20 points inside the window; `adjust`: what may be done to it when it does not fit.
+/// Returns the popup, its xdg surface and its surface.
+fn open_popup(app: &mut App, win: &Win, size: (i32, i32), adjust: u32) -> (u32, u32, u32) {
     let pos = app.wl.new_id();
     app.wl.send(app.wm, op::CREATE_POSITIONER, &[Arg::U(pos)]);
     app.wl
-        .send(pos, op::POS_SET_SIZE, &[Arg::I(100), Arg::I(60)]);
+        .send(pos, op::POS_SET_SIZE, &[Arg::I(size.0), Arg::I(size.1)]);
     app.wl.send(
         pos,
         op::POS_ANCHOR_RECT,
@@ -182,6 +178,7 @@ fn popup_shows_and_closes_on_outside_click() {
     );
     app.wl.send(pos, op::POS_ANCHOR, &[Arg::U(5)]);
     app.wl.send(pos, op::POS_GRAVITY, &[Arg::U(8)]);
+    app.wl.send(pos, op::POS_CONSTRAINT, &[Arg::U(adjust)]);
     let surface = app.wl.new_id();
     app.wl
         .send(app.compositor, op::CREATE_SURFACE, &[Arg::U(surface)]);
@@ -195,6 +192,38 @@ fn popup_shows_and_closes_on_outside_click() {
         &[Arg::U(popup), Arg::U(win.xdg), Arg::U(pos)],
     );
     app.wl.send(surface, op::COMMIT, &[]);
+    (popup, xdg, surface)
+}
+
+/// A menu with more lines than its window is high: the app hears how much room there is and lets it scroll (GTK, Qt);
+/// told nothing, it drew all of them and the lower ones were out of reach.
+#[test]
+fn a_menu_higher_than_its_window_hears_how_much_room_there_is() {
+    let mut h = Harness::start("menu", &["sleep", "30"]);
+    let mut app = App::connect(&mut h);
+    app.input();
+    let win = app.window(&mut h, "Long", (300, 220), BLUE);
+    let (x0, y0, _, _) = mapped(&mut h, &mut app, BLUE, 300 * 220 * 9 / 10);
+    let (popup, xdg, surface) = open_popup(&mut app, &win, (100, 900), 63);
+    assert!(app.until(&mut h, T, |w| w.has(xdg, 0)), "popup configure");
+    let cfg = app.wl.take(popup, 0);
+    let mut a = Args::of(&cfg[0]);
+    assert_eq!((a.i(), a.i(), a.i(), a.i()), (20, 0, 100, 220));
+    let serial = Args::of(&app.wl.take(xdg, 0)[0]).u();
+    app.wl.send(xdg, op::ACK, &[Arg::U(serial)]);
+    app.paint_surface(surface, (100, 220), 0xFFEE_8800);
+    let (mx0, my0, _, _) = mapped(&mut h, &mut app, 0xFFEE_8800, 100 * 220 * 8 / 10);
+    assert_eq!((mx0 - x0, my0 - y0), (20, 0));
+}
+
+#[test]
+fn popup_shows_and_closes_on_outside_click() {
+    let mut h = Harness::start("popup", &["sleep", "30"]);
+    let mut app = App::connect(&mut h);
+    app.input();
+    let win = app.window(&mut h, "Menu", (300, 220), BLUE);
+    let (x0, y0, _, _) = mapped(&mut h, &mut app, BLUE, 300 * 220 * 9 / 10);
+    let (popup, xdg, surface) = open_popup(&mut app, &win, (100, 60), 0);
     assert!(app.until(&mut h, T, |w| w.has(xdg, 0)), "popup configure");
     let cfg = app.wl.take(popup, 0);
     let mut a = Args::of(&cfg[0]);

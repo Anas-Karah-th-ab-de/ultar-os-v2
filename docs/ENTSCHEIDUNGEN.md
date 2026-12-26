@@ -25,6 +25,7 @@ Neue Entscheidungen kommen oben in die passende Tabelle. Eine überholte Entsche
 
 | Nr | Datum | Entscheidung |
 |---|---|---|
+| P-07 | 25.12.2026 | 146 von 150 Tafeln der Welle 4 sind freigegeben, 144 davon stehen in `design/boards`. Offen sind 13 (`design/entwuerfe`): `CompactCameraText` soll sich ändern, `BackupSetup` und `TasksPerformance` haben sich nach der Freigabe geändert, `ExplorerLocked`, `HelperGlow` und `SheetBeyond` sind ohne Urteil, und sieben des Browsers sind neu (drei zu Zertifikaten, vier zum schmalen Fenster) |
 | P-01 | 21.12.2026 | Release 1 umfasst Desktop-Alltag, Verbund, Helfer und Programme anderer Systeme |
 | P-02 | 20.12.2026 | Release 1 heißt 0.9.9, nicht 1.0.0 |
 | P-03 | 20.12.2026 | Zielgruppen sind Behörden, Unternehmen, Entwickler und Betreiber lokaler KI; das Handy gehört nicht zur Positionierung |
@@ -109,7 +110,7 @@ und 25.12.2026; „Punkt“ ist die Nummer im [Plan](OFFEN-PLAN.md).
 
 | Nr | Punkt | Entscheidung |
 |---|---|---|
-| A-32 | – | Fehlende Tafeln werden nach dem Designsystem entworfen und gebaut (`design/entwuerfe`); die Freigabe des Inhabers steht aus |
+| A-32 | – | Fehlende Tafeln werden nach dem Designsystem entworfen und gebaut (`design/entwuerfe`); freigeben kann sie nur der Inhaber (P-07) |
 | A-33 | 9.14 | Prüfdateien für Office-Formate kommen aus Apache POI |
 | A-34 | – | Ein rotes Tor wird nicht zusammengeführt, und eine Prüfung wird nicht gelockert, damit sie grün wird |
 

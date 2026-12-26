@@ -1,4 +1,4 @@
-//! The library (draft board *BrowserLibrary*, OFFEN-PLAN 11.8): a sheet with the bookmarks and the
+//! The library (board *BrowserLibrary*, OFFEN-PLAN 11.8): a sheet with the bookmarks and the
 //! history. Both are searched as the person types; a click on a page opens it, the menu of its
 //! row opens it in a new tab, copies its address, renames a bookmark or removes it. The history
 //! stands under "today", "yesterday" …, and the last hour, today or all of it is forgotten at

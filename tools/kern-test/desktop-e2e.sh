@@ -49,5 +49,7 @@ if grep -aq "^DESKTOP: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$L
   grep -a "^input to picture" "$LOG" || true
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^screen|desktoptest:" "$LOG"; fi
 else
-  echo "FAIL  DESKTOP${DESK_LABEL:+ ($DESK_LABEL)}"; grep -aE "DESKTOP|desktoptest|screen [0-9]|ultar-init|refused|exit " "$LOG" | tail -40; exit 1
+  echo "FAIL  DESKTOP${DESK_LABEL:+ ($DESK_LABEL)}"; grep -aE "DESKTOP|desktoptest|screen [0-9]|ultar-init|refused|exit " "$LOG" | tail -40
+  # (a message of several lines: its rest)
+  grep -aA40 "[A-Z]: FEHLER" "$LOG" | tail -n +2; exit 1
 fi

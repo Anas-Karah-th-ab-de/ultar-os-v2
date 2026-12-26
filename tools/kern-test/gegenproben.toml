@@ -234,8 +234,8 @@ rot = 'FAIL  MARKTEST: ALLES OK'
 tor = ["GRUNDLAUF"]
 fehler = "the ended children of a program that ignores SIGCHLD stay in the process list as long as it runs"
 datei = "kernel/ultar-kern/src/proc/grave.rs"
-alt = 'if !crate::signal::child_ended(ps, parent) {'
-neu = 'if !crate::signal::child_ended(ps, parent) && parent == 0 {'
+alt = 'if !crate::signal::child_changed(ps, parent, tgid, News::Ended(status)) {'
+neu = 'if !crate::signal::child_changed(ps, parent, tgid, News::Ended(status)) && parent == 0 {'
 rot = 'FAIL  SPAWNTEST: ALLES OK'
 
 [[probe]]
@@ -253,6 +253,22 @@ datei = "kernel/ultar-kern/src/isolation/signals.rs"
 alt = 'user == t.g.iso.cred.uid && user.iter()'
 neu = 'user.iter()'
 rot = 'FAIL  ZELLTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a program that was stopped computes on"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'self.g.stop.on() || crate::groups::share::stands_still(self.g.res)'
+neu = 'crate::groups::share::stands_still(self.g.res)'
+rot = 'FAIL  HALTTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "who joins the group of a program ends it: a shell ends, and SIGHUP goes to all in the group of its stopped job"
+datei = "kernel/ultar-kern/src/signal/stop.rs"
+alt = 'if is_descendant(ps, tgid, to) {'
+neu = 'if to != 0 {'
+rot = 'FEHLER whom it did not start gets no SIGHUP by that'
 
 [[probe]]
 tor = ["KPTI"]
@@ -292,6 +308,7 @@ fehler = "the other processors leave the keyboard and the network to a first one
 datei = "kernel/ultar-kern/src/proc/between.rs"
 alt = 'if me != 0 && !runs() || now'
 neu = 'if me != 0 || now'
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow disk: (READ|POLL|NETZ|keys and the network)'
 
 [[probe]]
@@ -324,6 +341,7 @@ fehler = "a slow drive is written in large pieces: whoever wants another file wa
 datei = "kernel/ultar-kern/src/fs_long.rs"
 alt = '    if took > LONG_NS {'
 neu = '    if took == u64::MAX {'
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow disk: a question for a file waits'
 
 [[probe]]
@@ -332,6 +350,7 @@ fehler = "whoever only looks after the disks now and then waits behind the piece
 datei = "kernel/ultar-kern/src/fs_turns.rs"
 alt = 'self.pausing.load(Ordering::Relaxed) == 0 && self.try_lock().is_some()'
 neu = 'true'
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow stick: keys and the network'
 
 [[probe]]
@@ -341,6 +360,7 @@ datei = "kernel/ultar-kern/src/drivers/gen_xhci/disk.rs"
 alt = 'let mut way = Way::Listed(self.hc, self.left.clone());'
 neu = """let mut all = super::HC.lock();
         let mut way = Way::Held(all.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?);"""
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow stick: (READ|POLL|NETZ|keys and the network)'
 
 [[probe]]
@@ -662,6 +682,15 @@ alt = 'sts == u32::MAX || sts & (STS_SYSTEM_ERROR | STS_CONTROLLER_ERROR) != 0'
 neu = 'sts == u32::MAX && sts & (STS_SYSTEM_ERROR | STS_CONTROLLER_ERROR) != 0'
 stuecke = ["kern-xhci"]
 rot = 'FAIL  controller gave up'
+
+[[probe]]
+tor = ["XHCI-KERN"]
+fehler = "every other interrupt of the USB controller does not announce its reports"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/irq.rs"
+alt = 'ANNOUNCED.store(true, Ordering::Release);'
+neu = 'ANNOUNCED.store(COUNT.load(Ordering::Relaxed) % 2 == 0, Ordering::Release);'
+stuecke = ["kern-xhci"]
+rot = 'FAIL  interrupts came and announced the reports'
 
 [[probe]]
 tor = ["PLATTEN-FEHLER"]
@@ -1049,6 +1078,14 @@ rot = 'FAIL  RNDIS'
 
 [[probe]]
 tor = ["USBNET"]
+fehler = "a network card that was pulled out stays in /proc/net/dev"
+datei = "kernel/ultar-kern/src/net.rs"
+alt = '.filter(|(_, d)| !d.detached()).map(|(n, d)| (n, d.name()))'
+neu = '.map(|(n, d)| (n, d.name()))'
+rot = 'FAIL  RNDIS: unplugged and replugged under load'
+
+[[probe]]
+tor = ["USBNET"]
 fehler = "a USB network adapter waits for the controllers with the list of the cards in its hands; who sets one up has those and wants the list"
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/net_common.rs"
 alt = '    (0..LOOKS).find_map(|_| {'
@@ -1115,6 +1152,14 @@ datei = "kernel/ultar-kern/src/ext4/hold.rs"
 alt = 'scan[((b - start) / 8) as usize] |= 1 << ((b - start) % 8);'
 neu = 'scan[((b - start) / 8) as usize] |= 0 << ((b - start) % 8);'
 rot = 'FAIL  '
+
+[[probe]]
+tor = ["GROSSDATEI"]
+fehler = "blocks that only got their place (fallocate) count as written: a restart shows what a removed file left in them"
+datei = "kernel/ultar-kern/src/ext4/tree.rs"
+alt = 'let (start, len) = sparse::entry(start, len);'
+neu = 'let (start, len) = (start & !sparse::UNWRITTEN, len);'
+rot = 'FAIL  GROSSDATEI \(the file of fallocate after the hard stop\)'
 
 [[probe]]
 tor = ["GROSSDATEI"]

@@ -24,7 +24,7 @@ use super::map::{INLINE, SEALED};
 use super::{Ext4, WResult, NOT_DIR, NO_DIR};
 use crate::msg::{EXT4_CHANGED, EXT4_NOT_FILE, EXT4_READ, EXT4_SEALED};
 use alloc::vec::Vec;
-use ultar_ext4::sparse::{placed, put_runs, sparse_plan};
+use ultar_ext4::sparse::{is_empty, placed, put_runs, sparse_plan, UNWRITTEN};
 use ultar_ext4::{append_plan, map_blocks, new_runs, push_run, span, Plan, Runs, HOLE};
 
 /// A file that is read and written piece by piece: its inode and its block runs in file order.
@@ -62,7 +62,7 @@ impl Spool {
 
     /// The blocks taken since the file was opened.
     fn added(&self) -> Runs {
-        let mut new = new_runs(&self.runs, self.kept);
+        let mut new = placed(&new_runs(&self.runs, self.kept));
         new.extend_from_slice(&self.filled);
         new
     }
@@ -183,6 +183,20 @@ impl Ext4 {
         Ok(())
     }
 
+    /// Adds `blocks` blocks at the end that are not written (`fallocate`): they read as zeros and keep their place for
+    /// what is written into them, reserved like all new blocks. `false`: nothing was added, zeros have to be written –
+    /// the last block is not full, or the file system has no extents (ext2, ext3) and cannot tell such blocks apart.
+    pub fn spool_extend(&self, sp: &mut Spool, blocks: u64) -> WResult<bool> {
+        if !self.form.extents || sp.tail.is_some() {
+            return Ok(false);
+        }
+        for (start, len) in self.alloc_blocks_mode(blocks, false)? {
+            sp.blocks += len;
+            push_run(&mut sp.runs, start | UNWRITTEN, len);
+        }
+        Ok(true)
+    }
+
     /// Overwrites the bytes from `pos` on, all of them inside the pieces written so far (or the existing
     /// file below them), in their blocks. An existing file changes at once, as on Linux: a power cut
     /// leaves old or new bytes per sector. What goes into a hole is part of the file when it is finished.
@@ -209,7 +223,7 @@ impl Ext4 {
         // the first and the last block keep their other bytes
         for k in [0, count - 1] {
             let at = map_blocks(&sp.runs, first + k, 1).and_then(|r| r.first().copied()).ok_or(EXT4_READ)?.0;
-            if at != HOLE {
+            if !is_empty(at) {
                 blocks[k as usize * bs..][..bs].copy_from_slice(&self.read_blocks(at, 1).ok_or(EXT4_READ)?);
             }
         }
@@ -219,6 +233,8 @@ impl Ext4 {
             let n = len as usize * bs;
             if start == HOLE {
                 self.fill_hole(sp, first + (at / bs) as u64, &blocks[at..at + n])?;
+            } else if is_empty(start) {
+                self.fill_place(sp, first + (at / bs) as u64, (start & !UNWRITTEN, len), &blocks[at..at + n])?;
             } else {
                 self.put_data(start, &blocks[at..at + n])?;
             }
@@ -242,6 +258,17 @@ impl Ext4 {
             }
             at += same.len() as u64;
         }
+        Ok(())
+    }
+
+    /// The first content for blocks of [`Ext4::spool_extend`]: the run `place`, from file block `first` on. Zeros are
+    /// there already.
+    fn fill_place(&self, sp: &mut Spool, first: u64, place: (u64, u64), data: &[u8]) -> WResult<()> {
+        if data.iter().all(|&b| b == 0) {
+            return Ok(());
+        }
+        self.put_data(place.0, data)?;
+        put_runs(&mut sp.runs, first, &[place]);
         Ok(())
     }
 
@@ -286,7 +313,7 @@ impl Ext4 {
         let pieces = map_blocks(&sp.runs, first, count).ok_or(EXT4_READ)?;
         let (mut at, mut skip) = (0usize, skip as usize);
         for (start, len) in pieces {
-            if start == HOLE {
+            if is_empty(start) {
                 let take = (len as usize * self.bs as usize - skip).min(out.len() - at);
                 out[at..at + take].fill(0);
                 at += take;

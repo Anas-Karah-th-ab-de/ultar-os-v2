@@ -59,9 +59,9 @@ for entry in "${app_list[@]}"; do
   cp "$APPS_BIN/$prog" "$WORK/bin/"
 done
 cp "$WORK/apptest/apps.txt" "$WORK/apptest/probe/"
-# (ultar-unrar: Files starts it beside itself, in its own cell)
+# (SYSTEM_APP_HELPERS: what an app starts beside itself, in its own cell; only what the image has too)
 # (huelldoppel: the stand-in for the shell, it hands out the sign for the windows the driver opens)
-for b in $SERVICES ultar-unrar examples/appstest examples/appsprobe examples/modemdoppel examples/huelldoppel; do
+for b in $SERVICES $SYSTEM_APP_HELPERS examples/appstest examples/appsprobe examples/modemdoppel examples/huelldoppel; do
   cp "$APPS_BIN/$b" "$WORK/bin/"
 done
 strip "$WORK"/bin/* 2>/dev/null || true
@@ -69,6 +69,7 @@ strip "$WORK"/bin/* 2>/dev/null || true
 if [ "$PARTS" != fremd ]; then
   bash tools/kern-test/laden-sticks.sh "$APPS_BIN" "$WORK/bin/ultar-manual" "$WORK/sticks"
   mkdir -p "$WORK/apptest/laden" "$WORK/etc/ultar/trusted-keys"
+  cp tools/kern-test/geraet-store.sh "$WORK/apptest/"
   cp "$WORK/sticks/probe.ed25519" "$WORK/apptest/laden/"
   cp "$WORK/sticks/probe.ed25519" "$WORK/etc/ultar/trusted-keys/"
 fi

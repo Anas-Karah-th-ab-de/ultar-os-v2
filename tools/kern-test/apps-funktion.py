@@ -21,7 +21,8 @@ Parts:
    neustart    the machine restarted over the same data disk: what was saved is still there
    laden       the Store with signed catalogues on USB sticks: an app installed (declined, then confirmed with the
                administrator's password in the system dialog), opened, updated, removed; a stick of an unknown
-               publisher and a package that is not the catalogue's are refused
+               publisher and a package that is not the catalogue's are refused; without room the Store says so before
+               the password, frees temporary files and installs (OFFEN-PLAN 2.6a, 2.6b)
    fremd       apps from other systems with the real service and the Linux area on a disk of its own (FREMD_DISK; OFFEN-PLAN
                2.20): a .deb opened in Files with its sheet, declined and confirmed in the system dialog, opened; its page
                in Settings, a folder allowed with the administrator's password, the app removed; between them the check for a
@@ -1621,9 +1622,38 @@ def shop_remove(m):
     return "asked, confirmed with the password; program and data gone"
 
 
+def shop_full(m):
+    """No room (OFFEN-PLAN 2.6a, 2.6b). The catalogue names only what the package weighs, like the shop's: that is asked for
+    all the same, before anybody types a password. The temporary files of an app that rests go, then it is installed."""
+    # the script for a device, with the folders of this launcher; an app that was there once has data of its own
+    data = f"{WORK_SHOP}/data"
+    script = f"ULTAR_DATEN={data} sh /apptest/geraet-store.sh"
+    m.must(f"sh mkdir -p {data}/appdata/editor")
+    begin = time.time()
+    said = m.sh(f"{script} voll", 120)
+    took = time.time() - begin
+    app = next((x.split()[-2] for x in said if "voll, Zwischenablage bei" in x and x.endswith(" OK")), None)
+    if not app:
+        raise Fehler(f"the partition was not filled: {said}")
+    page(m, "Install")
+    m.click_filled("laden-kein-platz", ACCENT)
+    # (until the launcher answered, the lines of the board stand there without a size)
+    text = m.says("laden-voll", ["Not enough space", "at least", "Temporary files", "200.0 MB"], 60)
+    if "administrator" in text.lower():
+        raise Fehler("asked for a password although there is no room")
+    m.click_filled("laden-freigeben", ACCENT)  # "Free the space and continue"
+    password(m)
+    m.wait("not installed after room was made", lambda: version(m) is not None, 60)
+    left = [x for x in ls(m, f"{data}/appdata/{app}/.cache") if x.startswith("geraet")]
+    if left:
+        raise Fehler(f"the temporary files are still there: {left}")
+    m.must(f"sh {script} leer")
+    return f"no room (filled in {took:.0f} s): said before the password; 200 MiB of temporary files freed, installed"
+
+
 WORK_SHOP = "/data/laden"
 SHOP = {"installieren": shop_install, "aktualisieren": shop_update, "abweisen": shop_refused,
-        "entfernen": shop_remove}
+        "entfernen": shop_remove, "platz": shop_full}
 
 
 # ---- fremd -------------------------------------------------------------------------------------------------------

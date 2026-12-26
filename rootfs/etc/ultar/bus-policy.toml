@@ -525,9 +525,10 @@ publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_
 # one that is received (launcher.file_send, file_receive, file_keep; launcher.files marks
 # the one identity that may ask). The right to pass the descriptor is the launcher's, not
 # the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
+# launcher.peer_gone: a pairing ended, and with it what was shared with that device (OFFEN-PLAN 9.3).
 # launcher.resolve: which app opens a document here that the person went on with in an app this
 # device lacks (the phone's word processor, Ultar Office on the computer).
-call      = ["launcher.list", "launcher.start", "launcher.resolve", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked", "settings.get"]
+call      = ["launcher.list", "launcher.start", "launcher.resolve", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "launcher.peer_gone", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked", "settings.get"]
 # session.state: what came in from a person's apps, or for them, is not the next one's (OFFEN-PLAN 1.6)
 # mesh.viewing: the viewer app is there; when it is gone, its session ends
 # settings.get, settings.changed: the name the person gave this device (sharing.device_name); the others see it.

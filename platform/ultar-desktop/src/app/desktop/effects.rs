@@ -27,7 +27,19 @@ fn carry_password(old: &mut crate::view::View, new: &mut crate::view::View) {
     let _ = new.ui.set_text(to, secret.expose());
 }
 
-/// The same kind of popup (a display mode panel stays one surface while its mode steps).
+/// What a page built again keeps of the one it replaces: a typed password and, when only news
+/// came into it, how far it was scrolled (a search that finds something else starts at its top).
+fn carry_page(
+    old: &mut crate::view::View,
+    new: &mut crate::view::View,
+    (before, now): (Open, Open),
+) {
+    carry_password(old, new);
+    if before == now && !matches!(now, Open::Start(_) | Open::Apps(_)) {
+        new.ui.carry_scroll(&old.ui);
+    }
+}
+
 /// The answers of the sound page, the start surface and the saved networks, which never
 /// become a notice: taken into the state; `false` for every other answer. A service that
 /// does not offer the saved list, no account service, a level not watched: the surfaces
@@ -56,6 +68,7 @@ fn quiet_answer(
     true
 }
 
+/// The same kind of popup (a display mode panel stays one surface while its mode steps).
 fn same_surface(a: Open, b: Open) -> bool {
     a == b
         || matches!(
@@ -506,7 +519,7 @@ impl DesktopApp {
             Some(p) if same_surface(p.open, open) && (p.bar, p.offset) == place => {
                 let mut view = popup.view;
                 if let Some(old) = self.host.view_mut(p.id) {
-                    carry_password(old, &mut view);
+                    carry_page(old, &mut view, (p.open, open));
                 }
                 self.host.replace(p.id, view, Some(popup.size));
             }
