@@ -1,6 +1,6 @@
 # Apps und Programme anderer Systeme
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: App-Entwickler, Prüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: App-Entwickler, Prüfer
 
 ## Zweck
 
@@ -68,7 +68,8 @@ höchstens 4096 Einträgen. Er kennt Serien, ganze Tage, Zeitzonen und Erinnerun
 bevorsteht. Eine `.ics`-Datei liest die App in ihrer Zelle (`ultar-ical`): Der Dienst sieht die fremde Datei nie, und nichts kommt in den
 Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht. Was eine Datei an Serien verlangt, hat Grenzen für
 Zeit und Speicher (N-85, N-104, N-105).
-Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFFEN-PLAN 11.14).
+Beleg: Gerät, 25.12.2026 (Termin anlegen, die Erinnerung kommt zur Minute; `ablaeufe/ober.txt`); Serien und fremde `.ics`-Dateien: Linux und
+QEMU/KVM mit dem Gerätepaket, 25.12.2026.
 
 ### Bilder
 
@@ -85,7 +86,8 @@ Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFF
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart -p ultar-files`, `ultar-desktop --test e2e_wallpaper`). Mit dem
 Gerätepaket auf dem Ultar-Kern in QEMU, 25.12.2026 (`tools/kern-test/apps-funktion.sh`): anzeigen, nächstes Bild des Ordners, zwei kaputte
-Dateien; Zuschneiden und Speichern in QEMU nur, als noch das Fenster selbst las. Am Gerät offen (OFFEN-PLAN 9.12, 9.20).
+Dateien. Am Gerät, 25.12.2026 (`ablaeufe/medien.txt`): zuschneiden, speichern, Diaschau, Hintergrund und Text lesen, als noch das Fenster selbst
+las; mit dem zweiten Prozess dort offen (OFFEN-PLAN 9.20).
 
 ### PDF
 
@@ -118,7 +120,7 @@ lebt, und die Seite danach steht nach höchstens 3 s da. Am Gerät offen (OFFEN-
 | Werkzeuge | unter 1024 Punkten nur die Zeichen; was an ist, hat ein zweites Zeichen daneben. Am Handy zwei Zeilen |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-subpictures -p ultar-playback -p ultar-media`; ffmpeg liest die Prüfdateien und zeigt dasselbe Bild;
-Fuzz-Ziel `subpictures` in `tools/fuzz`); Film und Untertitel mit dem Gerätepaket in QEMU/KVM; Film mit Ton am Gerät offen (OFFEN-PLAN 9.7a).
+Fuzz-Ziel `subpictures` in `tools/fuzz`); Film mit Ton und Untertiteln am Gerät, 25.12.2026 (`ablaeufe/medien.txt`).
 
 ### Drucken
 
@@ -161,7 +163,8 @@ Beleg: Linux, 25.12.2026 (`cargo test -p ultar-docsign`, `ultar-settings --test 
 | Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
 | Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0). Kaputte und feindliche: Word, Excel, PDF (lesen, ändern, schwärzen), `.ics` und Archive laufen als Fuzz-Ziele `office`, `pdf`, `ics`, `archives` (`tools/fuzz`); Eingaben, die einmal etwas fanden, liegen in `tools/fuzz/regressions` und laufen bei jeder Änderung an den Lesern mit |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten nur in QEMU/KVM, am Gerät offen (OFFEN-PLAN 9.14).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`). Zeiten am Gerät, 25.12.2026: Eine Tabelle mit
+100 000 Zeilen öffnet in 0,41 s (Vorgabe 10 s), die langsamste Taste braucht 1,1 ms, Speichern 1,42 s; das Dokument mit 112 Seiten blieb in allen Vorgaben.
 
 ### Dateien, Bilder, Medien und Drucken am Gerät prüfen
 
@@ -299,9 +302,8 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | Mit der echten Android-Laufzeit lief bisher nur die eigene Prüf-App, keine fremde | OFFEN-PLAN 3.1 |
 | Eine Android-App startet in 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht; im Fenstertitel steht der Paketname | OFFEN-PLAN 2.23 |
 | Linux-Programme mit Qt 6 blieben bis zum 25.12.2026 beim ersten Malen stehen (N-144). Der Kern ist berichtigt; ein Qt-Programm lief damit noch nicht | OFFEN-PLAN 2.20 |
-| Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
-| Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
-| Kamera in einer gebauten App und Sicherung auf einen echten Stick am Gerät | OFFEN-PLAN 11.13, 11.23 |
+| Am Gerät ist der Baustein für Linux-Programme eingebaut (aus dem Store, 253 MiB in 48 s, 25.12.2026). Der für Android scheiterte dort, weil die Platte keine Dateien mehr annahm (N-157, behoben), der für Windows fehlt; benutzt wurde dort noch kein Programm eines anderen Systems | OFFEN-PLAN 2.20, 2.21a |
+| Datensicherung: Am Gerät liefen Einrichten, Sichern, Zurückholen und Prüfen (25.12.2026), aber noch mit der alten Wahl des Laufwerks (N-159, behoben) | OFFEN-PLAN 11.23 |
 | Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 
 ## Prüfen
