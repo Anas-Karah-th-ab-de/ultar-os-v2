@@ -196,7 +196,7 @@ static void cell_escape_pids(void) {
 static int child_identity(void) {
     check("Zelle: Kind ist pid 2 mit Elternprozess 1", getpid() == 2 && getppid() == 1);
     /* pid 1 is shielded from its own namespace: reported as sent, but dropped */
-    check("Zelle: kill(1, SIGKILL) aus der Zelle bleibt wirkungslos", kill(1, SIGKILL) == 0 && kill(1, SIGTERM) == 0);
+    check("Zelle: kill(1, SIGKILL) aus der Zelle bleibt wirkungslos", kill(1, SIGKILL) == 0 && kill(1, SIGTERM) == 0 && kill(1, SIGSTOP) == 0);
     return 0;
 }
 

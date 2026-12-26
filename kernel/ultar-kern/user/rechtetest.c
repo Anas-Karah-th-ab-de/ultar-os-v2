@@ -947,6 +947,17 @@ static void root_files(void) {
     as(1000, 1000, 0, root_files_as_user);
 }
 
+static volatile sig_atomic_t told;
+static void count_it(int sig) { (void)sig; told++; }
+
+/* a child of PID 1 with the right to signal everybody: what it sends PID 1 counts as sent; 0: so it was */
+static int signals_to_init(void) {
+    static const int NOTHING[] = {SIGKILL, SIGSTOP, SIGTERM, SIGHUP, SIGINT, SIGTSTP};
+    for (unsigned i = 0; i < sizeof NOTHING / sizeof *NOTHING; i++)
+        if (kill(1, NOTHING[i]) != 0 || syscall(SYS_tgkill, 1, 1, NOTHING[i]) != 0) return 1 + (int)i;
+    return kill(1, SIGUSR1) == 0 ? 0 : 20;
+}
+
 /* started as PID 1 (console command `init /bin/rechtetest`): the rights of ultar-init, also in
  * /proc/ultar/rechte, the missing right refused, and a child cannot have more */
 static int as_init(void) {
@@ -969,6 +980,12 @@ static int as_init(void) {
     int st = -1;
     waitpid(c, &st, 0);
     check("PID 1: ein Kind erbt den Satz, nicht mehr", c > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    /* nobody ends or stops it, not even itself, as under Linux (without this the console is back here, and no verdict) */
+    signal(SIGUSR1, count_it);
+    if ((c = fork()) == 0) _exit(signals_to_init());
+    waitpid(c, &st, 0);
+    check("PID 1: SIGKILL, SIGSTOP und Signale, die es nicht behandelt, gelten als geschickt und tun nichts", WIFEXITED(st) && WEXITSTATUS(st) == 0 && kill(1, SIGKILL) == 0 && raise(SIGTERM) == 0);
+    check("PID 1: ein Signal, das es behandelt, kommt an", told == 1);
     say("RECHTETEST-INIT: %s\n", fails == 0 ? "ALLES OK" : "SIEHE OBEN");
     return fails ? 1 : 0;
 }

@@ -43,7 +43,7 @@ fn peers(s: &Proc, t: &Proc) -> bool {
 pub enum Verdict {
     /// Deliver it.
     Deliver,
-    /// Report success but drop it (pid 1 of a namespace is shielded from its own namespace).
+    /// Report success but drop it (pid 1 of a namespace is shielded from its own namespace, the machine's from everybody).
     Ignore,
     /// The sender lacks the right: `EPERM`.
     Denied,
@@ -83,9 +83,11 @@ pub fn verdict(ps: &[Box<Proc>], sender: usize, target: u64, sig: u64) -> Verdic
     if target != s.tgid && !any && !peers(s, t) && !is_descendant(ps, s.tgid, target) {
         return Verdict::Denied;
     }
+    // pid 1 of a namespace, signalled from inside – of the machine's own by anybody at all: only signals it handles reach
+    // it, SIGKILL and SIGSTOP never, as on Linux. (Until 26.12.2026 a `kill -9 1` with the right to it ended the session.)
     let tns = t.link.ns();
-    if !tns.is_initial() && tns.init_global() == target && tns.contains(s.link.ns()) {
-        // pid 1 of a namespace, signalled from inside: only signals it handles reach it
+    let first = if tns.is_initial() { 1 } else { tns.init_global() };
+    if first == target && tns.contains(s.link.ns()) {
         let handled = sig != 0 && sig <= 64 && t.g.sigact[sig as usize].handler > 1;
         if sig == SIGKILL || sig == SIGSTOP || !handled {
             return Verdict::Ignore;

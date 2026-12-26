@@ -136,7 +136,10 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **Sperren:** `flock` gilt je geöffneter Datei (`flock.rs`), `fcntl` für Bereiche einer Datei je Prozess oder je geöffneter Datei
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Je Benutzer höchstens 1024 von jeder Art. Prüfung: `fdtest`.
 - **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an
-  einen Faden, der es sperrt, wartet bei ihm, auch wenn andere Fäden es durchlassen; davor beendete es das ganze Programm. Prüfung: `weckertest`.
+  einen Faden, der es sperrt, wartet bei ihm, auch wenn andere Fäden es durchlassen; davor beendete es das ganze Programm. PID 1
+  beendet und hält niemand an, auch root nicht: Was `ultar-init` nicht selbst behandelt, gilt als geschickt und tut nichts, `SIGKILL` und
+  `SIGSTOP` immer (`isolation/signals.rs`, seit 26.12.2026; davor beendete `kill -9 1` die Sitzung). Für den ersten Prozess eines eigenen
+  PID-Raums gilt das bei Signalen von innen. Prüfung: `weckertest`, `rechtetest` als PID 1, `zelltest`.
 - **Eigene Zeitgeber eines Programms** (`timer_create` und Verwandte, `ptimer.rs`, seit 26.12.2026; davor endete `timeout` aus dem
   Ubuntu-Bereich sofort mit 125 und startete nichts): bis zu 128 je Prozess, mit Laufzeit oder Uhrzeit, einmal oder wiederholt. Ihr Signal
   geht an den Prozess oder einen Faden und nennt Zeitgeber, Wort und verpasste Male. Ein Kind und ein mit `execve` gestartetes Programm
@@ -148,7 +151,7 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   `setsid` beginnt eine Sitzung, und in eine Gruppe kommt nur, wer zu ihrer Sitzung gehört. `/dev/tty` ist das Terminal der Sitzung (davor
   immer die Kernkonsole), `ttyname` nennt es (davor keines). Am Pseudoterminal hält Strg+Z den Vordergrund an; wer aus dem Hintergrund liest
   oder das Terminal umstellt, wird angehalten. So gehen `fg` und `bg` einer Shell. Strenger als Linux, wie bei `kill`: Dieses Anhalten und
-  das `SIGHUP` am Ende einer Shell treffen nur, was sie gestartet hat, nicht jeden in derselben Gruppe. PID 1 hält niemand an. Ein
+  das `SIGHUP` am Ende einer Shell treffen nur, was sie gestartet hat, nicht jeden in derselben Gruppe. Ein
   angehaltener Treiber bedient einen Kern, der auf ihn wartet, trotzdem. `ultar-init` schickt einem Dienst nach `SIGTERM` auch `SIGCONT`. Es
   fehlen `tostop` und das `SIGHUP`, wenn die andere Seite des Terminals schließt. Prüfung: `halttest`, Tor SSH.
 - **Programmlader:** Sein Name in der Programmdatei endet am ersten Nullbyte, wie unter Linux (`proc/loader.rs`).

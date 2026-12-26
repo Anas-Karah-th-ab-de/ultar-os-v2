@@ -256,6 +256,14 @@ rot = 'FAIL  ZELLTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "whoever may signal everybody ends PID 1, and the session with it"
+datei = "kernel/ultar-kern/src/isolation/signals.rs"
+alt = 'let first = if tns.is_initial() { 1 } else { tns.init_global() };'
+neu = 'let first = if tns.is_initial() { 0 } else { tns.init_global() };'
+rot = 'FAIL  RECHTETEST-INIT: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "a program that was stopped computes on"
 datei = "kernel/ultar-kern/src/proc.rs"
 alt = 'self.g.stop.on() || crate::groups::share::stands_still(self.g.res)'
