@@ -53,7 +53,7 @@ fn vmware_apps() -> BTreeSet<String> {
         .expect("staged_app");
     let staged = staged.split("\n}\n").next().unwrap_or_default();
     for place in [
-        "\"$R/usr/lib/ultar/apps/$id.uap\"",
+        "\"$W/staged\" \"$R/usr/lib/ultar/apps/$id.uap\" \"$KEY\"",
         "\"install\", \"/usr/lib/ultar/apps/@ID@.uap\"",
     ] {
         assert!(staged.contains(place), "staged_app: {place}");
